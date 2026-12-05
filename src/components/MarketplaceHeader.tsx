@@ -173,7 +173,6 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
   const profileRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const downHeaderHoverRef = useRef(false);
-  const scrollStopTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
   const lastScrollYRef = useRef(0);
 
@@ -262,11 +261,9 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
   };
 
   useEffect(() => {
-    const clearTimers = () => {
-      if (scrollStopTimerRef.current !== null) {
-        window.clearTimeout(scrollStopTimerRef.current);
-        scrollStopTimerRef.current = null;
-      }
+    const IDLE_HIDE_MS = 20000; // Hide mobile down header only after 20s of inactivity
+
+    const clearIdleTimer = () => {
       if (idleTimerRef.current !== null) {
         window.clearTimeout(idleTimerRef.current);
         idleTimerRef.current = null;
@@ -274,19 +271,15 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
     };
 
     const scheduleIdleHide = () => {
-      if (idleTimerRef.current !== null) {
-        window.clearTimeout(idleTimerRef.current);
-      }
+      clearIdleTimer();
       idleTimerRef.current = window.setTimeout(() => {
         if (!downHeaderHoverRef.current) {
           setIsDownHeaderVisible(false);
         }
-      }, 10000);
+      }, IDLE_HIDE_MS);
     };
 
     const handleUserActivity = () => {
-      // Do not override active scrolling hide
-      if (scrollStopTimerRef.current !== null) return;
       setIsDownHeaderVisible(true);
       scheduleIdleHide();
     };
@@ -302,21 +295,9 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
 
       if (Math.abs(currentY - lastScrollYRef.current) > 2) {
         lastScrollYRef.current = currentY;
-        // Hide down header immediately while actively scrolling
-        setIsDownHeaderVisible(false);
-        if (idleTimerRef.current !== null) {
-          window.clearTimeout(idleTimerRef.current);
-          idleTimerRef.current = null;
-        }
-        if (scrollStopTimerRef.current !== null) {
-          window.clearTimeout(scrollStopTimerRef.current);
-        }
-        // Immediately reappear as soon as scrolling stops, then start 10s idle countdown
-        scrollStopTimerRef.current = window.setTimeout(() => {
-          scrollStopTimerRef.current = null;
-          setIsDownHeaderVisible(true);
-          scheduleIdleHide();
-        }, 180);
+        // Keep the down header sticky & visible during scrolling; reset the 20s inactivity timer
+        setIsDownHeaderVisible(true);
+        scheduleIdleHide();
       }
     };
 
@@ -329,14 +310,16 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pointerdown', handleUserActivity, { passive: true });
     window.addEventListener('touchstart', handleUserActivity, { passive: true });
+    window.addEventListener('touchmove', handleUserActivity, { passive: true });
     window.addEventListener('mousemove', handleUserActivity, { passive: true });
     window.addEventListener('keydown', handleUserActivity);
 
     return () => {
-      clearTimers();
+      clearIdleTimer();
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('pointerdown', handleUserActivity);
       window.removeEventListener('touchstart', handleUserActivity);
+      window.removeEventListener('touchmove', handleUserActivity);
       window.removeEventListener('mousemove', handleUserActivity);
       window.removeEventListener('keydown', handleUserActivity);
     };
@@ -2431,6 +2414,13 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
           stiffness: 380,
           damping: 34,
           mass: 0.85,
+        }}
+        onPointerEnter={() => {
+          downHeaderHoverRef.current = true;
+          setIsDownHeaderVisible(true);
+        }}
+        onPointerLeave={() => {
+          downHeaderHoverRef.current = false;
         }}
         aria-hidden={!isDownHeaderVisible}
         className={`md:hidden fixed inset-x-0 bottom-0 w-full z-40 no-print ${

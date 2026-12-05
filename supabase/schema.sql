@@ -30,6 +30,9 @@ before update on public.gladyns_store_state
 for each row execute function public.set_gladyns_updated_at();
 
 -- Enable Row Level Security with policies for the Gladyns Storefront & Admin client
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on table public.gladyns_store_state to anon, authenticated;
+
 alter table public.gladyns_store_state enable row level security;
 
 drop policy if exists "gladyns_store_state_select_all" on public.gladyns_store_state;
