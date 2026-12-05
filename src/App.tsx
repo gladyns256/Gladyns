@@ -561,6 +561,29 @@ export default function App() {
       if (keys.has(STORAGE_KEYS.restockAlertsByCustomer)) {
         setRestockAlertsByCustomer(loadRestockAlertsByCustomer());
       }
+      if (keys.has(STORAGE_KEYS.cartsByCustomer)) {
+        const nextCarts = readStorage<Record<string, CartItem[]> | null>(STORAGE_KEYS.cartsByCustomer, null);
+        if (nextCarts && typeof nextCarts === 'object') setCartByCustomer(nextCarts);
+      }
+      if (keys.has(STORAGE_KEYS.wishlistsByCustomer)) {
+        const nextWish = readStorage<Record<string, string[]> | null>(STORAGE_KEYS.wishlistsByCustomer, null);
+        if (nextWish && typeof nextWish === 'object') setWishlistByCustomer(nextWish);
+      }
+      if (keys.has(STORAGE_KEYS.addressesByCustomer)) {
+        const nextAddr = readStorage<Record<string, SavedAddress[]> | null>(STORAGE_KEYS.addressesByCustomer, null);
+        if (nextAddr && typeof nextAddr === 'object') setAddressesByCustomer(nextAddr);
+      }
+      if (keys.has(STORAGE_KEYS.recentByCustomer)) {
+        const nextRecent = readStorage<Record<string, string[]> | null>(STORAGE_KEYS.recentByCustomer, null);
+        if (nextRecent && typeof nextRecent === 'object') setRecentByCustomer(nextRecent);
+      }
+      if (keys.has('arcmarket_customer_preferences')) {
+        setPreferencesByCustomer(readStorage<Record<string, CustomerPreferences>>('arcmarket_customer_preferences', {}));
+      }
+      if (keys.has('arcmarket_promos_by_customer')) {
+        const nextPromos = readStorage<Record<string, string> | null>('arcmarket_promos_by_customer', null);
+        if (nextPromos && typeof nextPromos === 'object') setPromoByCustomer(nextPromos);
+      }
     };
 
     window.addEventListener(CLOUD_SYNC_UPDATED_EVENT, handleCloudSync);
@@ -759,19 +782,11 @@ export default function App() {
   }, [notifications]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('arcmarket_addresses_by_customer', JSON.stringify(addressesByCustomer));
-    } catch {
-      // Ignore quota errors
-    }
+    writeStorage(STORAGE_KEYS.addressesByCustomer, addressesByCustomer);
   }, [addressesByCustomer]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('arcmarket_recent_by_customer', JSON.stringify(recentByCustomer));
-    } catch {
-      // Ignore quota errors
-    }
+    writeStorage(STORAGE_KEYS.recentByCustomer, recentByCustomer);
   }, [recentByCustomer]);
 
   const recordProductActivity = useCallback(

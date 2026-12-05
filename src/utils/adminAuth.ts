@@ -199,7 +199,7 @@ export async function logoutAdminSession(token: string): Promise<void> {
 export async function updateAdminCredentials(
   token: string,
   input: { currentPassword: string; email?: string; newPassword?: string }
-): Promise<{ ok: boolean; email: string }> {
+): Promise<{ ok: boolean; email: string; token?: string; expiresAt?: number }> {
   const res = await fetch('/api/admin/auth/update-credentials', {
     method: 'POST',
     headers: {
@@ -209,7 +209,7 @@ export async function updateAdminCredentials(
     },
     body: JSON.stringify(input),
   });
-  return parseApiJson<{ ok: boolean; email: string }>(res);
+  return parseApiJson<{ ok: boolean; email: string; token?: string; expiresAt?: number }>(res);
 }
 
 export async function updateAdminAutoLock(

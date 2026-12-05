@@ -13,8 +13,9 @@ import {
 export const CLOUD_SYNC_UPDATED_EVENT = 'gladyns-cloud-sync-updated';
 
 /**
- * Shared store keys synced across browsers & devices via Supabase.
- * Per-device session keys (auth state, active user id, UI language) remain browser-local.
+ * Every store & admin dataset synced globally via Supabase Cloud so localhost, Vercel,
+ * desktop, and mobile always display and edit the exact same live state.
+ * Only per-device browser preferences (language, guest/signed-in browser flag) remain local.
  */
 export const CLOUD_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.customProducts,
@@ -34,6 +35,13 @@ export const CLOUD_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.activityLogs,
   STORAGE_KEYS.productViews,
   STORAGE_KEYS.searchAnalytics,
+  STORAGE_KEYS.adminName,
+  STORAGE_KEYS.cartsByCustomer,
+  STORAGE_KEYS.wishlistsByCustomer,
+  STORAGE_KEYS.addressesByCustomer,
+  STORAGE_KEYS.recentByCustomer,
+  'arcmarket_customer_preferences',
+  'arcmarket_promos_by_customer',
 ]);
 
 export interface SupabaseCloudStatus {
@@ -61,6 +69,13 @@ let tableReadyState: boolean | null = null;
 let lastSyncedTimestamp: number | null = null;
 let realtimeSubscribed = false;
 let hookRegistered = false;
+let hasCompletedInitialHydration = false;
+let unloadFlushRegistered = false;
+let activeHydrationPromise: Promise<{
+  ok: boolean;
+  tableReady: boolean;
+  updatedKeys: string[];
+}> | null = null;
 
 function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
@@ -83,8 +98,8 @@ function applyRemoteRowToLocalStorage(key: string, value: unknown): boolean {
   try {
     const serialized = JSON.stringify(value);
     const existing = localStorage.getItem(key);
-    if (existing === serialized) return false;
     lastPushedSerialized.set(key, serialized);
+    if (existing === serialized) return false;
     localStorage.setItem(key, serialized);
     return true;
   } catch {
@@ -125,15 +140,36 @@ async function flushKeyToSupabase(key: string): Promise<void> {
     lastPushedSerialized.set(key, serialized);
     lastSyncedTimestamp = Date.now();
   } catch {
-    // Keep offline/localStorage flow uninterrupted
+    // Keep UI responsive if momentarily offline
+  }
+}
+
+export function flushAllPendingCloudWrites(): void {
+  for (const [key, timer] of pendingPushTimers.entries()) {
+    clearTimeout(timer);
+    pendingPushTimers.delete(key);
+    void flushKeyToSupabase(key);
   }
 }
 
 /**
- * Schedules a debounced upsert for a synced store key into Supabase.
+ * Schedules a fast debounced upsert for a synced store key into Supabase.
+ * Guarded by `hasCompletedInitialHydration` so a newly opened browser never overwrites
+ * cloud data with default initial state during its first React mount.
  */
 export function scheduleCloudSyncPush(key: string, value: unknown): void {
-  if (!CLOUD_SYNC_KEYS.has(key) || !isSupabaseConfigured() || tableReadyState === false) {
+  if (
+    !hasCompletedInitialHydration ||
+    !CLOUD_SYNC_KEYS.has(key) ||
+    !isSupabaseConfigured() ||
+    tableReadyState === false
+  ) {
+    return;
+  }
+  try {
+    const serialized = JSON.stringify(value);
+    if (lastPushedSerialized.get(key) === serialized) return;
+  } catch {
     return;
   }
   pendingPushValues.set(key, value);
@@ -142,24 +178,37 @@ export function scheduleCloudSyncPush(key: string, value: unknown): void {
   const timer = setTimeout(() => {
     pendingPushTimers.delete(key);
     void flushKeyToSupabase(key);
-  }, 450);
+  }, 200);
   pendingPushTimers.set(key, timer);
 }
 
 /**
- * Registers the automatic writeStorage -> Supabase hook once per browser session.
+ * Registers the automatic writeStorage -> Supabase hook and unload flush once per tab.
  */
 export function ensureCloudWriteHook(): void {
-  if (hookRegistered) return;
-  hookRegistered = true;
-  registerStorageWriteHook((key, value) => {
-    scheduleCloudSyncPush(key, value);
-  });
+  if (!hookRegistered) {
+    hookRegistered = true;
+    registerStorageWriteHook((key, value) => {
+      scheduleCloudSyncPush(key, value);
+    });
+  }
+  if (!unloadFlushRegistered && typeof window !== 'undefined') {
+    unloadFlushRegistered = true;
+    window.addEventListener('pagehide', () => flushAllPendingCloudWrites());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushAllPendingCloudWrites();
+      } else if (document.visibilityState === 'visible') {
+        void hydrateStoreFromSupabase();
+      }
+    });
+  }
 }
 
 /**
- * Pulls all shared store keys from Supabase into localStorage and notifies React state.
- * If the Supabase table is ready and empty, seeds it from existing local data.
+ * Pulls all shared store keys from Supabase into local cache and notifies React state.
+ * Supabase is ALWAYS the single source of truth on boot; local keys are only seeded up
+ * if they do not exist in Supabase yet.
  */
 export async function hydrateStoreFromSupabase(): Promise<{
   ok: boolean;
@@ -167,68 +216,81 @@ export async function hydrateStoreFromSupabase(): Promise<{
   updatedKeys: string[];
 }> {
   ensureCloudWriteHook();
-  const client = getSupabaseClient();
-  if (!client) {
-    return { ok: false, tableReady: false, updatedKeys: [] };
-  }
+  if (activeHydrationPromise) return activeHydrationPromise;
 
-  try {
-    const { data, error } = await client
-      .from(SUPABASE_STATE_TABLE)
-      .select('key, value, updated_at');
-
-    if (error) {
-      if (isMissingTableError(error)) {
-        tableReadyState = false;
-      }
+  activeHydrationPromise = (async () => {
+    const client = getSupabaseClient();
+    if (!client) {
+      hasCompletedInitialHydration = true;
       return { ok: false, tableReady: false, updatedKeys: [] };
     }
 
-    tableReadyState = true;
-    lastSyncedTimestamp = Date.now();
-
-    const rows = (data ?? []) as StoreStateRow[];
-    const remoteKeys = new Set<string>();
-    const updatedKeys: string[] = [];
-
-    for (const row of rows) {
-      if (!row || typeof row.key !== 'string') continue;
-      remoteKeys.add(row.key);
-      if (applyRemoteRowToLocalStorage(row.key, row.value)) {
-        updatedKeys.push(row.key);
-      }
-    }
-
-    // Seed any local keys that do not yet exist in Supabase
-    const rowsToSeed: { key: string; value: unknown; updated_at: string }[] = [];
-    const nowIso = new Date().toISOString();
-    for (const key of CLOUD_SYNC_KEYS) {
-      if (remoteKeys.has(key)) continue;
-      try {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        const parsed = JSON.parse(raw) as unknown;
-        rowsToSeed.push({ key, value: parsed, updated_at: nowIso });
-        lastPushedSerialized.set(key, raw);
-      } catch {
-        // Ignore unparseable local entries
-      }
-    }
-
-    if (rowsToSeed.length > 0) {
-      await client
+    try {
+      const { data, error } = await client
         .from(SUPABASE_STATE_TABLE)
-        .upsert(rowsToSeed, { onConflict: 'key' });
-    }
+        .select('key, value, updated_at');
 
-    if (updatedKeys.length > 0) {
-      dispatchCloudSyncEvent(updatedKeys);
-    }
+      if (error) {
+        if (isMissingTableError(error)) {
+          tableReadyState = false;
+        }
+        hasCompletedInitialHydration = true;
+        return { ok: false, tableReady: false, updatedKeys: [] };
+      }
 
-    return { ok: true, tableReady: true, updatedKeys };
-  } catch {
-    return { ok: false, tableReady: tableReadyState === true, updatedKeys: [] };
-  }
+      tableReadyState = true;
+      lastSyncedTimestamp = Date.now();
+
+      const rows = (data ?? []) as StoreStateRow[];
+      const remoteKeys = new Set<string>();
+      const updatedKeys: string[] = [];
+
+      for (const row of rows) {
+        if (!row || typeof row.key !== 'string') continue;
+        remoteKeys.add(row.key);
+        if (applyRemoteRowToLocalStorage(row.key, row.value)) {
+          updatedKeys.push(row.key);
+        }
+      }
+
+      // Seed ONLY keys that do not yet exist in Supabase
+      const rowsToSeed: { key: string; value: unknown; updated_at: string }[] = [];
+      const nowIso = new Date().toISOString();
+      for (const key of CLOUD_SYNC_KEYS) {
+        if (remoteKeys.has(key)) continue;
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw) as unknown;
+          rowsToSeed.push({ key, value: parsed, updated_at: nowIso });
+          lastPushedSerialized.set(key, raw);
+        } catch {
+          // Ignore invalid local entries
+        }
+      }
+
+      if (rowsToSeed.length > 0) {
+        await client
+          .from(SUPABASE_STATE_TABLE)
+          .upsert(rowsToSeed, { onConflict: 'key' });
+      }
+
+      hasCompletedInitialHydration = true;
+
+      if (updatedKeys.length > 0) {
+        dispatchCloudSyncEvent(updatedKeys);
+      }
+
+      return { ok: true, tableReady: true, updatedKeys };
+    } catch {
+      hasCompletedInitialHydration = true;
+      return { ok: false, tableReady: tableReadyState === true, updatedKeys: [] };
+    } finally {
+      activeHydrationPromise = null;
+    }
+  })();
+
+  return activeHydrationPromise;
 }
 
 /**
@@ -280,6 +342,7 @@ export async function forcePushAllLocalToSupabase(): Promise<{
     }
 
     tableReadyState = true;
+    hasCompletedInitialHydration = true;
     lastSyncedTimestamp = Date.now();
     for (const r of rows) {
       try {

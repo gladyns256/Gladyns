@@ -44,6 +44,7 @@ interface AdminAuthStore {
   passwordHash: string;
   passwordSalt: string;
   autoLockMinutes: number; // 0 = never, 15, 30, 60
+  credentialVersion?: number;
   createdAt: number;
   updatedAt: number;
   webauthnCredentials: StoredWebAuthnCredential[];
@@ -53,6 +54,7 @@ interface AdminSessionRecord {
   token: string;
   email: string;
   method: 'password' | 'fingerprint';
+  credentialVersion: number;
   createdAt: number;
   lastSeenAt: number;
   expiresAt: number;
@@ -71,19 +73,39 @@ const CHALLENGE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
 
+const ADMIN_AUTH_CLOUD_KEY = 'gladyns_admin_auth_store';
 const activeSessions = new Map<string, AdminSessionRecord>();
 const revokedTokens = new Set<string>();
 const pendingChallenges = new Map<string, PendingChallengeRecord>();
+const consumedChallenges = new Set<string>();
 const failedAttemptsByIp = new Map<string, { count: number; resetAt: number }>();
 
+function getServerSupabaseRestConfig(): { url: string; key: string } | null {
+  const projectId = (
+    process.env.SUPABASE_PROJECT_ID ||
+    process.env.VITE_SUPABASE_PROJECT_ID ||
+    ''
+  ).trim();
+  const url = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    (projectId ? `https://${projectId}.supabase.co` : '')
+  ).trim();
+  const key = (
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    ''
+  ).trim();
+  if (!url || !key) return null;
+  return { url, key };
+}
+
 function getSessionSigningSecret(): string {
-  const store = readAuthStore();
   return (
     (process.env.ADMIN_SESSION_SECRET || '').trim() ||
-    (process.env.ADMIN_PASSWORD || '').trim() ||
     (process.env.CLOUDINARY_URL || '').trim() ||
-    (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim() ||
-    store?.passwordHash ||
+    (process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim() ||
+    (process.env.ADMIN_PASSWORD || '').trim() ||
     'gladyns-local-dev-session-secret'
   );
 }
@@ -91,6 +113,7 @@ function getSessionSigningSecret(): string {
 function signStatelessSessionToken(payload: {
   email: string;
   method: 'password' | 'fingerprint';
+  credentialVersion: number;
   createdAt: number;
   expiresAt: number;
 }): string {
@@ -117,6 +140,7 @@ function verifyStatelessSessionToken(token: string): AdminSessionRecord | null {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
       email?: string;
       method?: 'password' | 'fingerprint';
+      credentialVersion?: number;
       createdAt?: number;
       expiresAt?: number;
     };
@@ -134,6 +158,7 @@ function verifyStatelessSessionToken(token: string): AdminSessionRecord | null {
       token,
       email: parsed.email,
       method: parsed.method,
+      credentialVersion: typeof parsed.credentialVersion === 'number' ? parsed.credentialVersion : 1,
       createdAt: parsed.createdAt,
       lastSeenAt: now,
       expiresAt: parsed.expiresAt,
@@ -149,50 +174,146 @@ function ensureDataDir(): void {
   }
 }
 
-function readAuthStore(): AdminAuthStore | null {
+function normalizeAuthStore(parsed: Partial<AdminAuthStore> | null | undefined): AdminAuthStore | null {
+  if (
+    !parsed ||
+    typeof parsed.email !== 'string' ||
+    typeof parsed.passwordHash !== 'string' ||
+    typeof parsed.passwordSalt !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    email: parsed.email,
+    passwordHash: parsed.passwordHash,
+    passwordSalt: parsed.passwordSalt,
+    autoLockMinutes:
+      typeof parsed.autoLockMinutes === 'number' && [0, 15, 30, 60].includes(parsed.autoLockMinutes)
+        ? parsed.autoLockMinutes
+        : 30,
+    credentialVersion:
+      typeof parsed.credentialVersion === 'number' && parsed.credentialVersion >= 1
+        ? parsed.credentialVersion
+        : 1,
+    createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
+    updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+    webauthnCredentials: Array.isArray(parsed.webauthnCredentials)
+      ? parsed.webauthnCredentials.filter(
+          (c): c is StoredWebAuthnCredential =>
+            Boolean(
+              c &&
+                typeof c.id === 'string' &&
+                typeof c.publicKeySpki === 'string' &&
+                typeof c.algorithm === 'number'
+            )
+        )
+      : [],
+  };
+}
+
+function readLocalAuthStore(): AdminAuthStore | null {
   try {
     if (!fs.existsSync(AUTH_STORE_FILE)) return null;
     const raw = fs.readFileSync(AUTH_STORE_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<AdminAuthStore>;
-    if (
-      typeof parsed.email !== 'string' ||
-      typeof parsed.passwordHash !== 'string' ||
-      typeof parsed.passwordSalt !== 'string'
-    ) {
-      return null;
-    }
-    return {
-      email: parsed.email,
-      passwordHash: parsed.passwordHash,
-      passwordSalt: parsed.passwordSalt,
-      autoLockMinutes:
-        typeof parsed.autoLockMinutes === 'number' && [0, 15, 30, 60].includes(parsed.autoLockMinutes)
-          ? parsed.autoLockMinutes
-          : 30,
-      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
-      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
-      webauthnCredentials: Array.isArray(parsed.webauthnCredentials)
-        ? parsed.webauthnCredentials.filter(
-            (c): c is StoredWebAuthnCredential =>
-              Boolean(
-                c &&
-                  typeof c.id === 'string' &&
-                  typeof c.publicKeySpki === 'string' &&
-                  typeof c.algorithm === 'number'
-              )
-          )
-        : [],
-    };
+    return normalizeAuthStore(JSON.parse(raw) as Partial<AdminAuthStore>);
   } catch {
     return null;
   }
 }
 
-function writeAuthStore(store: AdminAuthStore): void {
-  ensureDataDir();
-  const tmpFile = `${AUTH_STORE_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), { encoding: 'utf-8', mode: 0o600 });
-  fs.renameSync(tmpFile, AUTH_STORE_FILE);
+function writeLocalAuthStore(store: AdminAuthStore): void {
+  try {
+    ensureDataDir();
+    const tmpFile = `${AUTH_STORE_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tmpFile, AUTH_STORE_FILE);
+  } catch {
+    // Ignore read-only filesystem errors on serverless environments
+  }
+}
+
+async function readCloudAuthStore(): Promise<{ found: boolean; store: AdminAuthStore | null; reachable: boolean }> {
+  const cfg = getServerSupabaseRestConfig();
+  if (!cfg) return { found: false, store: null, reachable: false };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const resp = await fetch(
+      `${cfg.url}/rest/v1/gladyns_store_state?select=value&key=eq.${encodeURIComponent(ADMIN_AUTH_CLOUD_KEY)}&limit=1`,
+      {
+        headers: { apikey: cfg.key },
+        signal: controller.signal,
+      }
+    );
+    if (!resp.ok) return { found: false, store: null, reachable: false };
+    const rows = (await resp.json()) as Array<{ value?: Partial<AdminAuthStore> }>;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { found: false, store: null, reachable: true };
+    }
+    const normalized = normalizeAuthStore(rows[0]?.value);
+    return { found: Boolean(normalized), store: normalized, reachable: true };
+  } catch {
+    return { found: false, store: null, reachable: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function writeCloudAuthStore(store: AdminAuthStore): Promise<boolean> {
+  const cfg = getServerSupabaseRestConfig();
+  if (!cfg) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const resp = await fetch(
+      `${cfg.url}/rest/v1/gladyns_store_state?on_conflict=key`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: cfg.key,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify([
+          {
+            key: ADMIN_AUTH_CLOUD_KEY,
+            value: store,
+            updated_at: new Date().toISOString(),
+          },
+        ]),
+        signal: controller.signal,
+      }
+    );
+    return resp.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Single-source-of-truth Admin Auth reader:
+ * Always prefers Supabase Cloud (`gladyns_admin_auth_store`) so localhost, Vercel, mobile,
+ * and desktop all share the exact same single Admin owner account.
+ */
+async function readAuthStoreAsync(): Promise<AdminAuthStore | null> {
+  const cloud = await readCloudAuthStore();
+  if (cloud.found && cloud.store) {
+    writeLocalAuthStore(cloud.store);
+    return cloud.store;
+  }
+  const local = readLocalAuthStore();
+  if (local && cloud.reachable) {
+    // One-time auto-migration of existing local admin claim up to Supabase Cloud
+    await writeCloudAuthStore(local);
+  }
+  return local;
+}
+
+async function writeAuthStoreAsync(store: AdminAuthStore): Promise<void> {
+  await writeCloudAuthStore(store);
+  writeLocalAuthStore(store);
 }
 
 function getEnvAdminConfig(): { enabled: boolean; email: string; password: string } {
@@ -295,9 +416,12 @@ function clearFailedAttempts(ip: string): void {
   failedAttemptsByIp.delete(ip);
 }
 
-function createAdminSession(email: string, method: 'password' | 'fingerprint'): AdminSessionRecord {
+function createAdminSession(
+  email: string,
+  method: 'password' | 'fingerprint',
+  credentialVersion = 1
+): AdminSessionRecord {
   const now = Date.now();
-  // Prune expired sessions opportunistically
   for (const [k, s] of activeSessions.entries()) {
     if (s.expiresAt <= now) activeSessions.delete(k);
   }
@@ -305,6 +429,7 @@ function createAdminSession(email: string, method: 'password' | 'fingerprint'): 
   const token = signStatelessSessionToken({
     email,
     method,
+    credentialVersion,
     createdAt: now,
     expiresAt,
   });
@@ -312,6 +437,7 @@ function createAdminSession(email: string, method: 'password' | 'fingerprint'): 
     token,
     email,
     method,
+    credentialVersion,
     createdAt: now,
     lastSeenAt: now,
     expiresAt,
@@ -327,25 +453,30 @@ function extractBearerToken(req: Request): string | null {
   return token.length >= 32 ? token : null;
 }
 
-function getValidSession(req: Request): AdminSessionRecord | null {
+async function getValidSessionAsync(req: Request): Promise<AdminSessionRecord | null> {
   const token = extractBearerToken(req);
   if (!token || revokedTokens.has(token)) return null;
   const now = Date.now();
   let session = activeSessions.get(token) ?? null;
 
   if (!session) {
-    // Serverless-safe stateless HMAC verification (survives cold starts & container switches on Vercel)
     session = verifyStatelessSessionToken(token);
     if (!session) return null;
     activeSessions.set(token, session);
-    return session;
   }
 
   if (session.expiresAt <= now) {
     activeSessions.delete(token);
     return null;
   }
-  const store = readAuthStore();
+
+  const store = await readAuthStoreAsync();
+  const currentVersion = store?.credentialVersion ?? 1;
+  if (store && session.credentialVersion !== currentVersion) {
+    activeSessions.delete(token);
+    return null;
+  }
+
   const autoLockMinutes = store?.autoLockMinutes ?? 30;
   if (autoLockMinutes > 0 && now - session.lastSeenAt > autoLockMinutes * 60 * 1000) {
     activeSessions.delete(token);
@@ -356,13 +487,18 @@ function getValidSession(req: Request): AdminSessionRecord | null {
 }
 
 function requireAdminAuth(req: Request, res: Response, next: NextFunction): void {
-  const session = getValidSession(req);
-  if (!session) {
-    res.status(401).json({ error: 'Admin authentication required.' });
-    return;
-  }
-  (req as Request & { adminSession: AdminSessionRecord }).adminSession = session;
-  next();
+  void getValidSessionAsync(req)
+    .then((session) => {
+      if (!session) {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+      (req as Request & { adminSession: AdminSessionRecord }).adminSession = session;
+      next();
+    })
+    .catch(() => {
+      res.status(401).json({ error: 'Admin authentication required.' });
+    });
 }
 
 function resolveRequestOriginAndRpId(req: Request): { origin: string; rpId: string } | null {
@@ -401,7 +537,12 @@ function storePendingChallenge(record: PendingChallengeRecord): string {
   for (const [key, value] of pendingChallenges.entries()) {
     if (value.expiresAt <= now) pendingChallenges.delete(key);
   }
-  const challengeId = crypto.randomBytes(16).toString('hex');
+  const encoded = Buffer.from(JSON.stringify(record), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSessionSigningSecret())
+    .update(`ch:${encoded}`)
+    .digest('base64url');
+  const challengeId = `ch1.${encoded}.${sig}`;
   pendingChallenges.set(challengeId, record);
   return challengeId;
 }
@@ -410,11 +551,29 @@ function consumePendingChallenge(
   challengeId: string,
   expectedType: 'register' | 'login'
 ): PendingChallengeRecord | null {
-  if (!challengeId || typeof challengeId !== 'string') return null;
-  const record = pendingChallenges.get(challengeId);
-  if (!record) return null;
-  pendingChallenges.delete(challengeId);
-  if (record.expiresAt <= Date.now() || record.type !== expectedType) return null;
+  if (!challengeId || typeof challengeId !== 'string' || consumedChallenges.has(challengeId)) {
+    return null;
+  }
+  let record = pendingChallenges.get(challengeId) ?? null;
+  if (record) {
+    pendingChallenges.delete(challengeId);
+  } else if (challengeId.startsWith('ch1.')) {
+    const parts = challengeId.split('.');
+    if (parts.length !== 3) return null;
+    const [, encoded, sig] = parts;
+    const expectedSig = crypto
+      .createHmac('sha256', getSessionSigningSecret())
+      .update(`ch:${encoded}`)
+      .digest('base64url');
+    if (!timingSafeStringEqual(sig, expectedSig)) return null;
+    try {
+      record = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as PendingChallengeRecord;
+    } catch {
+      return null;
+    }
+  }
+  if (!record || record.expiresAt <= Date.now() || record.type !== expectedType) return null;
+  consumedChallenges.add(challengeId);
   return record;
 }
 
@@ -456,19 +615,19 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 1. GET /api/admin/auth/status
+  // 1. GET /api/admin/auth/status (Single-Owner Cloud Status from Supabase)
   // --------------------------------------------------------------------------
-  app.get('/api/admin/auth/status', (_req, res) => {
+  app.get('/api/admin/auth/status', async (_req, res) => {
     const envCfg = getEnvAdminConfig();
-    const store = readAuthStore();
-    const hasLocalPassword = Boolean(store?.passwordHash && store?.passwordSalt);
-    const configured = envCfg.enabled || hasLocalPassword;
-    const activeEmail = configured ? getEffectiveAdminEmail(store) : '';
+    const store = await readAuthStoreAsync();
+    const hasCloudPassword = Boolean(store?.passwordHash && store?.passwordSalt);
+    const configured = hasCloudPassword || envCfg.enabled;
+    const activeEmail = configured ? (hasCloudPassword && store ? store.email : getEffectiveAdminEmail(store)) : '';
     const creds = store?.webauthnCredentials ?? [];
 
     res.json({
       configured,
-      envOverride: envCfg.enabled,
+      envOverride: false,
       emailHint: activeEmail ? maskEmailHint(activeEmail) : '',
       hasFingerprint: creds.length > 0,
       fingerprintCount: creds.length,
@@ -477,16 +636,16 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 2. POST /api/admin/auth/bootstrap (One-time First-Run Admin Claim)
+  // 2. POST /api/admin/auth/bootstrap (One-time Global Single-Owner Admin Claim)
   // --------------------------------------------------------------------------
   app.post('/api/admin/auth/bootstrap', async (req, res) => {
     try {
       const envCfg = getEnvAdminConfig();
-      const existing = readAuthStore();
-      const hasLocalPassword = Boolean(existing?.passwordHash && existing?.passwordSalt);
-      if (envCfg.enabled || hasLocalPassword) {
+      const existing = await readAuthStoreAsync();
+      const hasCloudPassword = Boolean(existing?.passwordHash && existing?.passwordSalt);
+      if (hasCloudPassword || envCfg.enabled) {
         res.status(409).json({
-          error: 'Admin security is already configured. Please sign in with your credentials.',
+          error: 'Admin security is already configured for this store. Please sign in with your credentials.',
         });
         return;
       }
@@ -510,13 +669,14 @@ export function createApiApp(): express.Express {
         passwordHash: hash,
         passwordSalt: salt,
         autoLockMinutes: existing?.autoLockMinutes ?? 30,
+        credentialVersion: 1,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         webauthnCredentials: existing?.webauthnCredentials ?? [],
       };
-      writeAuthStore(nextStore);
+      await writeAuthStoreAsync(nextStore);
 
-      const session = createAdminSession(rawEmail, 'password');
+      const session = createAdminSession(rawEmail, 'password', nextStore.credentialVersion ?? 1);
       res.status(201).json({
         token: session.token,
         email: session.email,
@@ -532,7 +692,7 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 3. POST /api/admin/auth/login (Email + Password Verification)
+  // 3. POST /api/admin/auth/login (Single-Owner Cloud Email + Password Verify)
   // --------------------------------------------------------------------------
   app.post('/api/admin/auth/login', async (req, res) => {
     try {
@@ -546,8 +706,9 @@ export function createApiApp(): express.Express {
       }
 
       const envCfg = getEnvAdminConfig();
-      const store = readAuthStore();
-      if (!envCfg.enabled && !store) {
+      let store = await readAuthStoreAsync();
+      const hasCloudPassword = Boolean(store?.passwordHash && store?.passwordSalt);
+      if (!hasCloudPassword && !envCfg.enabled) {
         res.status(400).json({ error: 'Admin security is not set up yet.' });
         return;
       }
@@ -561,20 +722,10 @@ export function createApiApp(): express.Express {
       }
 
       let authenticated = false;
-      let resolvedEmail = getEffectiveAdminEmail(store);
+      let resolvedEmail = store?.email || getEffectiveAdminEmail(store);
 
-      if (envCfg.enabled) {
-        // Configured process.env ADMIN_PASSWORD always overrides any bootstrapped fallback hash
-        const expectedEmail = envCfg.email || store?.email || '';
-        const emailMatches = expectedEmail
-          ? timingSafeStringEqual(rawEmail, expectedEmail.toLowerCase())
-          : isValidEmail(rawEmail);
-        const passwordMatches = timingSafeStringEqual(rawPassword, envCfg.password);
-        authenticated = emailMatches && passwordMatches;
-        if (authenticated) {
-          resolvedEmail = expectedEmail || rawEmail;
-        }
-      } else if (store) {
+      if (hasCloudPassword && store) {
+        // Supabase single-owner credentials always take priority so changes in Admin Settings work everywhere
         const emailMatches = timingSafeStringEqual(rawEmail, store.email.toLowerCase());
         const passwordMatches = await verifyPasswordScrypt(
           rawPassword,
@@ -585,6 +736,30 @@ export function createApiApp(): express.Express {
         if (authenticated) {
           resolvedEmail = store.email;
         }
+      } else if (envCfg.enabled) {
+        // First-time env seed: verify against env credentials and persist salted hash into Supabase
+        const expectedEmail = envCfg.email || store?.email || '';
+        const emailMatches = expectedEmail
+          ? timingSafeStringEqual(rawEmail, expectedEmail.toLowerCase())
+          : isValidEmail(rawEmail);
+        const passwordMatches = timingSafeStringEqual(rawPassword, envCfg.password);
+        authenticated = emailMatches && passwordMatches;
+        if (authenticated) {
+          resolvedEmail = expectedEmail || rawEmail;
+          const { hash, salt } = await hashPasswordScrypt(rawPassword);
+          const now = Date.now();
+          store = {
+            email: resolvedEmail,
+            passwordHash: hash,
+            passwordSalt: salt,
+            autoLockMinutes: store?.autoLockMinutes ?? 30,
+            credentialVersion: store?.credentialVersion ?? 1,
+            createdAt: store?.createdAt ?? now,
+            updatedAt: now,
+            webauthnCredentials: store?.webauthnCredentials ?? [],
+          };
+          await writeAuthStoreAsync(store);
+        }
       }
 
       if (!authenticated) {
@@ -594,14 +769,18 @@ export function createApiApp(): express.Express {
       }
 
       clearFailedAttempts(ip);
-      const session = createAdminSession(resolvedEmail, 'password');
+      const session = createAdminSession(
+        resolvedEmail,
+        'password',
+        store?.credentialVersion ?? 1
+      );
       res.json({
         token: session.token,
         email: session.email,
         method: session.method,
         expiresAt: session.expiresAt,
         autoLockMinutes: store?.autoLockMinutes ?? 30,
-        envOverride: envCfg.enabled,
+        envOverride: false,
         fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
       });
     } catch {
@@ -610,19 +789,18 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 4. GET /api/admin/auth/me (Verify Bearer Session)
+  // 4. GET /api/admin/auth/me (Verify Bearer Session against Supabase)
   // --------------------------------------------------------------------------
-  app.get('/api/admin/auth/me', requireAdminAuth, (req, res) => {
+  app.get('/api/admin/auth/me', requireAdminAuth, async (req, res) => {
     const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
-    const envCfg = getEnvAdminConfig();
-    const store = readAuthStore();
+    const store = await readAuthStoreAsync();
     res.json({
       authenticated: true,
-      email: session.email,
+      email: store?.email || session.email,
       method: session.method,
       expiresAt: session.expiresAt,
       autoLockMinutes: store?.autoLockMinutes ?? 30,
-      envOverride: envCfg.enabled,
+      envOverride: false,
       fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
     });
   });
@@ -640,20 +818,11 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 6. POST /api/admin/auth/update-credentials (Change Email / Password)
+  // 6. POST /api/admin/auth/update-credentials (Change Email / Password Globally)
   // --------------------------------------------------------------------------
   app.post('/api/admin/auth/update-credentials', requireAdminAuth, async (req, res) => {
     try {
-      const envCfg = getEnvAdminConfig();
-      if (envCfg.enabled) {
-        res.status(400).json({
-          error:
-            'Admin credentials are currently managed by server environment secrets (ADMIN_PASSWORD). Update them in Settings → Secrets.',
-        });
-        return;
-      }
-
-      const store = readAuthStore();
+      const store = await readAuthStoreAsync();
       if (!store) {
         res.status(400).json({ error: 'Admin account not initialized.' });
         return;
@@ -684,6 +853,7 @@ export function createApiApp(): express.Express {
 
       let passwordHash = store.passwordHash;
       let passwordSalt = store.passwordSalt;
+      let nextVersion = store.credentialVersion ?? 1;
       if (nextPassword) {
         if (nextPassword.length < 8 || nextPassword.length > 128) {
           res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
@@ -692,6 +862,7 @@ export function createApiApp(): express.Express {
         const hashed = await hashPasswordScrypt(nextPassword);
         passwordHash = hashed.hash;
         passwordSalt = hashed.salt;
+        nextVersion += 1;
       }
 
       const updated: AdminAuthStore = {
@@ -699,16 +870,19 @@ export function createApiApp(): express.Express {
         email: nextEmail,
         passwordHash,
         passwordSalt,
+        credentialVersion: nextVersion,
         updatedAt: Date.now(),
       };
-      writeAuthStore(updated);
+      await writeAuthStoreAsync(updated);
 
       const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
       session.email = nextEmail;
+      session.credentialVersion = nextVersion;
 
-      // Invalidate all other active sessions when credentials change
+      // Issue a fresh token bound to the new credentialVersion so this device stays signed in while old tokens elsewhere expire
+      const refreshed = createAdminSession(nextEmail, session.method, nextVersion);
       for (const [tokenKey] of activeSessions.entries()) {
-        if (tokenKey !== session.token) {
+        if (tokenKey !== refreshed.token) {
           activeSessions.delete(tokenKey);
         }
       }
@@ -716,6 +890,8 @@ export function createApiApp(): express.Express {
       res.json({
         ok: true,
         email: updated.email,
+        token: refreshed.token,
+        expiresAt: refreshed.expiresAt,
       });
     } catch {
       res.status(500).json({ error: 'Unable to update admin credentials.' });
@@ -723,18 +899,18 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 7. PATCH /api/admin/auth/preferences (Auto-Lock Timer)
+  // 7. PATCH /api/admin/auth/preferences (Auto-Lock Timer Synced Globally)
   // --------------------------------------------------------------------------
-  app.patch('/api/admin/auth/preferences', requireAdminAuth, (req, res) => {
+  app.patch('/api/admin/auth/preferences', requireAdminAuth, async (req, res) => {
     const autoLockMinutes = Number(req.body?.autoLockMinutes);
     if (![0, 15, 30, 60].includes(autoLockMinutes)) {
       res.status(400).json({ error: 'Invalid auto-lock duration.' });
       return;
     }
 
-    const store = readAuthStore();
+    const store = await readAuthStoreAsync();
     if (store) {
-      writeAuthStore({
+      await writeAuthStoreAsync({
         ...store,
         autoLockMinutes,
         updatedAt: Date.now(),
@@ -746,7 +922,7 @@ export function createApiApp(): express.Express {
   // --------------------------------------------------------------------------
   // 8. POST /api/admin/auth/webauthn/register/options (Start Fingerprint Enroll)
   // --------------------------------------------------------------------------
-  app.post('/api/admin/auth/webauthn/register/options', requireAdminAuth, (req, res) => {
+  app.post('/api/admin/auth/webauthn/register/options', requireAdminAuth, async (req, res) => {
     const originInfo = resolveRequestOriginAndRpId(req);
     if (!originInfo) {
       res.status(400).json({ error: 'Could not validate origin for fingerprint registration.' });
@@ -754,7 +930,7 @@ export function createApiApp(): express.Express {
     }
 
     const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
-    const store = readAuthStore();
+    const store = await readAuthStoreAsync();
     const challenge = crypto.randomBytes(32).toString('base64url');
     const challengeId = storePendingChallenge({
       challenge,
@@ -808,7 +984,7 @@ export function createApiApp(): express.Express {
   // --------------------------------------------------------------------------
   // 9. POST /api/admin/auth/webauthn/register/verify (Save Enrolled Fingerprint)
   // --------------------------------------------------------------------------
-  app.post('/api/admin/auth/webauthn/register/verify', requireAdminAuth, (req, res) => {
+  app.post('/api/admin/auth/webauthn/register/verify', requireAdminAuth, async (req, res) => {
     try {
       const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
       const credentialId = typeof req.body?.credentialId === 'string' ? req.body.credentialId : '';
@@ -870,15 +1046,15 @@ export function createApiApp(): express.Express {
       }
 
       const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
-      let store = readAuthStore();
+      let store = await readAuthStoreAsync();
       if (!store) {
-        // When running purely on env ADMIN_PASSWORD, create store shell solely to hold WebAuthn public keys
         const now = Date.now();
         store = {
           email: session.email,
           passwordHash: '',
           passwordSalt: '',
           autoLockMinutes: 30,
+          credentialVersion: 1,
           createdAt: now,
           updatedAt: now,
           webauthnCredentials: [],
@@ -907,7 +1083,7 @@ export function createApiApp(): express.Express {
         updatedAt: Date.now(),
         webauthnCredentials: [...store.webauthnCredentials, newCred],
       };
-      writeAuthStore(nextStore);
+      await writeAuthStoreAsync(nextStore);
 
       res.status(201).json({
         ok: true,
@@ -921,16 +1097,16 @@ export function createApiApp(): express.Express {
   // --------------------------------------------------------------------------
   // 10. DELETE /api/admin/auth/webauthn/credentials/:id (Revoke Fingerprint)
   // --------------------------------------------------------------------------
-  app.delete('/api/admin/auth/webauthn/credentials/:id', requireAdminAuth, (req, res) => {
+  app.delete('/api/admin/auth/webauthn/credentials/:id', requireAdminAuth, async (req, res) => {
     const targetId = String(req.params.id || '').trim();
-    const store = readAuthStore();
+    const store = await readAuthStoreAsync();
     if (!store || !targetId) {
       res.status(404).json({ error: 'Fingerprint passkey not found.' });
       return;
     }
 
     const nextCreds = store.webauthnCredentials.filter((c) => c.id !== targetId);
-    writeAuthStore({
+    await writeAuthStoreAsync({
       ...store,
       updatedAt: Date.now(),
       webauthnCredentials: nextCreds,
@@ -945,8 +1121,8 @@ export function createApiApp(): express.Express {
   // --------------------------------------------------------------------------
   // 11. POST /api/admin/auth/webauthn/login/options (Start Fingerprint Unlock)
   // --------------------------------------------------------------------------
-  app.post('/api/admin/auth/webauthn/login/options', (req, res) => {
-    const store = readAuthStore();
+  app.post('/api/admin/auth/webauthn/login/options', async (req, res) => {
+    const store = await readAuthStoreAsync();
     if (!store || store.webauthnCredentials.length === 0) {
       res.status(400).json({
         error: 'No fingerprint has been enrolled yet. Sign in with Email & Password first.',
@@ -988,7 +1164,7 @@ export function createApiApp(): express.Express {
   // --------------------------------------------------------------------------
   // 12. POST /api/admin/auth/webauthn/login/verify (Verify Biometric Signature)
   // --------------------------------------------------------------------------
-  app.post('/api/admin/auth/webauthn/login/verify', (req, res) => {
+  app.post('/api/admin/auth/webauthn/login/verify', async (req, res) => {
     try {
       const ip = getClientIp(req);
       const limit = checkRateLimit(ip);
@@ -1013,7 +1189,7 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const store = readAuthStore();
+      const store = await readAuthStoreAsync();
       if (!store) {
         res.status(401).json({ error: 'Admin account not configured.' });
         return;
@@ -1108,15 +1284,18 @@ export function createApiApp(): express.Express {
             }
           : c
       );
-      writeAuthStore({
+      await writeAuthStoreAsync({
         ...store,
         updatedAt: now,
         webauthnCredentials: nextCreds,
       });
 
-      const envCfg = getEnvAdminConfig();
-      const resolvedEmail = getEffectiveAdminEmail(store);
-      const session = createAdminSession(resolvedEmail, 'fingerprint');
+      const resolvedEmail = store.email || getEffectiveAdminEmail(store);
+      const session = createAdminSession(
+        resolvedEmail,
+        'fingerprint',
+        store.credentialVersion ?? 1
+      );
 
       res.json({
         token: session.token,
@@ -1124,7 +1303,7 @@ export function createApiApp(): express.Express {
         method: session.method,
         expiresAt: session.expiresAt,
         autoLockMinutes: store.autoLockMinutes,
-        envOverride: envCfg.enabled,
+        envOverride: false,
         fingerprints: sanitizeFingerprintList(nextCreds),
       });
     } catch {

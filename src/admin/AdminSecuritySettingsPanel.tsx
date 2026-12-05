@@ -178,7 +178,11 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
         email: cleanEmail,
         newPassword: newPassword || undefined,
       });
-      onUpdateSession({ email: result.email });
+      onUpdateSession({
+        email: result.email,
+        ...(result.token ? { token: result.token } : {}),
+        ...(typeof result.expiresAt === 'number' ? { expiresAt: result.expiresAt } : {}),
+      });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');

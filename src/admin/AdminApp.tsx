@@ -476,6 +476,7 @@ export const AdminApp: React.FC = () => {
       setSearchAnalytics(loadSearchAnalytics());
     };
     const handleWindowFocus = () => {
+      void hydrateStoreFromSupabase();
       setManagedReviews(loadManagedReviews());
       setActivityLogs(loadActivityLogs());
       setProductViews(loadProductViews());
@@ -503,6 +504,19 @@ export const AdminApp: React.FC = () => {
       if (keys.has(STORAGE_KEYS.activityLogs)) setActivityLogs(loadActivityLogs());
       if (keys.has(STORAGE_KEYS.productViews)) setProductViews(loadProductViews());
       if (keys.has(STORAGE_KEYS.searchAnalytics)) setSearchAnalytics(loadSearchAnalytics());
+      if (keys.has(STORAGE_KEYS.adminName)) {
+        const syncedName = loadAdminDisplayName();
+        setAdminDisplayName(syncedName);
+        setAdminNameDraft(syncedName);
+      }
+      if (keys.has(STORAGE_KEYS.cartsByCustomer)) setCartsByCustomer(loadCartsByCustomer());
+      if (keys.has(STORAGE_KEYS.wishlistsByCustomer)) {
+        setWishlistsByCustomer(loadWishlistsByCustomer());
+      }
+      if (keys.has(STORAGE_KEYS.recentByCustomer)) setRecentByCustomer(loadRecentByCustomer());
+      if (keys.has(STORAGE_KEYS.addressesByCustomer)) {
+        setAddressesByCustomer(loadAddressesByCustomer());
+      }
     };
 
     ensureCloudWriteHook();
