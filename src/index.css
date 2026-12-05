@@ -1,0 +1,295 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-brand: #1D4ED8;
+  --color-brand-hover: #1E40AF;
+  --color-brand-light: #2563EB;
+  --color-brand-tint: #EFF6FF;
+  --color-deal: #2563EB;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #FFFFFF;
+    color: #0F172A;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Official FCFA Receipt Print Styling */
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print,
+  aside,
+  header {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .receipt-print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+    transform: none !important;
+  }
+}
+
+/* Christmas Festive Special Effects (Compositor-Only) */
+@keyframes christmasTwinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes christmasSleighGlide {
+  0% {
+    transform: translate3d(-240px, 14px, 0) rotate(-2deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(52vw, -10px, 0) rotate(1.5deg);
+    opacity: 0.95;
+  }
+  92% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 240px), 12px, 0) rotate(-1deg);
+    opacity: 0;
+  }
+}
+
+.christmas-bulb-twinkle {
+  animation: christmasTwinkle 2.6s ease-in-out infinite;
+  transform-origin: center;
+  will-change: opacity, transform;
+}
+
+.christmas-sleigh-run {
+  animation: christmasSleighGlide 14s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-bulb-twinkle,
+  .christmas-sleigh-run {
+    animation: none !important;
+  }
+}
+
+/* Classic Luxury Retail Skeleton Shimmer & Smooth Product Reveal */
+@keyframes skeletonWave {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(110%, 0, 0);
+  }
+}
+
+@keyframes skeletonReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #e9eff8;
+}
+
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-110%, 0, 0);
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.12) 28%,
+    rgba(255, 255, 255, 0.78) 50%,
+    rgba(219, 234, 254, 0.28) 64%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: skeletonWave 1.15s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform;
+}
+
+.skeleton-shimmer-soft {
+  position: relative;
+  overflow: hidden;
+  background-color: #f1f5fb;
+}
+
+.skeleton-shimmer-soft::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-110%, 0, 0);
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: skeletonWave 1.15s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform;
+}
+
+.skeleton-delay-1::after {
+  animation-delay: 0.08s;
+}
+.skeleton-delay-2::after {
+  animation-delay: 0.16s;
+}
+.skeleton-delay-3::after {
+  animation-delay: 0.24s;
+}
+.skeleton-delay-4::after {
+  animation-delay: 0.32s;
+}
+
+.skeleton-reveal {
+  animation: skeletonReveal 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after,
+  .skeleton-shimmer-soft::after,
+  .skeleton-reveal {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   BLACK FRIDAY FULL-WEB TAKEOVER THEME (Admin-Controlled or Nov 15 – Nov 30)
+   Obsidian Black (#09090B) + Metallic Gold (#FACC15) + Crimson (#DC2626)
+   ============================================================================ */
+html[data-seasonal-event="black_friday"] {
+  --color-royal-blue: #FACC15;
+  --color-royal-blue-hover: #EAB308;
+  --color-surface-soft: #18181B;
+}
+
+html[data-seasonal-event="black_friday"] body {
+  background-color: #09090B;
+  color: #F4F4F5;
+}
+
+html[data-seasonal-event="black_friday"] main,
+html[data-seasonal-event="black_friday"] main > div,
+html[data-seasonal-event="black_friday"] main section.bg-white,
+html[data-seasonal-event="black_friday"] main div.bg-white {
+  background-color: #09090B !important;
+  color: #F4F4F5;
+}
+
+html[data-seasonal-event="black_friday"] main .bg-\[\#F4F8FF\],
+html[data-seasonal-event="black_friday"] main .bg-slate-50,
+html[data-seasonal-event="black_friday"] main .bg-blue-50 {
+  background-color: #18181B !important;
+  color: #F4F4F5;
+}
+
+html[data-seasonal-event="black_friday"] main .border-slate-100,
+html[data-seasonal-event="black_friday"] main .border-slate-200,
+html[data-seasonal-event="black_friday"] main .border-blue-100 {
+  border-color: rgba(250, 204, 21, 0.16) !important;
+}
+
+html[data-seasonal-event="black_friday"] main .text-slate-900,
+html[data-seasonal-event="black_friday"] main .text-slate-800 {
+  color: #FAFAFA !important;
+}
+
+html[data-seasonal-event="black_friday"] main .text-slate-700,
+html[data-seasonal-event="black_friday"] main .text-slate-600 {
+  color: #D4D4D8 !important;
+}
+
+html[data-seasonal-event="black_friday"] main .text-slate-500,
+html[data-seasonal-event="black_friday"] main .text-slate-400 {
+  color: #A1A1AA !important;
+}
+
+html[data-seasonal-event="black_friday"] main .text-\[\#1D4ED8\],
+html[data-seasonal-event="black_friday"] main .text-\[\#2563EB\] {
+  color: #FACC15 !important;
+}
+
+html[data-seasonal-event="black_friday"] main button.bg-\[\#1D4ED8\],
+html[data-seasonal-event="black_friday"] main a.bg-\[\#1D4ED8\],
+html[data-seasonal-event="black_friday"] main button.bg-\[\#2563EB\],
+html[data-seasonal-event="black_friday"] main span.bg-\[\#1D4ED8\]:not(.bf-keep-badge) {
+  background-color: #FACC15 !important;
+  color: #09090B !important;
+  border-color: rgba(250, 204, 21, 0.6) !important;
+}
+
+html[data-seasonal-event="black_friday"] main button.bg-\[\#1D4ED8\]:hover,
+html[data-seasonal-event="black_friday"] main a.bg-\[\#1D4ED8\]:hover {
+  background-color: #FDE047 !important;
+}
+
+html[data-seasonal-event="black_friday"] main article {
+  background-color: #111114 !important;
+  border: 1px solid rgba(250, 204, 21, 0.14);
+  border-radius: 1rem;
+  padding: 0.625rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html[data-seasonal-event="black_friday"] main article:hover {
+  border-color: rgba(250, 204, 21, 0.48);
+  box-shadow: 0 18px 40px -18px rgba(250, 204, 21, 0.22);
+}
+
+html[data-seasonal-event="black_friday"] main input,
+html[data-seasonal-event="black_friday"] main textarea,
+html[data-seasonal-event="black_friday"] main select {
+  background-color: #18181B;
+  color: #FAFAFA;
+  border-color: rgba(250, 204, 21, 0.22);
+}
+
+

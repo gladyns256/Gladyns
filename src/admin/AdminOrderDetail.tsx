@@ -1,0 +1,582 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  BadgeCheck,
+  Bell,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  FileText,
+  Mail,
+  MapPin,
+  Package,
+  PackageCheck,
+  Phone,
+  Receipt,
+  Truck,
+  User,
+} from 'lucide-react';
+import { OrderRecord, OrderStatus } from '../types/marketplace';
+import { ResilientImage } from '../components/ResilientImage';
+import {
+  ORDER_STEPS,
+  OrderTimelineStepper,
+  getNextOrderStatus,
+  getOrderStatusMeta,
+} from '../components/OrderTimelineStepper';
+import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
+import { WhatsAppIcon } from './AdminCustomersWorkspace';
+
+interface AdminOrderDetailProps {
+  order: OrderRecord;
+  activeCustomerId: string;
+  fcfaRate?: number;
+  storeName?: string;
+  onBack: () => void;
+  onAdvanceOrderStatus: (orderId: string, nextStatus: OrderStatus) => void;
+  onOpenReceipt?: (orderId: string) => void;
+}
+
+const NEXT_STAGE_ACTION: Record<
+  Exclude<OrderStatus, 'Done'>,
+  { label: string; buttonClass: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  'Order Placed': {
+    label: 'Confirm Order & Notify Customer',
+    buttonClass: 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white',
+    icon: BadgeCheck,
+  },
+  Confirmed: {
+    label: 'Move to Processing & Notify',
+    buttonClass: 'bg-amber-600 hover:bg-amber-700 text-white',
+    icon: PackageCheck,
+  },
+  Processing: {
+    label: 'Mark as Shipping & Notify',
+    buttonClass: 'bg-blue-600 hover:bg-blue-700 text-white',
+    icon: Truck,
+  },
+  Shipping: {
+    label: 'Mark as Done & Notify',
+    buttonClass: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+    icon: CheckCircle2,
+  },
+};
+
+export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
+  order,
+  activeCustomerId,
+  fcfaRate = 600,
+  storeName = 'Gladyns Marketplace',
+  onBack,
+  onAdvanceOrderStatus,
+  onOpenReceipt,
+}) => {
+  const [copiedField, setCopiedField] = useState<'order' | 'customer' | null>(null);
+
+  const meta = getOrderStatusMeta(order.status);
+  const StatusIcon = meta.icon;
+  const nextStatus = getNextOrderStatus(order.status);
+  const nextAction = order.status !== 'Done' ? NEXT_STAGE_ACTION[order.status] : null;
+  const NextIcon = nextAction?.icon;
+  const currentStepIdx = ORDER_STEPS.findIndex((s) => s.status === order.status);
+  const totalUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const isCurrentSessionCustomer = order.customerId === activeCustomerId;
+
+  const waOrderMessage = `Bonjour ${order.customerName}, ici ${storeName}. Concernant votre commande #${order.id} (${formatFCFA(
+    order.total,
+    fcfaRate
+  )}) — Statut actuel : ${order.status}.`;
+  const whatsAppHref = buildWhatsAppUrl(order.phone, waOrderMessage);
+
+  const handleCopy = (value: string, field: 'order' | 'customer') => {
+    try {
+      navigator.clipboard.writeText(value);
+    } catch {
+      // Ignore clipboard unavailability
+    }
+    setCopiedField(field);
+    window.setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 1600);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Back Bar & Quick Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to All Orders</span>
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenReceipt && (
+            <button
+              type="button"
+              onClick={() => onOpenReceipt(order.id)}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#1D4ED8]/25 bg-blue-50/70 hover:bg-blue-100/80 text-xs font-bold text-[#1D4ED8] transition-colors cursor-pointer"
+            >
+              <Receipt className="w-3.5 h-3.5" />
+              <span>Official FCFA Receipt</span>
+            </button>
+          )}
+
+          <a
+            href={whatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold transition-colors"
+          >
+            <WhatsAppIcon className="w-3.5 h-3.5" />
+            <span>WhatsApp Client</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => handleCopy(order.id, 'order')}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition-colors cursor-pointer"
+          >
+            {copiedField === 'order' ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="text-emerald-700">Copied #{order.id}</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5 text-slate-400" />
+                <span>Copy Order ID</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Primary Order Command Header Card */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-display text-2xl sm:text-[26px] font-extrabold text-slate-900 tracking-tight font-mono">
+                #{order.id}
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${meta.badgeClass}`}
+              >
+                <StatusIcon className="w-3.5 h-3.5" />
+                <span>{order.status}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F8FF] border border-slate-200 text-xs font-mono font-bold text-[#1D4ED8]">
+                <User className="w-3.5 h-3.5" />
+                <span>{order.customerId}</span>
+                {isCurrentSessionCustomer && (
+                  <span className="text-[10px] font-sans font-semibold text-emerald-600">
+                    · Active
+                  </span>
+                )}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                <span>Placed on {order.date}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Package className="w-3.5 h-3.5 text-slate-400" />
+                <span className="tabular-nums">
+                  {totalUnits} {totalUnits === 1 ? 'unit' : 'units'} across {order.items.length}{' '}
+                  {order.items.length === 1 ? 'product' : 'products'}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                <span>{order.paymentMethod}</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Primary Stage Action */}
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
+            <div className="text-left lg:text-right pr-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Order Total (XOF)
+              </p>
+              <p className="font-display text-2xl font-extrabold text-slate-900 tabular-nums leading-tight">
+                {formatFCFA(order.total, fcfaRate)}
+              </p>
+              <p className="text-[11px] font-medium text-slate-400">
+                Côte d&apos;Ivoire Franc CFA
+              </p>
+            </div>
+
+            {nextStatus && nextAction && NextIcon ? (
+              <button
+                type="button"
+                onClick={() => onAdvanceOrderStatus(order.id, nextStatus)}
+                className={`inline-flex items-center gap-2 px-5 h-11 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${nextAction.buttonClass}`}
+              >
+                <NextIcon className="w-4 h-4" />
+                <span>{nextAction.label}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs sm:text-sm font-bold">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Order Completed</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 5-Step Progress Timeline */}
+        <div className="pt-2 border-t border-slate-100">
+          <OrderTimelineStepper status={order.status} timeline={order.timeline} />
+        </div>
+
+        {/* Direct Stage Selector Bar */}
+        <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Fulfillment Stage Control
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {ORDER_STEPS.map((step, idx) => {
+              const Icon = step.icon;
+              const isCurrent = step.status === order.status;
+              const isPast = idx < currentStepIdx;
+              return (
+                <button
+                  key={step.status}
+                  type="button"
+                  disabled={isCurrent}
+                  onClick={() => onAdvanceOrderStatus(order.id, step.status)}
+                  className={`inline-flex items-center gap-1.5 px-3 h-8 rounded-lg text-[11px] font-bold border transition-colors ${
+                    isCurrent
+                      ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white cursor-default'
+                      : isPast
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 cursor-pointer'
+                        : 'bg-[#F4F8FF] border-slate-200 text-slate-600 hover:border-[#1D4ED8]/40 hover:text-[#1D4ED8] cursor-pointer'
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                  <span>{step.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Main 2-Column Detail Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 8 Cols: Ordered Products + Payment Breakdown */}
+        <div className="lg:col-span-8 space-y-6">
+          {/* Ordered Items Table Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Ordered Items ({order.items.length})
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Click any product to open its live Storefront page.
+                </p>
+              </div>
+              <span className="text-xs font-bold text-slate-500 tabular-nums">
+                {totalUnits} {totalUnits === 1 ? 'Unit' : 'Units'}
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-200">
+              {order.items.map((item, idx) => {
+                const lineTotal = item.price * item.quantity;
+                return (
+                  <div
+                    key={`${item.productId}-${idx}`}
+                    className="px-5 py-4 flex items-center gap-4 hover:bg-[#F4F8FF]/70 transition-colors"
+                  >
+                    <a
+                      href={`/?product=${encodeURIComponent(item.productId)}`}
+                      className="w-16 h-16 rounded-xl bg-[#F4F8FF] border border-slate-200 overflow-hidden shrink-0 block"
+                    >
+                      <ResilientImage
+                        src={item.image}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </a>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#1D4ED8]">
+                        {item.brand}
+                      </p>
+                      <a
+                        href={`/?product=${encodeURIComponent(item.productId)}`}
+                        className="inline-flex items-center gap-1 text-sm font-bold text-slate-900 hover:text-[#1D4ED8] transition-colors truncate max-w-full"
+                      >
+                        <span className="truncate">{item.name}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </a>
+                      <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                        Unit: {formatFCFA(item.price, fcfaRate)} × Qty {item.quantity}
+                      </p>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <p className="font-display text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
+                        {formatFCFA(lineTotal, fcfaRate)}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        XOF TTC
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Financial Summary Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-[#1D4ED8]" />
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Payment &amp; Pricing Summary (FCFA)
+                </h3>
+              </div>
+              {onOpenReceipt && (
+                <button
+                  type="button"
+                  onClick={() => onOpenReceipt(order.id)}
+                  className="text-xs font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                >
+                  View Printable Receipt →
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2.5 text-sm">
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Items Subtotal</span>
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {formatFCFA(order.subtotal, fcfaRate)}
+                </span>
+              </div>
+              {order.discountAmount > 0 && (
+                <div className="flex items-center justify-between text-emerald-700">
+                  <span>
+                    Promo Discount{' '}
+                    {order.promoCode && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-50 font-mono text-[11px] font-bold">
+                        {order.promoCode}
+                      </span>
+                    )}
+                  </span>
+                  <span className="font-bold tabular-nums">
+                    -{formatFCFA(order.discountAmount, fcfaRate)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Abidjan Delivery Fee</span>
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {order.deliveryFee === 0 ? 'Free' : formatFCFA(order.deliveryFee, fcfaRate)}
+                </span>
+              </div>
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
+                <span className="font-display font-bold text-slate-900">Total Charged</span>
+                <div className="text-right">
+                  <span className="font-display text-xl font-extrabold text-[#1D4ED8] tabular-nums block">
+                    {formatFCFA(order.total, fcfaRate)}
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Franc CFA (XOF · TVA incluse)
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Customer Delivery Notes */}
+          {order.notes && order.notes.trim() !== '' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+              <div className="flex items-center gap-2 text-slate-900">
+                <FileText className="w-4 h-4 text-[#1D4ED8]" />
+                <h3 className="font-display text-sm font-bold">Customer Delivery Note</h3>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed bg-[#F4F8FF] border border-slate-200/80 rounded-xl p-3.5">
+                {order.notes}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Right 4 Cols: Customer Direct Outreach, Delivery Address, Notification Routing */}
+        <div className="lg:col-span-4 space-y-5">
+          {/* Customer Contact Hub (WhatsApp + Email side-by-side) */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-bold text-slate-900">Customer Contact</h3>
+              <button
+                type="button"
+                onClick={() => handleCopy(order.customerId, 'customer')}
+                className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+              >
+                <span>{copiedField === 'customer' ? 'Copied!' : order.customerId}</span>
+                {copiedField === 'customer' ? (
+                  <Check className="w-3 h-3 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-start gap-2.5">
+                <User className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+                <div>
+                  <p className="font-bold text-slate-900 text-sm">{order.customerName}</p>
+                  <p className="text-slate-400 text-[11px]">Verified Côte d&apos;Ivoire Account</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 text-slate-600">
+                <Phone className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="font-semibold text-slate-800">{order.phone}</span>
+              </div>
+
+              {order.email && (
+                <div className="flex items-center gap-2.5 text-slate-600">
+                  <Mail className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+                  <span className="truncate">{order.email}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Side-by-side WhatsApp & Email buttons */}
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+              <a
+                href={whatsAppHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold transition-colors"
+              >
+                <WhatsAppIcon className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
+              {order.email ? (
+                <a
+                  href={`mailto:${order.email}?subject=${encodeURIComponent(
+                    `${storeName} — Order #${order.id}`
+                  )}`}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 rounded-xl border border-slate-200 bg-[#F4F8FF] hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-slate-700 text-xs font-bold transition-colors"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Email</span>
+                </a>
+              ) : (
+                <a
+                  href={`tel:${order.phone}`}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 rounded-xl border border-slate-200 bg-[#F4F8FF] hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-slate-700 text-xs font-bold transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Call</span>
+                </a>
+              )}
+            </div>
+          </div>
+
+          {/* Delivery Address Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-slate-900">
+                Delivery Destination
+              </h3>
+              {order.deliveryCommune && (
+                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#1D4ED8] text-[10.5px] font-bold">
+                  {order.deliveryCommune}
+                </span>
+              )}
+            </div>
+            <div className="flex items-start gap-2.5 text-xs text-slate-600">
+              <MapPin className="w-4 h-4 text-[#1D4ED8] mt-0.5 shrink-0" />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-bold text-slate-900">{order.street}</p>
+                <p>{order.city}</p>
+                {typeof order.deliveryLat === 'number' && typeof order.deliveryLng === 'number' ? (
+                  <p className="font-mono text-[11px] text-emerald-700 font-semibold tabular-nums pt-0.5">
+                    GPS: {order.deliveryLat.toFixed(5)}, {order.deliveryLng.toFixed(5)}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-400">Côte d&apos;Ivoire Dispatch</p>
+                )}
+              </div>
+            </div>
+            <a
+              href={
+                typeof order.deliveryLat === 'number' && typeof order.deliveryLng === 'number'
+                  ? `https://www.google.com/maps/search/?api=1&query=${order.deliveryLat},${order.deliveryLng}`
+                  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                      `${order.street}, ${order.city}, Côte d'Ivoire`
+                    )}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full h-9 rounded-xl bg-[#F4F8FF] hover:bg-blue-50 border border-blue-100 text-[#1D4ED8] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>
+                {typeof order.deliveryLat === 'number' && typeof order.deliveryLng === 'number'
+                  ? 'Open Customer GPS Pin in Google Maps'
+                  : 'Open Delivery Address in Google Maps'}
+              </span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          {/* Stage Timestamps & Private Notification Routing */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[#1D4ED8]" />
+              <h3 className="font-display text-sm font-bold text-slate-900">
+                Private Alert Routing
+              </h3>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Every stage update for{' '}
+              <strong className="font-mono text-slate-900">#{order.id}</strong> sends a real-time
+              private notification exclusively to{' '}
+              <strong className="font-mono text-[#1D4ED8]">{order.customerId}</strong>.
+            </p>
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              {ORDER_STEPS.map((step) => {
+                const stamp = order.timeline?.[step.status];
+                return (
+                  <div key={step.status} className="flex items-center justify-between text-xs">
+                    <span className={stamp ? 'font-semibold text-slate-800' : 'text-slate-400'}>
+                      {step.stepNumber}. {step.title}
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        stamp ? 'text-emerald-700 font-semibold' : 'text-slate-300'
+                      }`}
+                    >
+                      {stamp || 'Pending'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

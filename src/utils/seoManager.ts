@@ -1,0 +1,243 @@
+import { CATEGORIES } from '../data/marketplace';
+import { AppView, BrandName, CategorySlug, Product, SiteSettings } from '../types/marketplace';
+import { formatFCFA, toFCFA } from './marketplaceStorage';
+import { VIEW_PAGE_TITLES } from './urlRouting';
+import { resolveCloudinaryAsset } from './cloudinaryAssets';
+
+const JSON_LD_SCRIPT_ID = 'gladyns-seo-jsonld';
+
+const PRIVATE_NOINDEX_VIEWS = new Set<AppView>([
+  'login',
+  'register',
+  'profile',
+  'orders',
+  'checkout',
+  'wishlist',
+  'admin',
+]);
+
+function upsertMeta(attr: 'name' | 'property', key: string, content: string): void {
+  if (typeof document === 'undefined') return;
+  let tag = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attr, key);
+    document.head.appendChild(tag);
+  }
+  tag.setAttribute('content', content);
+}
+
+function upsertCanonical(href: string): void {
+  if (typeof document === 'undefined') return;
+  let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.setAttribute('rel', 'canonical');
+    document.head.appendChild(link);
+  }
+  link.setAttribute('href', href);
+}
+
+function upsertJsonLd(schemas: Record<string, unknown>[]): void {
+  if (typeof document === 'undefined') return;
+  let script = document.getElementById(JSON_LD_SCRIPT_ID) as HTMLScriptElement | null;
+  if (!script) {
+    script = document.createElement('script');
+    script.id = JSON_LD_SCRIPT_ID;
+    script.type = 'application/ld+json';
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify(
+    schemas.length === 1 ? schemas[0] : { '@context': 'https://schema.org', '@graph': schemas }
+  );
+}
+
+function toAbsoluteUrl(pathOrUrl: string): string {
+  const mapped = resolveCloudinaryAsset(pathOrUrl);
+  if (/^https?:\/\//i.test(mapped)) return mapped;
+  if (typeof window === 'undefined') return mapped;
+  if (!mapped || mapped.startsWith('data:')) {
+    return resolveCloudinaryAsset('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg');
+  }
+  const normalized = mapped.startsWith('/') ? mapped : `/${mapped}`;
+  return `${window.location.origin}${normalized}`;
+}
+
+export interface StorefrontSeoInput {
+  view: AppView;
+  siteSettings: SiteSettings;
+  selectedProduct?: Product;
+  selectedBrand?: BrandName;
+  selectedCategory?: 'all' | CategorySlug;
+}
+
+/**
+ * Synchronizes document title, SEO meta tags, Open Graph, Twitter Cards, canonical URL,
+ * robots directives, and Schema.org JSON-LD structured data for the active storefront view.
+ */
+export function syncStorefrontSeo({
+  view,
+  siteSettings,
+  selectedProduct,
+  selectedBrand,
+  selectedCategory = 'all',
+}: StorefrontSeoInput): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+  const storeName = (siteSettings.storeName || 'Gladyns Marketplace').trim() || 'Gladyns Marketplace';
+  const city = siteSettings.city || 'Abidjan';
+  const country = siteSettings.country || "Côte d'Ivoire";
+  const fcfaRate = siteSettings.fcfaRate || 600;
+  const origin = window.location.origin;
+  const canonicalUrl = `${origin}${window.location.pathname}${window.location.search}`;
+  const defaultImage = toAbsoluteUrl('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg');
+
+  let title = `${storeName} — Multi-Category Tech, Home & Lifestyle in ${city}`;
+  let description =
+    siteSettings.storeTagline ||
+    `Shop verified official brand stores across laptops, studio audio, smartphones, smart home living, watches, and storage gear on ${storeName} in ${city}, ${country}.`;
+  let keywords = `${storeName}, ${city} online shopping, ${country} tech store, Apple, Samsung, HP, JBL, Sony, Lenovo, Cash on Delivery, Wave, Orange Money`;
+  let ogType = 'website';
+  let ogImage = defaultImage;
+
+  const schemas: Record<string, unknown>[] = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Store',
+      name: storeName,
+      url: origin,
+      image: defaultImage,
+      telephone: siteSettings.whatsappPhone || siteSettings.supportPhone || undefined,
+      email: siteSettings.supportEmail || undefined,
+      priceRange: 'FCFA',
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: siteSettings.locationAddress || siteSettings.locationMainHub || city,
+        addressLocality: city,
+        addressCountry: country,
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: storeName,
+      url: origin,
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${origin}/?view=categories&q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ];
+
+  if (view === 'product-detail' && selectedProduct) {
+    const fcfaPrice = toFCFA(selectedProduct.price, fcfaRate);
+    const formattedPrice = formatFCFA(selectedProduct.price, fcfaRate);
+    title = `${selectedProduct.name} (${formattedPrice}) — ${storeName}`;
+    description = `${selectedProduct.brand} ${selectedProduct.name} — ${selectedProduct.keySpec}. ${selectedProduct.shortDesc} Available on ${storeName} in ${city} with fast local delivery.`;
+    keywords = `${selectedProduct.name}, ${selectedProduct.brand}, ${selectedProduct.categoryName}, buy ${selectedProduct.name} ${city}, ${storeName}`;
+    ogType = 'product';
+    ogImage = toAbsoluteUrl(selectedProduct.image);
+
+    const productSchema: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: selectedProduct.name,
+      image: [
+        toAbsoluteUrl(selectedProduct.image),
+        ...(selectedProduct.gallery || []).map(toAbsoluteUrl),
+      ].filter((v, i, a) => a.indexOf(v) === i),
+      description: selectedProduct.shortDesc || selectedProduct.keySpec,
+      sku: selectedProduct.sku || selectedProduct.id,
+      brand: {
+        '@type': 'Brand',
+        name: selectedProduct.brand,
+      },
+      category: selectedProduct.categoryName,
+      offers: {
+        '@type': 'Offer',
+        url: canonicalUrl,
+        priceCurrency: 'XOF',
+        price: fcfaPrice,
+        availability:
+          selectedProduct.inStock && selectedProduct.stockCount > 0
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+        itemCondition: 'https://schema.org/NewCondition',
+        seller: {
+          '@type': 'Organization',
+          name: storeName,
+        },
+      },
+    };
+
+    if (selectedProduct.reviewCount > 0 && selectedProduct.rating > 0) {
+      productSchema.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: selectedProduct.rating.toFixed(1),
+        reviewCount: selectedProduct.reviewCount,
+      };
+    }
+
+    schemas.push(productSchema);
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: selectedProduct.categoryName,
+          item: `${origin}/?view=categories&category=${encodeURIComponent(selectedProduct.category)}`,
+        },
+        { '@type': 'ListItem', position: 3, name: selectedProduct.name, item: canonicalUrl },
+      ],
+    });
+  } else if (view === 'brand-store' && selectedBrand) {
+    title = `${selectedBrand} Official Store — ${storeName}`;
+    description = `Explore authentic factory-sealed ${selectedBrand} products in ${city}, ${country} on ${storeName} with official warranty and express delivery.`;
+    keywords = `${selectedBrand} ${city}, ${selectedBrand} ${country}, official ${selectedBrand} store, ${storeName}`;
+  } else if (view === 'categories') {
+    const cat = selectedCategory !== 'all' ? CATEGORIES.find((c) => c.slug === selectedCategory) : null;
+    title = cat ? `${cat.name} — ${storeName}` : `All Categories — ${storeName}`;
+    description = cat
+      ? `Browse ${cat.name} (${cat.subtitle}) on ${storeName} in ${city}, ${country}.`
+      : `Browse all tech, audio, smartphones, watches, and home categories on ${storeName}.`;
+  } else if (view === 'hot-deals') {
+    title = `Hot Deals & Flash Offers — ${storeName}`;
+    description = `Save on verified flagship tech, audio, and lifestyle hardware with limited-time deals on ${storeName} in ${city}.`;
+  } else if (view === 'new-arrivals') {
+    title = `New Arrivals — ${storeName}`;
+    description = `Discover the latest factory-sealed laptops, phones, audio gear, and smart devices just landed on ${storeName}.`;
+  } else if (view === 'location') {
+    title = `Our Locations & Pickup Hubs in ${city} — ${storeName}`;
+    description = `Visit ${storeName} showrooms and express pickup hubs in ${city}, ${country}. View live map, hours, and directions.`;
+  } else if (view === 'about') {
+    title = `About Us — ${storeName}`;
+    description = siteSettings.aboutSubtitle || `Learn about ${storeName}, ${city}'s trusted multi-category tech and lifestyle marketplace.`;
+  } else if (view !== 'home' && VIEW_PAGE_TITLES[view]) {
+    title = `${VIEW_PAGE_TITLES[view]} — ${storeName}`;
+  }
+
+  const robotsContent = PRIVATE_NOINDEX_VIEWS.has(view)
+    ? 'noindex, nofollow'
+    : 'index, follow, max-image-preview:large, max-snippet:-1';
+
+  document.title = title;
+  upsertMeta('name', 'description', description);
+  upsertMeta('name', 'keywords', keywords);
+  upsertMeta('name', 'robots', robotsContent);
+  upsertMeta('property', 'og:site_name', storeName);
+  upsertMeta('property', 'og:type', ogType);
+  upsertMeta('property', 'og:title', title);
+  upsertMeta('property', 'og:description', description);
+  upsertMeta('property', 'og:url', canonicalUrl);
+  upsertMeta('property', 'og:image', ogImage);
+  upsertMeta('name', 'twitter:card', 'summary_large_image');
+  upsertMeta('name', 'twitter:title', title);
+  upsertMeta('name', 'twitter:description', description);
+  upsertMeta('name', 'twitter:image', ogImage);
+  upsertCanonical(canonicalUrl);
+  upsertJsonLd(schemas);
+}

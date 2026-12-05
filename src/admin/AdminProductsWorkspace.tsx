@@ -1,0 +1,2157 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ArrowLeft,
+  ArrowUpRight,
+  Barcode,
+  Bell,
+  Check,
+  CheckCircle2,
+  Copy,
+  Edit3,
+  Flame,
+  Hash,
+  Image as ImageIcon,
+  Layers,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Tag,
+  Trash2,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
+import {
+  BrandInfo,
+  BrandName,
+  CategoryInfo,
+  CategorySlug,
+  Product,
+  ProductAllocation,
+} from '../types/marketplace';
+import { uploadImageFileToCloudinary, uploadToCloudinary } from '../utils/cloudinaryMedia';
+import { ResilientImage } from '../components/ResilientImage';
+import { CustomSelect } from '../components/CustomSelect';
+import {
+  formatFCFA,
+  formatFCFAExact,
+  fromFCFA,
+  generateEAN13Barcode,
+  generateStructuredSKU,
+  toFCFA,
+} from '../utils/marketplaceStorage';
+import {
+  PRODUCT_SPEC_TEMPLATES,
+  ProductSpecTemplateId,
+  TemplateGroup,
+  TemplateQuickPreset,
+  buildTitleFromSpecs,
+  detectProductSpecTemplate,
+  getSpecTemplateById,
+  parseSpecsFromTitle,
+} from './productSpecTemplates';
+
+export const CURATED_STUDIO_IMAGES: { src: string; label: string }[] = [
+  { src: '/src/assets/images/prod_laptop_silver_1794953195870.jpg', label: 'Silver Laptop' },
+  { src: '/src/assets/images/prod_laptop_black_1794953197428.jpg', label: 'Pro Black Laptop' },
+  { src: '/src/assets/images/prod_phone_titanium_1794953198308.jpg', label: 'Titanium Phone' },
+  { src: '/src/assets/images/prod_anc_earbuds_1794953198544.jpg', label: 'ANC Earbuds' },
+  { src: '/src/assets/images/prod_planar_headphones_1794782512519.jpg', label: 'Studio Headphones' },
+  { src: '/src/assets/images/prod_smartwatch_titan_1794953199342.jpg', label: 'Titanium Watch' },
+  { src: '/src/assets/images/prod_portable_speaker_1794953197073.jpg', label: 'Portable Speaker' },
+  { src: '/src/assets/images/prod_oled_monitor_1794782509161.jpg', label: 'OLED Monitor' },
+  { src: '/src/assets/images/prod_tablet_stylus_1794953199552.jpg', label: 'Pro Tablet' },
+  { src: '/src/assets/images/prod_portable_ssd_1794953199269.jpg', label: 'Portable SSD' },
+  { src: '/src/assets/images/prod_vr_headset_1794782510655.jpg', label: 'VR Headset' },
+  { src: '/src/assets/images/prod_smart_purifier_1794953199447.jpg', label: 'Smart Purifier' },
+  { src: '/src/assets/images/prod_mech_keyboard_1794782509044.jpg', label: 'Mechanical Keyboard' },
+  { src: '/src/assets/images/prod_gaming_mouse_1794782509368.jpg', label: 'Precision Mouse' },
+  { src: '/src/assets/images/prod_studio_mic_1794782510484.jpg', label: 'Studio Mic' },
+  { src: '/src/assets/images/prod_foldable_drone_1794782509914.jpg', label: 'Cinema Drone' },
+];
+
+// 24 Distinct Curated Product Taglines for the Admin Tagline Dropdown
+export const PRODUCT_TAGLINE_OPTIONS: string[] = [
+  'Flagship Edition · Official Warranty',
+  'Limited Release · Express Dispatch',
+  'Best Seller · Customer Favorite',
+  'Studio Grade · Precision Engineered',
+  'Pro Performance · Built for Creators',
+  'Ultra-Portable · All-Day Battery',
+  'Next-Gen Hardware · Factory Sealed',
+  "Editor's Choice · Top Rated Pick",
+  'Smart Home Ready · Eco Efficient',
+  'Flash Drop · Special Launch Price',
+  "Collector's Finish · Titanium Craft",
+  'Noise-Free Focus · Acoustic Mastery',
+  'Workstation Power · Zero Compromise',
+  'Everyday Essential · Trusted Quality',
+  'Travel Ready · Featherweight Build',
+  'High-Refresh Visuals · True Color',
+  'Fast-Charge Ready · Power Unlocked',
+  'Verified Authentic · Direct from Brand',
+  'Gift-Ready Packaging · Premium Box',
+  'Water & Dust Resistant · Adventure Ready',
+  'Ergonomic Design · All-Day Comfort',
+  'Creator Approved · Studio Tested',
+  'Zero-Latency Speed · Pro Responsive',
+  'Exclusive Online Drop · Limited Stock',
+];
+
+const BADGE_OPTIONS: {
+  value: ProductAllocation;
+  title: string;
+  desc: string;
+  pillLabel: string;
+  pillClass: string;
+  activeRing: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  {
+    value: 'new_arrival',
+    title: 'New',
+    desc: 'New Arrivals',
+    pillLabel: 'New',
+    pillClass: 'bg-blue-50 text-[#1D4ED8]',
+    activeRing: 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/15 bg-blue-50/60',
+    icon: Sparkles,
+  },
+  {
+    value: 'hot_deal',
+    title: 'Deal',
+    desc: 'Hot Deals',
+    pillLabel: 'Deal',
+    pillClass: 'bg-blue-100 text-[#1D4ED8]',
+    activeRing: 'border-[#2563EB] ring-2 ring-[#2563EB]/20 bg-blue-50/70',
+    icon: Flame,
+  },
+  {
+    value: 'featured',
+    title: 'Top',
+    desc: 'Featured',
+    pillLabel: 'Top',
+    pillClass: 'bg-blue-100/70 text-blue-700',
+    activeRing: 'border-blue-600 ring-2 ring-blue-600/15 bg-blue-50/60',
+    icon: Star,
+  },
+  {
+    value: 'standard',
+    title: 'Std',
+    desc: 'Catalog',
+    pillLabel: 'Std',
+    pillClass: 'bg-slate-100 text-slate-700',
+    activeRing: 'border-slate-700 ring-2 ring-slate-700/15 bg-slate-50',
+    icon: Tag,
+  },
+];
+
+interface AdminProductsWorkspaceProps {
+  allProducts: Product[];
+  customProductIds: Set<string>;
+  brands: BrandInfo[];
+  categories: CategoryInfo[];
+  fcfaRate?: number;
+  initialMode?: 'list' | 'create';
+  initialProductName?: string;
+  initialSearchQuery?: string;
+  onCreateProduct: (product: Product) => void;
+  onUpdateProduct: (productId: string, updated: Product) => void;
+  onDeleteCustomProduct: (productId: string) => void;
+}
+
+/** Crisp SVG Visual Barcode Preview generated deterministically from any barcode string */
+const BarcodeVisual: React.FC<{ code: string }> = ({ code }) => {
+  const digits = code.replace(/[^0-9A-Za-z]/g, '') || '8901000000000';
+  const bars: { x: number; w: number }[] = [];
+  let cursor = 8;
+  for (let i = 0; i < digits.length; i++) {
+    const val = digits.charCodeAt(i);
+    const w1 = (val % 3) + 1;
+    const gap1 = ((val >> 1) % 2) + 1;
+    const w2 = ((val >> 2) % 2) + 1;
+    const gap2 = ((val >> 3) % 2) + 2;
+    bars.push({ x: cursor, w: w1 });
+    cursor += w1 + gap1;
+    bars.push({ x: cursor, w: w2 });
+    cursor += w2 + gap2;
+  }
+  const totalWidth = Math.max(160, cursor + 8);
+
+  return (
+    <div className="rounded-xl bg-white border border-slate-200 px-4 py-3 flex flex-col items-center justify-center">
+      <svg
+        viewBox={`0 0 ${totalWidth} 44`}
+        className="w-full max-w-[240px] h-11 text-slate-900"
+        aria-hidden="true"
+      >
+        {bars.map((b, idx) => (
+          <rect key={idx} x={b.x} y={2} width={b.w} height={40} fill="currentColor" rx={0.4} />
+        ))}
+      </svg>
+      <span className="font-mono text-xs font-bold tracking-[0.22em] text-slate-700 mt-1.5">
+        {code || 'NO BARCODE'}
+      </span>
+    </div>
+  );
+};
+
+export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
+  allProducts,
+  customProductIds,
+  brands,
+  categories,
+  fcfaRate = 600,
+  initialMode = 'list',
+  initialProductName = '',
+  initialSearchQuery = '',
+  onCreateProduct,
+  onUpdateProduct,
+  onDeleteCustomProduct,
+}) => {
+  const [mode, setMode] = useState<'list' | 'form'>(initialMode === 'create' ? 'form' : 'list');
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+
+  // Directory Filter State
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+  const [badgeFilter, setBadgeFilter] = useState<'all' | ProductAllocation>('all');
+  const [brandFilter, setBrandFilter] = useState<string>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'sold_out'>('all');
+
+  // Form State
+  const [prodName, setProdName] = useState(initialProductName);
+  const [prodBrand, setProdBrand] = useState<BrandName>(brands[0]?.name || 'Apple');
+  const [prodCategory, setProdCategory] = useState<CategorySlug>(
+    categories[0]?.slug || 'laptops-computers'
+  );
+  const [prodBadge, setProdBadge] = useState<ProductAllocation>('new_arrival');
+  const [prodTagline, setProdTagline] = useState<string>(PRODUCT_TAGLINE_OPTIONS[0]);
+  const [prodPrice, setProdPrice] = useState('299000');
+  const [prodOriginalPrice, setProdOriginalPrice] = useState('389000');
+  const [prodStockCount, setProdStockCount] = useState('18');
+  const [prodInStock, setProdInStock] = useState(true);
+  const [prodKeySpec, setProdKeySpec] = useState('');
+  const [prodDesc, setProdDesc] = useState('');
+
+  // Facebook Marketplace-style Dynamic Product Specifications State
+  const [specTemplateId, setSpecTemplateId] = useState<ProductSpecTemplateId>(() =>
+    detectProductSpecTemplate('', categories[0]?.slug || 'laptops-computers')
+  );
+  const [templateGroupFilter, setTemplateGroupFilter] = useState<'All' | TemplateGroup>('All');
+  const [showExtraFields, setShowExtraFields] = useState(false);
+  const [manualTemplateOverride, setManualTemplateOverride] = useState(false);
+  const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
+  const [customSpecs, setCustomSpecs] = useState<{ id: string; label: string; value: string }[]>(
+    []
+  );
+  const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
+
+  // Barcode & SKU Tabs State
+  const [identifierTab, setIdentifierTab] = useState<'barcode' | 'sku'>('barcode');
+  const [prodBarcode, setProdBarcode] = useState(() => generateEAN13Barcode());
+  const [prodSku, setProdSku] = useState(() =>
+    generateStructuredSKU(brands[0]?.name || 'Apple', categories[0]?.slug || 'laptops-computers')
+  );
+  const [copiedIdType, setCopiedIdType] = useState<'barcode' | 'sku' | null>(null);
+
+  // Up to 4 Product Images Gallery State
+  const [galleryImages, setGalleryImages] = useState<string[]>([CURATED_STUDIO_IMAGES[0].src]);
+  const [activeSlotIdx, setActiveSlotIdx] = useState<number>(0);
+  const [urlInput, setUrlInput] = useState('');
+  const [previewImgIdx, setPreviewImgIdx] = useState<number>(0);
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activeSpecTemplate = useMemo(
+    () => getSpecTemplateById(specTemplateId),
+    [specTemplateId]
+  );
+
+  const visibleTemplates = useMemo(() => {
+    if (templateGroupFilter === 'All') return PRODUCT_SPEC_TEMPLATES;
+    const grouped = PRODUCT_SPEC_TEMPLATES.filter((t) => t.group === templateGroupFilter);
+    if (!grouped.some((t) => t.id === specTemplateId)) {
+      return [activeSpecTemplate, ...grouped];
+    }
+    return grouped;
+  }, [templateGroupFilter, specTemplateId, activeSpecTemplate]);
+
+  const coreTemplateFields = useMemo(
+    () => activeSpecTemplate.fields.filter((f) => f.priority !== 'extra'),
+    [activeSpecTemplate]
+  );
+  const extraTemplateFields = useMemo(
+    () => activeSpecTemplate.fields.filter((f) => f.priority === 'extra'),
+    [activeSpecTemplate]
+  );
+
+  // Live title parser preview (Facebook Marketplace smart extraction)
+  const detectedFromTitle = useMemo(
+    () => parseSpecsFromTitle(prodName, specTemplateId),
+    [prodName, specTemplateId]
+  );
+  const detectedTitleFieldCount = Object.keys(detectedFromTitle).length;
+
+  const filledMarketplaceSpecs = useMemo(() => {
+    const out: { label: string; value: string }[] = [];
+    for (const field of activeSpecTemplate.fields) {
+      const val = (templateValues[field.key] || '').trim();
+      if (val) {
+        out.push({ label: field.label, value: val });
+      }
+    }
+    for (const custom of customSpecs) {
+      const lbl = custom.label.trim();
+      const val = custom.value.trim();
+      if (lbl && val && !out.some((s) => s.label.toLowerCase() === lbl.toLowerCase())) {
+        out.push({ label: lbl, value: val });
+      }
+    }
+    return out;
+  }, [activeSpecTemplate, templateValues, customSpecs]);
+
+  const handleProductNameChange = (nextName: string) => {
+    setProdName(nextName);
+    const nextTplId = manualTemplateOverride
+      ? specTemplateId
+      : detectProductSpecTemplate(nextName, prodCategory);
+    if (!manualTemplateOverride) {
+      setSpecTemplateId(nextTplId);
+    }
+    // Auto-match brand if typed in title (e.g. "HP EliteBook..." -> selects HP)
+    const lowerName = nextName.toLowerCase();
+    const matchedBrand = brands.find((b) =>
+      new RegExp(`\\b${b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lowerName)
+    );
+    if (matchedBrand && !editingProductId) {
+      setProdBrand(matchedBrand.name);
+    }
+  };
+
+  const handleAutoFillFromTitle = () => {
+    const nextTplId = manualTemplateOverride
+      ? specTemplateId
+      : detectProductSpecTemplate(prodName, prodCategory);
+    if (!manualTemplateOverride) setSpecTemplateId(nextTplId);
+    const parsed = parseSpecsFromTitle(prodName, nextTplId);
+    const entries = Object.entries(parsed);
+    if (entries.length === 0) return;
+
+    setTemplateValues((prev) => ({ ...prev, ...parsed }));
+    // Automatically reveal extra fields if any extra field was detected
+    const tpl = getSpecTemplateById(nextTplId);
+    if (entries.some(([k]) => tpl.fields.find((f) => f.key === k)?.priority === 'extra')) {
+      setShowExtraFields(true);
+    }
+    setAutoFillNotice(`Auto-filled ${entries.length} product properties from title`);
+    window.setTimeout(() => setAutoFillNotice(null), 3500);
+  };
+
+  const handleApplyQuickPreset = (preset: TemplateQuickPreset) => {
+    setTemplateValues({ ...preset.values });
+    if (!prodName.trim() || !editingProductId) {
+      setProdName(preset.sampleTitle);
+    }
+    if (preset.suggestedBrand) {
+      const matched = brands.find(
+        (b) => b.name.toLowerCase() === preset.suggestedBrand!.toLowerCase()
+      );
+      if (matched) setProdBrand(matched.name);
+    }
+    setShowExtraFields(true);
+    setAutoFillNotice(`Loaded "${preset.label}" template preset — edit any field below`);
+    window.setTimeout(() => setAutoFillNotice(null), 3500);
+  };
+
+  const handleBuildTitleFromSpecs = () => {
+    const generated = buildTitleFromSpecs(specTemplateId, prodBrand, templateValues);
+    if (generated) {
+      setProdName(generated);
+      const summary = filledMarketplaceSpecs
+        .slice(0, 5)
+        .map((s) => `${s.label}: ${s.value}`)
+        .join(' · ');
+      if (summary) setProdKeySpec(summary);
+      setAutoFillNotice('Generated full listing title & key highlight from your selected properties');
+      window.setTimeout(() => setAutoFillNotice(null), 3500);
+    }
+  };
+
+  const handleProductCategoryChange = (nextCat: CategorySlug) => {
+    setProdCategory(nextCat);
+    if (!manualTemplateOverride) {
+      setSpecTemplateId(detectProductSpecTemplate(prodName, nextCat));
+    }
+  };
+
+  const handleSelectSpecTemplate = (id: ProductSpecTemplateId) => {
+    setSpecTemplateId(id);
+    setManualTemplateOverride(true);
+  };
+
+  const handleSetTemplateFieldValue = (key: string, value: string) => {
+    setTemplateValues((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleAddCustomSpecRow = () => {
+    setCustomSpecs((prev) => [
+      ...prev,
+      { id: `cs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, label: '', value: '' },
+    ]);
+  };
+
+  const handleUpdateCustomSpecRow = (id: string, field: 'label' | 'value', val: string) => {
+    setCustomSpecs((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: val } : row)));
+  };
+
+  const handleRemoveCustomSpecRow = (id: string) => {
+    setCustomSpecs((prev) => prev.filter((row) => row.id !== id));
+  };
+
+  const handleApplySpecsToKeySpec = () => {
+    if (filledMarketplaceSpecs.length === 0) return;
+    const summary = filledMarketplaceSpecs
+      .slice(0, 5)
+      .map((s) => `${s.label}: ${s.value}`)
+      .join(' · ');
+    setProdKeySpec(summary);
+  };
+
+  const openCreateStudio = () => {
+    const defaultBrand = brands[0]?.name || 'Apple';
+    const defaultCat = categories[0]?.slug || 'laptops-computers';
+    setEditingProductId(null);
+    setProdName('');
+    setProdBrand(defaultBrand);
+    setProdCategory(defaultCat);
+    setProdBadge('new_arrival');
+    setProdTagline(PRODUCT_TAGLINE_OPTIONS[0]);
+    setProdPrice('299000');
+    setProdOriginalPrice('389000');
+    setProdStockCount('18');
+    setProdInStock(true);
+    setProdKeySpec('');
+    setProdDesc('');
+    setSpecTemplateId(detectProductSpecTemplate('', defaultCat));
+    setManualTemplateOverride(false);
+    setTemplateValues({});
+    setCustomSpecs([]);
+    setProdBarcode(generateEAN13Barcode());
+    setProdSku(generateStructuredSKU(defaultBrand, defaultCat));
+    setIdentifierTab('barcode');
+    setGalleryImages([CURATED_STUDIO_IMAGES[0].src]);
+    setActiveSlotIdx(0);
+    setPreviewImgIdx(0);
+    setUrlInput('');
+    setMode('form');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openEditStudio = (product: Product) => {
+    setEditingProductId(product.id);
+    setProdName(product.name);
+    setProdBrand(product.brand);
+    setProdCategory(product.category);
+    setProdBadge(product.allocation);
+    setProdTagline(product.tagline || PRODUCT_TAGLINE_OPTIONS[0]);
+    setProdPrice(String(toFCFA(product.price, fcfaRate)));
+    setProdOriginalPrice(product.originalPrice ? String(toFCFA(product.originalPrice, fcfaRate)) : '');
+    setProdStockCount(String(product.stockCount));
+    setProdInStock(product.inStock && product.stockCount > 0);
+    setProdKeySpec(product.keySpec || '');
+    setProdDesc(product.shortDesc || '');
+
+    // Hydrate dynamic marketplace attributes from existing product.specs
+    const detectedId = detectProductSpecTemplate(product.name, product.category);
+    const detectedTpl = getSpecTemplateById(detectedId);
+    const hydratedValues: Record<string, string> = {};
+    const extraCustom: { id: string; label: string; value: string }[] = [];
+    const systemSpecLabels = new Set([
+      'brand',
+      'category',
+      'tagline',
+      'sku',
+      'barcode',
+      'key highlight',
+    ]);
+
+    for (const sp of product.specs || []) {
+      const normalizedLabel = sp.label.trim().toLowerCase();
+      if (!normalizedLabel || !sp.value.trim() || systemSpecLabels.has(normalizedLabel)) continue;
+      const matchedField = detectedTpl.fields.find(
+        (f) => f.label.toLowerCase() === normalizedLabel
+      );
+      if (matchedField) {
+        hydratedValues[matchedField.key] = sp.value;
+      } else {
+        extraCustom.push({
+          id: `cs-edit-${extraCustom.length}-${Date.now()}`,
+          label: sp.label,
+          value: sp.value,
+        });
+      }
+    }
+
+    setSpecTemplateId(detectedId);
+    setManualTemplateOverride(false);
+    setTemplateValues(hydratedValues);
+    setCustomSpecs(extraCustom);
+    setShowExtraFields(
+      Object.keys(hydratedValues).some(
+        (k) => detectedTpl.fields.find((f) => f.key === k)?.priority === 'extra'
+      )
+    );
+    setAutoFillNotice(null);
+
+    setProdBarcode(product.barcode || generateEAN13Barcode());
+    setProdSku(product.sku || generateStructuredSKU(product.brand, product.category));
+    setIdentifierTab('barcode');
+    const existingGallery =
+      product.gallery && product.gallery.length > 0
+        ? product.gallery.slice(0, 4)
+        : [product.image];
+    setGalleryImages(existingGallery);
+    setActiveSlotIdx(0);
+    setPreviewImgIdx(0);
+    setUrlInput('');
+    setMode('form');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openDuplicateStudio = (product: Product) => {
+    openEditStudio(product);
+    setEditingProductId(null);
+    setProdName(`${product.name} (Copy)`);
+    setProdBarcode(generateEAN13Barcode());
+    setProdSku(generateStructuredSKU(product.brand, product.category));
+    setAutoFillNotice('Duplicated product — adjust capacity, specs, or price to publish a new variant');
+    window.setTimeout(() => setAutoFillNotice(null), 4000);
+  };
+
+  // Filtered Directory Products
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allProducts.filter((p) => {
+      if (badgeFilter !== 'all' && p.allocation !== badgeFilter) return false;
+      if (brandFilter !== 'all' && p.brand !== brandFilter) return false;
+      if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      const isAvail = p.inStock && p.stockCount > 0;
+      if (stockFilter === 'in_stock' && !isAvail) return false;
+      if (stockFilter === 'low_stock' && (!isAvail || p.stockCount > 5)) return false;
+      if (stockFilter === 'sold_out' && isAvail) return false;
+      if (q) {
+        const hitName = p.name.toLowerCase().includes(q);
+        const hitBrand = p.brand.toLowerCase().includes(q);
+        const hitCat = p.categoryName.toLowerCase().includes(q);
+        const hitSku = (p.sku || '').toLowerCase().includes(q);
+        const hitBarcode = (p.barcode || '').toLowerCase().includes(q);
+        const hitTagline = (p.tagline || '').toLowerCase().includes(q);
+        const hitSpec = (p.specs || []).some(
+          (sp) => sp.label.toLowerCase().includes(q) || sp.value.toLowerCase().includes(q)
+        );
+        if (!hitName && !hitBrand && !hitCat && !hitSku && !hitBarcode && !hitTagline && !hitSpec) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [allProducts, searchQuery, badgeFilter, brandFilter, categoryFilter, stockFilter]);
+
+  // Image Gallery Helpers (up to 4 slots)
+  const setImageAtSlot = (slotIdx: number, src: string) => {
+    setGalleryImages((prev) => {
+      const next = [...prev];
+      if (slotIdx < next.length) {
+        next[slotIdx] = src;
+      } else if (next.length < 4) {
+        next.push(src);
+      }
+      return next.slice(0, 4);
+    });
+    setPreviewImgIdx(Math.min(slotIdx, 3));
+  };
+
+  const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const slotTarget = activeSlotIdx;
+    setStatusBanner('Uploading product image to Cloudinary...');
+    try {
+      const cloudUrl = await uploadImageFileToCloudinary(file, 'products');
+      setImageAtSlot(slotTarget, cloudUrl);
+      setStatusBanner('Product image saved to Cloudinary CDN!');
+    } catch (err) {
+      setStatusBanner(
+        err instanceof Error ? `Upload failed: ${err.message}` : 'Cloudinary upload failed.'
+      );
+    }
+  };
+
+  const handleAddImageUrl = async () => {
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+    const slotTarget = activeSlotIdx;
+    setUrlInput('');
+    if (/^https?:\/\/res\.cloudinary\.com\//i.test(trimmed) || trimmed.startsWith('/')) {
+      setImageAtSlot(slotTarget, trimmed);
+      return;
+    }
+    setStatusBanner('Saving image URL to Cloudinary...');
+    try {
+      const cloudUrl = await uploadToCloudinary(trimmed, 'products');
+      setImageAtSlot(slotTarget, cloudUrl);
+      setStatusBanner('Image mirrored & saved to Cloudinary CDN!');
+    } catch {
+      setImageAtSlot(slotTarget, trimmed);
+    }
+  };
+
+  const handleRemoveImageSlot = (idx: number) => {
+    if (galleryImages.length <= 1) return;
+    setGalleryImages((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      return next.length > 0 ? next : [CURATED_STUDIO_IMAGES[0].src];
+    });
+    setActiveSlotIdx(0);
+    setPreviewImgIdx(0);
+  };
+
+  const handleSetAsPrimary = (idx: number) => {
+    if (idx === 0 || idx >= galleryImages.length) return;
+    setGalleryImages((prev) => {
+      const copy = [...prev];
+      const [chosen] = copy.splice(idx, 1);
+      copy.unshift(chosen);
+      return copy;
+    });
+    setActiveSlotIdx(0);
+    setPreviewImgIdx(0);
+  };
+
+  const handleCopyCode = (val: string, kind: 'barcode' | 'sku') => {
+    try {
+      navigator.clipboard.writeText(val);
+    } catch {
+      // Ignore clipboard unavailability
+    }
+    setCopiedIdType(kind);
+    window.setTimeout(() => setCopiedIdType((prev) => (prev === kind ? null : prev)), 1500);
+  };
+
+  // Pricing Computations (Direct Côte d'Ivoire FCFA)
+  const parsedPriceFcfa = Math.max(100, Math.round(Number(prodPrice) || 0));
+  const rawOrigFcfa = Math.round(Number(prodOriginalPrice));
+  const parsedOriginalFcfa =
+    Number.isFinite(rawOrigFcfa) && rawOrigFcfa > parsedPriceFcfa ? rawOrigFcfa : undefined;
+  const computedDiscount =
+    parsedOriginalFcfa && parsedOriginalFcfa > parsedPriceFcfa
+      ? Math.round(((parsedOriginalFcfa - parsedPriceFcfa) / parsedOriginalFcfa) * 100)
+      : undefined;
+  const savingsFcfa =
+    parsedOriginalFcfa && parsedOriginalFcfa > parsedPriceFcfa
+      ? parsedOriginalFcfa - parsedPriceFcfa
+      : 0;
+
+  const selectedCategoryInfo =
+    categories.find((c) => c.slug === prodCategory) || categories[0];
+  const selectedBadgeMeta =
+    BADGE_OPTIONS.find((b) => b.value === prodBadge) || BADGE_OPTIONS[0];
+  const PreviewBadgeIcon = selectedBadgeMeta.icon;
+  const activePreviewImage = galleryImages[previewImgIdx] || galleryImages[0] || CURATED_STUDIO_IMAGES[0].src;
+
+  const handleSubmitForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prodName.trim()) return;
+
+    const finalPriceFcfa = Math.max(100, Math.round(Number(prodPrice) || 50000));
+    const origFcfaNum = Math.round(Number(prodOriginalPrice));
+    const finalOriginalFcfa =
+      Number.isFinite(origFcfaNum) && origFcfaNum > finalPriceFcfa ? origFcfaNum : undefined;
+    const finalDiscount =
+      finalOriginalFcfa && finalOriginalFcfa > finalPriceFcfa
+        ? Math.round(((finalOriginalFcfa - finalPriceFcfa) / finalOriginalFcfa) * 100)
+        : undefined;
+    const finalPrice = fromFCFA(finalPriceFcfa, fcfaRate);
+    const finalOriginal =
+      finalOriginalFcfa !== undefined ? fromFCFA(finalOriginalFcfa, fcfaRate) : undefined;
+
+    const cleanGallery = galleryImages.filter(Boolean).slice(0, 4);
+    const primaryImg = cleanGallery[0] || CURATED_STUDIO_IMAGES[0].src;
+    const finalStockCount = prodInStock ? Math.max(1, Number(prodStockCount) || 18) : 0;
+    const finalBarcode = prodBarcode.trim() || generateEAN13Barcode();
+    const finalSku = prodSku.trim() || generateStructuredSKU(prodBrand, prodCategory);
+
+    const existing = editingProductId
+      ? allProducts.find((p) => p.id === editingProductId)
+      : undefined;
+
+    const autoSpecSummary =
+      filledMarketplaceSpecs.length > 0
+        ? filledMarketplaceSpecs
+            .slice(0, 3)
+            .map((s) => `${s.label}: ${s.value}`)
+            .join(' · ')
+        : '';
+
+    const finalKeySpec = prodKeySpec.trim() || autoSpecSummary || prodTagline;
+
+    const mergedSpecs: { label: string; value: string }[] = [...filledMarketplaceSpecs];
+    const baseMetaSpecs: { label: string; value: string }[] = [
+      { label: 'Brand', value: prodBrand },
+      { label: 'Category', value: selectedCategoryInfo?.name || String(prodCategory) },
+      { label: 'Tagline', value: prodTagline },
+      { label: 'SKU', value: finalSku },
+      { label: 'Barcode', value: finalBarcode },
+      { label: 'Key Highlight', value: finalKeySpec },
+    ];
+    for (const meta of baseMetaSpecs) {
+      if (!mergedSpecs.some((s) => s.label.toLowerCase() === meta.label.toLowerCase())) {
+        mergedSpecs.push(meta);
+      }
+    }
+
+    const builtProduct: Product = {
+      id: editingProductId || `adm-${Date.now()}`,
+      name: prodName.trim(),
+      brand: prodBrand,
+      category: prodCategory,
+      categoryName: selectedCategoryInfo?.name || String(prodCategory),
+      allocation: prodBadge,
+      isHotDeal: prodBadge === 'hot_deal',
+      isNewArrival: prodBadge === 'new_arrival',
+      isFeatured: prodBadge === 'featured',
+      isStandard: prodBadge === 'standard',
+      price: finalPrice,
+      originalPrice: finalOriginal,
+      discountPercent: finalDiscount,
+      image: primaryImg,
+      gallery: cleanGallery.length > 0 ? cleanGallery : [primaryImg],
+      rating: existing?.rating ?? 0,
+      reviewCount: existing?.reviewCount ?? 0,
+      inStock: prodInStock && finalStockCount > 0,
+      stockCount: finalStockCount,
+      tagline: prodTagline,
+      sku: finalSku,
+      barcode: finalBarcode,
+      keySpec: finalKeySpec,
+      shortDesc:
+        prodDesc.trim() ||
+        `${prodBrand} ${prodName.trim()} — ${
+          autoSpecSummary || prodTagline
+        }. Official factory-sealed edition with express dispatch.`,
+      specs: mergedSpecs,
+      reviews: existing?.reviews ?? [],
+    };
+
+    if (editingProductId) {
+      onUpdateProduct(editingProductId, builtProduct);
+      setStatusBanner(`Saved updates to "${builtProduct.name}" — live across Storefront!`);
+    } else {
+      onCreateProduct(builtProduct);
+      setStatusBanner(
+        `"${builtProduct.name}" published as ${selectedBadgeMeta.title} with ${builtProduct.gallery.length} ${
+          builtProduct.gallery.length === 1 ? 'image' : 'images'
+        } — shoppers notified!`
+      );
+    }
+
+    setMode('list');
+    setEditingProductId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => setStatusBanner(null), 5000);
+  };
+
+  // =========================================================================
+  // VIEW A: PRODUCTS DIRECTORY
+  // =========================================================================
+  if (mode === 'list') {
+    return (
+      <div className="space-y-6">
+        {statusBanner && (
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-5 py-3.5 flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>{statusBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStatusBanner(null)}
+              className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Action & Filter Toolbar */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by product name, SKU, barcode, brand, tagline..."
+                className="w-full h-10 pl-9 pr-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+              />
+            </div>
+
+            <div className="w-40">
+              <CustomSelect
+                value={badgeFilter}
+                onChange={(v) => setBadgeFilter(v as 'all' | ProductAllocation)}
+                options={[
+                  { value: 'all', label: 'All Badges' },
+                  { value: 'new_arrival', label: 'New Arrival' },
+                  { value: 'hot_deal', label: 'Hot Deal' },
+                  { value: 'featured', label: 'Featured' },
+                  { value: 'standard', label: 'Standard' },
+                ]}
+                ariaLabel="Filter by badge"
+                sheetTitle="Filter by Badge"
+                className="w-full h-10 px-3 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs font-semibold text-slate-800"
+              />
+            </div>
+
+            <div className="w-36 sm:w-40">
+              <CustomSelect
+                value={brandFilter}
+                onChange={setBrandFilter}
+                options={[
+                  { value: 'all', label: 'All Brands' },
+                  ...brands.map((b) => ({ value: b.name, label: b.name })),
+                ]}
+                ariaLabel="Filter by brand"
+                sheetTitle="Filter by Brand"
+                className="w-full h-10 px-3 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs font-semibold text-slate-800"
+              />
+            </div>
+
+            <div className="w-40 sm:w-44">
+              <CustomSelect
+                value={categoryFilter}
+                onChange={setCategoryFilter}
+                options={[
+                  { value: 'all', label: 'All Categories' },
+                  ...categories.map((c) => ({ value: c.slug, label: c.name })),
+                ]}
+                ariaLabel="Filter by category"
+                sheetTitle="Filter by Category"
+                className="w-full h-10 px-3 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs font-semibold text-slate-800"
+              />
+            </div>
+
+            <div className="w-36">
+              <CustomSelect
+                value={stockFilter}
+                onChange={(v) => setStockFilter(v as 'all' | 'in_stock' | 'low_stock' | 'sold_out')}
+                options={[
+                  { value: 'all', label: 'All Stock' },
+                  { value: 'in_stock', label: 'In Stock' },
+                  { value: 'low_stock', label: 'Low Stock (≤5)' },
+                  { value: 'sold_out', label: 'Sold Out' },
+                ]}
+                ariaLabel="Filter by stock status"
+                sheetTitle="Filter by Stock"
+                className="w-full h-10 px-3 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs font-semibold text-slate-800"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={openCreateStudio}
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add New Product</span>
+          </button>
+        </div>
+
+        {/* Product Directory Table / Cards */}
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
+            <span className="font-semibold tabular-nums">
+              Showing {filteredProducts.length} of {allProducts.length} products
+            </span>
+            <span className="hidden sm:inline">Click Edit on any product to update pricing, images, tagline, SKU, or barcode</span>
+          </div>
+
+          {filteredProducts.length === 0 ? (
+            <div className="p-12 text-center">
+              <Layers className="w-9 h-9 text-slate-300 mx-auto mb-3" />
+              <p className="font-display text-base font-bold text-slate-900">
+                No products match your filters
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Clear the search filter or add a new product to the catalog.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {filteredProducts.map((p) => {
+                const bMeta =
+                  BADGE_OPTIONS.find((b) => b.value === p.allocation) || BADGE_OPTIONS[3];
+                const BIcon = bMeta.icon;
+                const isCustom = customProductIds.has(p.id);
+                const isAvailable = p.inStock && p.stockCount > 0;
+                const imgCount = p.gallery?.length || 1;
+
+                return (
+                  <div
+                    key={p.id}
+                    className="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#F4F8FF]/80 transition-colors"
+                  >
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                      <div className="relative w-16 h-16 rounded-xl bg-[#F4F8FF] border border-slate-200 overflow-hidden shrink-0">
+                        <ResilientImage
+                          src={p.image}
+                          alt={p.name}
+                          className={`w-full h-full object-cover ${
+                            isAvailable ? '' : 'grayscale opacity-70'
+                          }`}
+                        />
+                        {imgCount > 1 && (
+                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-slate-950/75 text-white text-[9px] font-bold tabular-nums">
+                            {imgCount}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${bMeta.pillClass}`}
+                          >
+                            <BIcon className="w-2.5 h-2.5" />
+                            <span>{bMeta.pillLabel}</span>
+                          </span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            {p.brand} · {p.categoryName}
+                          </span>
+                          {!isAvailable && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
+                              Sold Out
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="font-display text-sm font-extrabold text-slate-900 truncate">
+                          {p.name}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+                          {p.tagline && (
+                            <span className="text-slate-600 font-medium truncate max-w-[260px]">
+                              {p.tagline}
+                            </span>
+                          )}
+                          {p.sku && (
+                            <span className="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                              SKU: {p.sku}
+                            </span>
+                          )}
+                          {p.barcode && (
+                            <span className="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                              EAN: {p.barcode}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Quick Hardware / Marketplace Spec Pills */}
+                        {p.specs && p.specs.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 pt-1">
+                            {p.specs
+                              .filter(
+                                (sp) =>
+                                  !['brand', 'category', 'tagline', 'sku', 'barcode', 'key highlight'].includes(
+                                    sp.label.toLowerCase()
+                                  )
+                              )
+                              .slice(0, 4)
+                              .map((sp) => (
+                                <span
+                                  key={`${p.id}-${sp.label}`}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F4F8FF] border border-slate-200/80 text-[10px] text-slate-600"
+                                >
+                                  <span className="text-slate-400">{sp.label}:</span>
+                                  <span className="font-semibold text-slate-800">{sp.value}</span>
+                                </span>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Right: Pricing & Action Buttons */}
+                    <div className="flex items-center justify-between md:justify-end gap-4 shrink-0">
+                      <div className="text-left md:text-right">
+                        <div className="flex items-baseline gap-2 md:justify-end">
+                          <span className="font-display text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
+                            {formatFCFA(p.price, fcfaRate)}
+                          </span>
+                          {p.originalPrice && p.originalPrice > p.price && (
+                            <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                              {formatFCFA(p.originalPrice, fcfaRate)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-400 tabular-nums">
+                          {isAvailable ? `${p.stockCount} in stock` : 'Out of stock'} · Franc CFA (XOF)
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditStudio(p)}
+                          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-slate-200 bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDuplicateStudio(p)}
+                          title="Duplicate as new variant"
+                          aria-label={`Duplicate ${p.name}`}
+                          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={`/?product=${encodeURIComponent(p.id)}`}
+                          title="Open on Storefront"
+                          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[#1D4ED8] flex items-center justify-center transition-colors"
+                        >
+                          <ArrowUpRight className="w-4 h-4" />
+                        </a>
+                        {isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteCustomProduct(p.id)}
+                            aria-label={`Delete ${p.name}`}
+                            className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // VIEW B: ADD / EDIT PRODUCT STUDIO
+  // =========================================================================
+  return (
+    <div className="space-y-6">
+      {/* Studio Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('list');
+            setEditingProductId(null);
+          }}
+          className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Products Catalog</span>
+        </button>
+
+        <span className="text-xs font-bold text-slate-500">
+          {editingProductId ? 'Editing Existing Product' : 'Creating New Storefront Product'}
+        </span>
+      </div>
+
+      <form onSubmit={handleSubmitForm} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT 7 COLS: Clean Structured Form Sections */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Card 1: Core Product Identity & Tagline Dropdown */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+                1. Product Identity &amp; Tagline
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Choose the product badge, brand, category, and headline tagline.
+              </p>
+            </div>
+
+            {/* Compact Section Badge Selector */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-2">
+                Section Badge
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {BADGE_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = prodBadge === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setProdBadge(opt.value)}
+                      className={`px-2.5 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                        active
+                          ? opt.activeRing
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex items-center justify-center w-7 h-7 rounded-lg shrink-0 ${opt.pillClass}`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-slate-900 leading-tight truncate">
+                          {opt.title}
+                        </p>
+                        <p className="text-[10px] text-slate-500 leading-tight truncate">
+                          {opt.desc}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Product Name + Smart Spec Detector Bar */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Product Name
+              </label>
+              <input
+                type="text"
+                required
+                value={prodName}
+                onChange={(e) => handleProductNameChange(e.target.value)}
+                placeholder="e.g. HP EliteBook 840 G5 Core i5 8th Gen 2.40GHz 8GB RAM DDR4 256GB SSD Windows 11"
+                className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+              />
+              {detectedTitleFieldCount > 0 ? (
+                <div className="mt-2 rounded-xl bg-blue-50/80 border border-blue-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] text-slate-700 min-w-0 flex-1">
+                    <span className="font-bold text-[#1D4ED8]">
+                      Detected {detectedTitleFieldCount} specs from title:
+                    </span>{' '}
+                    <span className="text-slate-600">
+                      {Object.values(detectedFromTitle).slice(0, 6).join(' · ')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAutoFillFromTitle}
+                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    <span>Auto-Fill Properties</span>
+                  </button>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Tip: Type full details like{' '}
+                  <strong>HP EliteBook Core i5 8th Gen 2.40GHz 8GB RAM DDR4 256GB SSD Windows 11</strong>{' '}
+                  to auto-detect the template and extract every property in one click.
+                </p>
+              )}
+            </div>
+
+            {/* Brand & Category Dropdowns */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Brand</label>
+                <CustomSelect
+                  value={prodBrand}
+                  onChange={(v) => setProdBrand(v as BrandName)}
+                  options={brands.map((b) => ({ value: b.name, label: b.name }))}
+                  ariaLabel="Select Brand"
+                  sheetTitle="Select Brand"
+                  sheetKicker="Official Store"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Category
+                </label>
+                <CustomSelect
+                  value={prodCategory}
+                  onChange={(v) => handleProductCategoryChange(v as CategorySlug)}
+                  options={categories.map((c) => ({ value: c.slug, label: c.name }))}
+                  ariaLabel="Select Category"
+                  sheetTitle="Select Category"
+                  sheetKicker="Department"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
+                />
+              </div>
+            </div>
+
+            {/* 24-Option Tagline Dropdown */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-700">
+                  Product Tagline (24 Curated Presets)
+                </label>
+                <span className="text-[11px] font-semibold text-[#1D4ED8]">
+                  Dropdown Selector
+                </span>
+              </div>
+              <CustomSelect
+                value={
+                  PRODUCT_TAGLINE_OPTIONS.includes(prodTagline)
+                    ? prodTagline
+                    : PRODUCT_TAGLINE_OPTIONS[0]
+                }
+                onChange={(v) => setProdTagline(v)}
+                options={PRODUCT_TAGLINE_OPTIONS.map((t, idx) => ({
+                  value: t,
+                  label: `${idx + 1}. ${t}`,
+                }))}
+                ariaLabel="Select Product Tagline"
+                sheetTitle="Choose a Product Tagline"
+                sheetKicker="24 Curated Taglines"
+                className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
+              />
+            </div>
+
+            {/* Key Spec + Short Description */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Key Spec Highlight
+                </label>
+                <input
+                  type="text"
+                  value={prodKeySpec}
+                  onChange={(e) => setProdKeySpec(e.target.value)}
+                  placeholder="e.g. M4 Chip · 16GB RAM · 512GB SSD"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Short Description
+                </label>
+                <input
+                  type="text"
+                  value={prodDesc}
+                  onChange={(e) => setProdDesc(e.target.value)}
+                  placeholder="Brief customer-facing highlight..."
+                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: Facebook Marketplace-Style Dynamic Product Specifications */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <SlidersHorizontal className="w-4 h-4 text-[#1D4ED8]" />
+                    <span>2. Dynamic Product Details &amp; Properties</span>
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-[10px] font-bold text-[#1D4ED8]">
+                    {manualTemplateOverride ? 'Selected' : 'Auto-Detected'}: {activeSpecTemplate.shortLabel} ({activeSpecTemplate.fields.length} options)
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Adapts automatically like Facebook Marketplace — pick any product type (Laptop, RAM, SSD, Phone, GPU, Printer, Router, etc.) and fill its exact properties.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {filledMarketplaceSpecs.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleBuildTitleFromSpecs}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Build Title from Specs</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplySpecsToKeySpec}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-blue-200 bg-blue-50 hover:bg-[#1D4ED8] hover:text-white text-[11px] font-bold text-[#1D4ED8] transition-colors cursor-pointer"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>Sync to Key Spec</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTemplateValues({})}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-[11px] font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>Clear</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {autoFillNotice && (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{autoFillNotice}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAutoFillNotice(null)}
+                  className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Product Type Template Strip Grouped by Department (19 Templates) */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      'All',
+                      'Computers & Parts',
+                      'Mobile & Audio',
+                      'Displays, Gaming & Media',
+                      'Office, Power & Home',
+                    ] as ('All' | TemplateGroup)[]
+                  ).map((grp) => (
+                    <button
+                      key={grp}
+                      type="button"
+                      onClick={() => setTemplateGroupFilter(grp)}
+                      className={`px-2.5 py-1 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
+                        templateGroupFilter === grp
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {grp === 'All' ? `All (${PRODUCT_SPEC_TEMPLATES.length})` : grp}
+                    </button>
+                  ))}
+                </div>
+                {manualTemplateOverride && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualTemplateOverride(false);
+                      setSpecTemplateId(detectProductSpecTemplate(prodName, prodCategory));
+                    }}
+                    className="text-[11px] font-semibold text-[#1D4ED8] hover:underline cursor-pointer"
+                  >
+                    Re-enable Auto Detect
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {visibleTemplates.map((tpl) => {
+                  const active = tpl.id === specTemplateId;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => handleSelectSpecTemplate(tpl.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white shadow-2xs'
+                          : 'bg-[#F4F8FF] border-slate-200 text-slate-600 hover:bg-white hover:border-slate-300 hover:text-slate-900'
+                      }`}
+                    >
+                      {tpl.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* One-Click Starter Presets (e.g. HP EliteBook Core i5 8th Gen, 8GB DDR4 RAM, iPhone 16 Pro) */}
+            {activeSpecTemplate.quickPresets && activeSpecTemplate.quickPresets.length > 0 && (
+              <div className="rounded-xl bg-blue-50/60 border border-blue-200/70 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#1D4ED8] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Quick Example Presets for {activeSpecTemplate.shortLabel}</span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    Click to pre-fill all fields
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeSpecTemplate.quickPresets.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => handleApplyQuickPreset(preset)}
+                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#1D4ED8] hover:text-white border border-blue-200 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Core Dynamic Template Attribute Inputs (Label : Value + Quick Suggestion Chips) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {coreTemplateFields.map((field) => {
+                const currentVal = templateValues[field.key] || '';
+                return (
+                  <div
+                    key={`${activeSpecTemplate.id}-${field.key}`}
+                    className="rounded-xl bg-[#F4F8FF] border border-slate-200/90 p-3.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-800">{field.label}</label>
+                      {currentVal.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => handleSetTemplateFieldValue(field.key, '')}
+                          className="text-[10px] font-semibold text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={currentVal}
+                      onChange={(e) => handleSetTemplateFieldValue(field.key, e.target.value)}
+                      placeholder={field.placeholder}
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    />
+                    {field.suggestions.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {field.suggestions.map((opt) => {
+                          const selected =
+                            currentVal.trim().toLowerCase() === opt.toLowerCase();
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => handleSetTemplateFieldValue(field.key, opt)}
+                              className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                                selected
+                                  ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-[#1D4ED8] hover:text-[#1D4ED8]'
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Expandable Secondary Technical Details (Screen, GPU, Keyboard Layout, Battery, Ports, Warranty...) */}
+            {extraTemplateFields.length > 0 && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShowExtraFields((prev) => !prev)}
+                  className="w-full h-10 px-4 rounded-xl bg-[#F4F8FF] hover:bg-blue-50/70 border border-slate-200 flex items-center justify-between text-xs font-bold text-slate-700 hover:text-[#1D4ED8] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                    <span>
+                      {showExtraFields
+                        ? `Hide Additional Technical Details (${extraTemplateFields.length})`
+                        : `Show More Technical Details (+${extraTemplateFields.length} options: ${extraTemplateFields
+                            .slice(0, 3)
+                            .map((f) => f.label)
+                            .join(', ')}...)`}
+                    </span>
+                  </span>
+                  {showExtraFields ? (
+                    <ChevronUp className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 shrink-0" />
+                  )}
+                </button>
+
+                {showExtraFields && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {extraTemplateFields.map((field) => {
+                      const currentVal = templateValues[field.key] || '';
+                      return (
+                        <div
+                          key={`${activeSpecTemplate.id}-extra-${field.key}`}
+                          className="rounded-xl bg-[#F4F8FF] border border-slate-200/90 p-3.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-xs font-bold text-slate-800">{field.label}</label>
+                            {currentVal.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => handleSetTemplateFieldValue(field.key, '')}
+                                className="text-[10px] font-semibold text-slate-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={currentVal}
+                            onChange={(e) => handleSetTemplateFieldValue(field.key, e.target.value)}
+                            placeholder={field.placeholder}
+                            className="w-full h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                          />
+                          {field.suggestions.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {field.suggestions.map((opt) => {
+                                const selected =
+                                  currentVal.trim().toLowerCase() === opt.toLowerCase();
+                                return (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() => handleSetTemplateFieldValue(field.key, opt)}
+                                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                                      selected
+                                        ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                                        : 'bg-white border-slate-200 text-slate-600 hover:border-[#1D4ED8] hover:text-[#1D4ED8]'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Custom Key : Value Options (Add Any Extra Attribute) */}
+            <div className="pt-2 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">
+                  Extra Custom Properties ({customSpecs.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAddCustomSpecRow}
+                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Custom Property</span>
+                </button>
+              </div>
+
+              {customSpecs.length > 0 && (
+                <div className="space-y-2">
+                  {customSpecs.map((row) => (
+                    <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
+                      <input
+                        type="text"
+                        value={row.label}
+                        onChange={(e) =>
+                          handleUpdateCustomSpecRow(row.id, 'label', e.target.value)
+                        }
+                        placeholder="Property name (e.g. Fingerprint, Backlit Keyboard)"
+                        className="col-span-5 h-9 px-3 rounded-lg bg-[#F4F8FF] border border-slate-200 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                      />
+                      <input
+                        type="text"
+                        value={row.value}
+                        onChange={(e) =>
+                          handleUpdateCustomSpecRow(row.id, 'value', e.target.value)
+                        }
+                        placeholder="Value (e.g. Yes / 1.2V)"
+                        className="col-span-6 h-9 px-3 rounded-lg bg-[#F4F8FF] border border-slate-200 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomSpecRow(row.id)}
+                        aria-label="Remove custom option"
+                        className="col-span-1 h-9 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card 3: Pricing (Selling Price + Original Price) & Inventory */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+                  3. Pricing &amp; Stock
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Set both Selling Price and Original Compare-At Price to display savings automatically.
+                </p>
+              </div>
+              {computedDiscount && (
+                <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-[#E11D48] text-xs font-extrabold tabular-nums">
+                  Save {computedDiscount}% ({formatFCFAExact(savingsFcfa)} off)
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Selling Price (FCFA)
+                </label>
+                <input
+                  type="number"
+                  min="100"
+                  step="500"
+                  required
+                  value={prodPrice}
+                  onChange={(e) => setProdPrice(e.target.value)}
+                  placeholder="e.g. 299000"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-extrabold text-slate-900 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Original Price (FCFA)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="500"
+                  value={prodOriginalPrice}
+                  onChange={(e) => setProdOriginalPrice(e.target.value)}
+                  placeholder="Optional compare price in FCFA"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-semibold text-slate-700 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Stock Quantity
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={prodStockCount}
+                  onChange={(e) => {
+                    setProdStockCount(e.target.value);
+                    setProdInStock(Number(e.target.value) > 0);
+                  }}
+                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-semibold text-slate-900 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Barcode Number Tab & SKU Number Tab with Auto-Generate */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+                  4. Barcode &amp; SKU Identifiers
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Switch between Barcode Number and SKU Number tabs or auto-generate both instantly.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProdBarcode(generateEAN13Barcode());
+                  setProdSku(generateStructuredSKU(prodBrand, prodCategory));
+                }}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-[#F4F8FF] hover:bg-blue-50 hover:border-[#1D4ED8]/40 text-[11px] font-bold text-[#1D4ED8] transition-colors cursor-pointer"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Auto-Generate Both</span>
+              </button>
+            </div>
+
+            {/* Clean Tab Switcher: Barcode Number Tab | SKU Number Tab */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F8FF] border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setIdentifierTab('barcode')}
+                className={`h-10 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  identifierTab === 'barcode'
+                    ? 'bg-white text-[#1D4ED8] shadow-2xs border border-slate-200/80'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Barcode className="w-4 h-4" />
+                <span>Barcode Number</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIdentifierTab('sku')}
+                className={`h-10 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  identifierTab === 'sku'
+                    ? 'bg-white text-[#1D4ED8] shadow-2xs border border-slate-200/80'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Hash className="w-4 h-4" />
+                <span>SKU Number</span>
+              </button>
+            </div>
+
+            {identifierTab === 'barcode' ? (
+              <div className="space-y-3.5 pt-1">
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="relative flex-1">
+                    <input
+                      type="text"
+                      value={prodBarcode}
+                      onChange={(e) => setProdBarcode(e.target.value)}
+                      placeholder="13-digit EAN-13 Barcode"
+                      className="w-full h-11 pl-4 pr-10 rounded-xl bg-[#F4F8FF] border border-slate-200 font-mono text-sm font-bold text-slate-900 tracking-wider focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(prodBarcode, 'barcode')}
+                      title="Copy Barcode"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer"
+                    >
+                      {copiedIdType === 'barcode' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setProdBarcode(generateEAN13Barcode())}
+                    className="h-11 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    <span>Auto Generate</span>
+                  </button>
+                </div>
+
+                <BarcodeVisual code={prodBarcode} />
+              </div>
+            ) : (
+              <div className="space-y-3.5 pt-1">
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="relative flex-1">
+                    <input
+                      type="text"
+                      value={prodSku}
+                      onChange={(e) => setProdSku(e.target.value.toUpperCase())}
+                      placeholder="e.g. APP-LAP-4821K"
+                      className="w-full h-11 pl-4 pr-10 rounded-xl bg-[#F4F8FF] border border-slate-200 font-mono text-sm font-bold text-slate-900 tracking-wider focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(prodSku, 'sku')}
+                      title="Copy SKU"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer"
+                    >
+                      {copiedIdType === 'sku' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setProdSku(generateStructuredSKU(prodBrand, prodCategory))}
+                    className="h-11 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    <span>Auto Generate</span>
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-[#F4F8FF] border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-500">
+                    Structured SKU format: <strong className="text-slate-800">BRAND-CAT-CODE</strong>
+                  </span>
+                  <span className="font-mono font-bold text-[#1D4ED8] bg-blue-50 px-2.5 py-1 rounded-lg">
+                    {prodSku || 'UNASSIGNED'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Summary Strip of Both Active Identifiers */}
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500">
+              <span>
+                Active Barcode:{' '}
+                <strong className="font-mono text-slate-800">{prodBarcode || '—'}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                Active SKU: <strong className="font-mono text-slate-800">{prodSku || '—'}</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Card 4: Product Image Gallery (Up to 4 Product Images) */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+                  5. Product Gallery ({galleryImages.length} / 4 Images)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Add up to 4 product angles. Select any slot below, then upload a file, pick from
+                  studio presets, or paste an image URL.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border border-slate-200 bg-[#F4F8FF] hover:bg-blue-50 text-xs font-bold text-[#1D4ED8] transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload to Slot {activeSlotIdx + 1}</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadImage}
+                className="hidden"
+              />
+            </div>
+
+            {/* 4 Interactive Image Slots */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map((slotIdx) => {
+                const imgSrc = galleryImages[slotIdx];
+                const isSelected = activeSlotIdx === slotIdx;
+                return (
+                  <div
+                    key={slotIdx}
+                    onClick={() => {
+                      setActiveSlotIdx(slotIdx);
+                      if (imgSrc) setPreviewImgIdx(slotIdx);
+                    }}
+                    className={`relative rounded-xl border p-2 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/15 bg-blue-50/30'
+                        : 'border-slate-200 bg-[#F4F8FF] hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="relative aspect-square rounded-lg overflow-hidden bg-white border border-slate-200/80 flex items-center justify-center">
+                      {imgSrc ? (
+                        <ResilientImage
+                          src={imgSrc}
+                          alt={`Product slot ${slotIdx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="text-center p-2">
+                          <Plus className="w-5 h-5 text-slate-300 mx-auto" />
+                          <span className="text-[10px] font-semibold text-slate-400 block mt-1">
+                            Add Photo {slotIdx + 1}
+                          </span>
+                        </div>
+                      )}
+
+                      {imgSrc && galleryImages.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveImageSlot(slotIdx);
+                          }}
+                          aria-label={`Remove image ${slotIdx + 1}`}
+                          className="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-950/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-1">
+                      <span className="text-[10px] font-bold text-slate-700 truncate">
+                        {slotIdx === 0 ? 'Cover Photo' : `Angle ${slotIdx + 1}`}
+                      </span>
+                      {imgSrc && slotIdx > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSetAsPrimary(slotIdx);
+                          }}
+                          className="text-[9px] font-bold text-[#1D4ED8] hover:underline cursor-pointer shrink-0"
+                        >
+                          Make Cover
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Paste URL into Active Slot */}
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                placeholder={`Paste image URL for Slot ${activeSlotIdx + 1} (https://...)`}
+                className="flex-1 h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+              />
+              <button
+                type="button"
+                onClick={handleAddImageUrl}
+                className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer shrink-0"
+              >
+                Apply URL
+              </button>
+            </div>
+
+            {/* Quick Studio Image Picker */}
+            <div>
+              <p className="text-[11px] font-bold text-slate-500 mb-2 flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                <span>Or pick a studio image for Slot {activeSlotIdx + 1}:</span>
+              </p>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                {CURATED_STUDIO_IMAGES.map((img) => {
+                  const isSlotMatch = galleryImages[activeSlotIdx] === img.src;
+                  return (
+                    <button
+                      key={img.src}
+                      type="button"
+                      onClick={() => setImageAtSlot(activeSlotIdx, img.src)}
+                      title={img.label}
+                      className={`relative aspect-square rounded-lg overflow-hidden bg-slate-100 border transition-all cursor-pointer ${
+                        isSlotMatch
+                          ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]'
+                          : 'border-slate-200 opacity-85 hover:opacity-100'
+                      }`}
+                    >
+                      <ResilientImage
+                        src={img.src}
+                        alt={img.label}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Submit CTA */}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              className="flex-1 min-w-[220px] h-12 px-6 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              {editingProductId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>
+                {editingProductId
+                  ? 'Save Product Changes'
+                  : 'Publish Product & Send Customer Alert'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('list');
+                setEditingProductId(null);
+              }}
+              className="h-12 px-5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+
+        {/* RIGHT 5 COLS: Sticky Interactive Live Preview */}
+        <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-24">
+          {/* Interactive Storefront Product Card Preview */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Live Storefront Card Preview
+              </span>
+              <span className="text-[11px] font-mono font-semibold text-slate-400">
+                {galleryImages.length} {galleryImages.length === 1 ? 'photo' : 'photos'}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+              <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
+                <ResilientImage
+                  src={activePreviewImage}
+                  alt={prodName || 'Preview'}
+                  className="w-full h-full object-cover"
+                />
+                <span
+                  className={`absolute top-2.5 left-2.5 inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-[9.5px] leading-none font-extrabold uppercase tracking-wide ${
+                    prodBadge === 'hot_deal'
+                      ? 'bg-[#E11D48] text-white'
+                      : prodBadge === 'new_arrival'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : prodBadge === 'featured'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-800 text-white'
+                  }`}
+                >
+                  <PreviewBadgeIcon className="w-2.5 h-2.5" />
+                  <span>
+                    {prodBadge === 'hot_deal' && computedDiscount
+                      ? `-${computedDiscount}%`
+                      : selectedBadgeMeta.pillLabel}
+                  </span>
+                </span>
+              </div>
+
+              {/* Thumbnail Strip when > 1 image */}
+              {galleryImages.length > 1 && (
+                <div className="px-3.5 pt-3 flex items-center gap-2">
+                  {galleryImages.map((src, i) => (
+                    <button
+                      key={`${src}-${i}`}
+                      type="button"
+                      onClick={() => setPreviewImgIdx(i)}
+                      className={`w-11 h-11 rounded-lg overflow-hidden border transition-all cursor-pointer ${
+                        previewImgIdx === i
+                          ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/25'
+                          : 'border-slate-200 opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <ResilientImage
+                        src={src}
+                        alt={`Angle ${i + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="p-4 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#1D4ED8]">
+                    {prodBrand}
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400">{prodSku}</span>
+                </div>
+                <p className="font-display text-sm font-extrabold text-slate-900 truncate">
+                  {prodName.trim() || 'Product Title Preview'}
+                </p>
+                <p className="text-[11px] font-medium text-blue-700 truncate">{prodTagline}</p>
+                {prodKeySpec.trim() && (
+                  <p className="text-[11px] text-slate-500 truncate">{prodKeySpec.trim()}</p>
+                )}
+                {filledMarketplaceSpecs.length > 0 && (
+                  <div className="pt-1.5 flex flex-wrap gap-1.5">
+                    {filledMarketplaceSpecs.slice(0, 10).map((spec) => (
+                      <span
+                        key={spec.label}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F4F8FF] border border-slate-200 text-[10px] text-slate-700"
+                      >
+                        <span className="text-slate-400 font-semibold">{spec.label}:</span>
+                        <span className="font-bold text-slate-900">{spec.value}</span>
+                      </span>
+                    ))}
+                    {filledMarketplaceSpecs.length > 10 && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-[10px] font-bold text-[#1D4ED8]">
+                        +{filledMarketplaceSpecs.length - 10} more
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-baseline gap-2 pt-1.5">
+                  <span className="font-display text-base font-extrabold text-slate-900 tabular-nums">
+                    {formatFCFAExact(parsedPriceFcfa)}
+                  </span>
+                  {parsedOriginalFcfa && (
+                    <span className="text-xs text-slate-400 line-through tabular-nums">
+                      {formatFCFAExact(parsedOriginalFcfa)}
+                    </span>
+                  )}
+                  {computedDiscount && (
+                    <span className="text-[11px] font-extrabold text-[#E11D48] tabular-nums">
+                      Save {computedDiscount}%
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] font-medium text-slate-400">
+                  Côte d&apos;Ivoire Official Price · Franc CFA (XOF)
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Customer Notification Preview (for New Product Drops) */}
+          {!editingProductId && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  <span>Customer Notification Preview</span>
+                </span>
+                <span className="text-[10px] font-semibold text-slate-400">Real-Time Alert</span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 flex items-start gap-3">
+                <div className="w-14 h-14 rounded-xl overflow-hidden bg-white border border-slate-200 shrink-0">
+                  <ResilientImage
+                    src={galleryImages[0] || CURATED_STUDIO_IMAGES[0].src}
+                    alt={prodName || 'Preview'}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold uppercase tracking-wide mb-1 ${selectedBadgeMeta.pillClass}`}
+                  >
+                    <PreviewBadgeIcon className="w-2.5 h-2.5" />
+                    <span>{selectedBadgeMeta.pillLabel}</span>
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-900 truncate">
+                    {prodName.trim() || 'Your New Product'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">{prodTagline}</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+};

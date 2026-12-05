@@ -1,0 +1,1931 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+import {
+  CATEGORIES,
+  INITIAL_ADDRESSES,
+  PRODUCTS,
+} from './data/marketplace';
+import {
+  AppView,
+  BrandName,
+  CartItem,
+  CategorySlug,
+  CustomBrandSection,
+  CustomerAccount,
+  CustomerPreferences,
+  HeroAdItem,
+  ManagedReview,
+  NotificationItem,
+  OrderRecord,
+  Product,
+  ProfileTab,
+  SavedAddress,
+  SiteSettings,
+  UserProfile,
+} from './types/marketplace';
+import { hashCustomerPassword, verifyCustomerPassword } from './utils/customerAuth';
+import { MarketplaceHeader } from './components/MarketplaceHeader';
+import { HomeView } from './components/HomeView';
+import {
+  BrandsDirectoryPage,
+  BrandStorefrontPage,
+  CategoryExplorerPage,
+  HotDealsPage,
+  NewArrivalsPage,
+} from './components/CatalogPages';
+import { ProductDetailPage } from './components/ProductDetailPage';
+import { ProfileHubPage } from './components/ProfileHubPage';
+import { OrdersPage } from './components/OrdersPage';
+import { ForYouPage } from './components/ForYouPage';
+import { CustomerAuthPages } from './components/CustomerAuthPages';
+import { WishlistPage } from './components/WishlistPage';
+import { CheckoutPage } from './components/CheckoutPage';
+import { MarketplaceCartDrawer } from './components/MarketplaceCartDrawer';
+import { QuickViewModal } from './components/QuickViewModal';
+import { OrderTrackerModal } from './components/OrderTrackerModal';
+import { MarketplaceFooter } from './components/MarketplaceFooter';
+import { AboutUsPage } from './components/AboutUsPage';
+import { LocationPage } from './components/LocationPage';
+import { TermsPage } from './components/TermsPage';
+import { RefundPolicyPage } from './components/RefundPolicyPage';
+import { UnavailablePage } from './components/UnavailablePage';
+import {
+  CatalogGridSkeleton,
+  HomePageSkeleton,
+  ProductDetailSkeleton,
+} from './components/StorefrontSkeletons';
+import {
+  SeasonalEffects,
+  triggerSeasonalBurst,
+} from './components/ChristmasEffects';
+import {
+  getSeasonalBannerText,
+  resolveActiveSeasonalEvent,
+} from './utils/seasonalEvents';
+import { syncSeasonalFavicon } from './components/SantaCap';
+import {
+  PRIMARY_CUSTOMER_ID,
+  STORAGE_KEYS,
+  formatFCFA,
+  formatStepTimestamp,
+  setActiveFcfaRate,
+  loadBrandSections,
+  loadCustomProducts,
+  loadHeroAds,
+  loadManagedReviews,
+  loadNormalizedCustomers,
+  loadNormalizedNotifications,
+  loadNormalizedOrders,
+  loadProductOverrides,
+  loadRestockAlertsByCustomer,
+  loadSiteSettings,
+  loadStockOverrides,
+  loadStockQuantities,
+  mergeCatalogProducts,
+  readStorage,
+  writeStorage,
+} from './utils/marketplaceStorage';
+import { initAccurateLocation, recordActivity } from './utils/activityTracker';
+import { recordProductView, recordSearchAnalytic } from './utils/storeAnalytics';
+import { syncStorefrontSeo } from './utils/seoManager';
+import {
+  VIEW_PAGE_TITLES,
+  parseStorefrontUrl,
+  syncStorefrontHistory,
+} from './utils/urlRouting';
+import {
+  CLOUD_SYNC_UPDATED_EVENT,
+  ensureCloudWriteHook,
+  hydrateStoreFromSupabase,
+  startSupabaseRealtimeSync,
+} from './utils/supabaseSync';
+
+const EMPTY_CART: CartItem[] = [];
+const EMPTY_STRING_LIST: string[] = [];
+const EMPTY_ADDRESSES: SavedAddress[] = [];
+const EMPTY_ORDERS: OrderRecord[] = [];
+const EMPTY_NOTIFICATIONS: NotificationItem[] = [];
+const GUEST_BUCKET_ID = 'GUEST';
+
+function generateUniqueCustomerId(existing: CustomerAccount[]): string {
+  const used = new Set(existing.map((c) => c.id));
+  for (let i = 0; i < 40; i++) {
+    const candidate = `CUS-${Math.floor(10000 + Math.random() * 89999)}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `CUS-${Date.now().toString().slice(-5)}`;
+}
+
+export default function App() {
+  // Admin-Published Dynamic Products & Product Edits (Synced Live with /admin.html)
+  const [customProducts, setCustomProducts] = useState<Product[]>(() => loadCustomProducts());
+  const [productOverrides, setProductOverrides] = useState<Record<string, Partial<Product>>>(() =>
+    loadProductOverrides()
+  );
+
+  // Admin-Created Exclusive Brand Home Sections (Synced Live with /admin.html)
+  const [brandSections, setBrandSections] = useState<CustomBrandSection[]>(() =>
+    loadBrandSections()
+  );
+
+  // Admin Stock / Availability & Quantity Overrides (Synced Live with /admin.html)
+  const [stockOverrides, setStockOverrides] = useState<Record<string, boolean>>(() =>
+    loadStockOverrides()
+  );
+  const [stockQuantities, setStockQuantities] = useState<Record<string, number>>(() =>
+    loadStockQuantities()
+  );
+  const [heroAds, setHeroAds] = useState<HeroAdItem[]>(() => loadHeroAds());
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => loadSiteSettings());
+  const [managedReviews, setManagedReviews] = useState<ManagedReview[]>(() =>
+    loadManagedReviews()
+  );
+
+  const allProducts = useMemo(
+    () =>
+      mergeCatalogProducts(
+        customProducts,
+        stockOverrides,
+        productOverrides,
+        stockQuantities,
+        managedReviews
+      ),
+    [customProducts, stockOverrides, productOverrides, stockQuantities, managedReviews]
+  );
+
+  // Track whether the customer is currently signed in (persisted so logout stays logged out across reloads/tabs)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
+    readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true)
+  );
+
+  // Resolve initial deep link synchronously on first render so pasted URLs open with zero homepage flash
+  const initialRoute = useMemo(
+    () => parseStorefrontUrl(window.location.search, allProducts, window.location.pathname),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [pendingDeepLinkProductId, setPendingDeepLinkProductId] = useState<string | null>(() => {
+    if (initialRoute.view !== 'product-detail' || !initialRoute.productId) return null;
+    const exists = allProducts.some((p) => p.id === initialRoute.productId);
+    return exists ? null : initialRoute.productId;
+  });
+
+  const [pendingCheckoutRedirect, setPendingCheckoutRedirect] = useState<boolean>(
+    () =>
+      initialRoute.view === 'checkout' &&
+      !readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true)
+  );
+  const [currentView, setCurrentView] = useState<AppView>(() =>
+    (initialRoute.view === 'profile' || initialRoute.view === 'checkout') &&
+    !readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true)
+      ? 'login'
+      : initialRoute.view
+  );
+  const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>(
+    initialRoute.category ?? 'all'
+  );
+  const [selectedBrand, setSelectedBrand] = useState<BrandName>(initialRoute.brand ?? 'Apple');
+  const [selectedProduct, setSelectedProduct] = useState<Product>(() => {
+    if (initialRoute.productId) {
+      return allProducts.find((p) => p.id === initialRoute.productId) || allProducts[0] || PRODUCTS[0];
+    }
+    return allProducts[0] || PRODUCTS[0];
+  });
+  const [profileTab, setProfileTab] = useState<ProfileTab>(initialRoute.profileTab ?? 'info');
+  const [searchQuery, setSearchQuery] = useState(initialRoute.searchQuery ?? '');
+
+  // If a pasted link points to a custom Supabase-synced product, lock onto it as soon as allProducts hydrates
+  useEffect(() => {
+    if (!pendingDeepLinkProductId) return;
+    const lower = pendingDeepLinkProductId.toLowerCase();
+    const match =
+      allProducts.find((p) => p.id === pendingDeepLinkProductId) ||
+      allProducts.find((p) => p.id.toLowerCase() === lower);
+    if (match) {
+      setSelectedProduct(match);
+      setPendingDeepLinkProductId(null);
+    }
+  }, [allProducts, pendingDeepLinkProductId]);
+
+  const availableProducts = useMemo(
+    () => allProducts.filter((p) => p.inStock && p.stockCount > 0),
+    [allProducts]
+  );
+
+  const resolvedSelectedProduct = useMemo(
+    () => allProducts.find((p) => p.id === selectedProduct.id) || selectedProduct,
+    [allProducts, selectedProduct]
+  );
+
+  const isProductSkeletonView = (view: AppView): boolean =>
+    view === 'home' ||
+    view === 'for-you' ||
+    view === 'categories' ||
+    view === 'brands' ||
+    view === 'brand-store' ||
+    view === 'hot-deals' ||
+    view === 'new-arrivals' ||
+    view === 'unavailable' ||
+    view === 'product-detail' ||
+    view === 'wishlist';
+
+  const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(() =>
+    isProductSkeletonView(initialRoute.view)
+  );
+
+  const activeSkeletonKey =
+    currentView === 'product-detail'
+      ? `product-detail:${resolvedSelectedProduct.id}`
+      : currentView === 'brand-store'
+        ? `brand-store:${selectedBrand}`
+        : currentView;
+
+  useEffect(() => {
+    if (!isProductSkeletonView(currentView)) {
+      setIsCatalogLoading(false);
+      return;
+    }
+    setIsCatalogLoading(true);
+    const durationMs = currentView === 'home' ? 680 : 560;
+    const timer = window.setTimeout(() => {
+      setIsCatalogLoading(false);
+    }, durationMs);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSkeletonKey]);
+
+  // Multi-Customer Accounts with Unique Immutable IDs
+  const [customers, setCustomers] = useState<CustomerAccount[]>(() => loadNormalizedCustomers());
+
+  const [activeCustomerId, setActiveCustomerId] = useState<string>(() => {
+    const savedId = readStorage<string>(STORAGE_KEYS.activeCustomerId, PRIMARY_CUSTOMER_ID);
+    return savedId || PRIMARY_CUSTOMER_ID;
+  });
+
+  const activeCustomer =
+    customers.find((c) => c.id === activeCustomerId) || customers[0];
+  const resolvedCustomerId = activeCustomer.id;
+  const activeBucketId = isAuthenticated ? resolvedCustomerId : GUEST_BUCKET_ID;
+  const displayCustomerId = isAuthenticated ? resolvedCustomerId : GUEST_BUCKET_ID;
+
+  const userProfile: UserProfile = isAuthenticated
+    ? {
+        fullName: activeCustomer.fullName,
+        email: activeCustomer.email,
+        phone: activeCustomer.phone,
+        avatar: activeCustomer.avatar,
+      }
+    : {
+        fullName: '',
+        email: '',
+        phone: '',
+        avatar: undefined,
+      };
+
+  // Strictly Customer-Isolated Data Buckets
+  const [cartByCustomer, setCartByCustomer] = useState<Record<string, CartItem[]>>(() => {
+    const stored = readStorage<Record<string, CartItem[]> | null>('arcmarket_carts_by_customer', null);
+    if (stored && typeof stored === 'object') return stored;
+    return { [PRIMARY_CUSTOMER_ID]: readStorage<CartItem[]>('arcmarket_cart', []) };
+  });
+
+  const [promoByCustomer, setPromoByCustomer] = useState<Record<string, string>>(() => {
+    const stored = readStorage<Record<string, string> | null>('arcmarket_promos_by_customer', null);
+    if (stored && typeof stored === 'object') return stored;
+    return { [PRIMARY_CUSTOMER_ID]: readStorage<string>('arcmarket_promo', '') };
+  });
+
+  const [wishlistByCustomer, setWishlistByCustomer] = useState<Record<string, string[]>>(() => {
+    const stored = readStorage<Record<string, string[]> | null>('arcmarket_wishlists_by_customer', null);
+    if (stored && typeof stored === 'object') return stored;
+    return {
+      [PRIMARY_CUSTOMER_ID]: readStorage<string[]>('arcmarket_wishlist', [
+        'hd-apple-macbook-pro-14',
+        'fp-sony-planar-mdr',
+      ]),
+    };
+  });
+
+  const [addressesByCustomer, setAddressesByCustomer] = useState<Record<string, SavedAddress[]>>(() => {
+    const stored = readStorage<Record<string, SavedAddress[]> | null>('arcmarket_addresses_by_customer', null);
+    if (stored && typeof stored === 'object') return stored;
+    return {
+      [PRIMARY_CUSTOMER_ID]: readStorage<SavedAddress[]>('arcmarket_addresses', INITIAL_ADDRESSES),
+    };
+  });
+
+  const [recentByCustomer, setRecentByCustomer] = useState<Record<string, string[]>>(() => {
+    const stored = readStorage<Record<string, string[]> | null>('arcmarket_recent_by_customer', null);
+    if (stored && typeof stored === 'object') return stored;
+    return {
+      [PRIMARY_CUSTOMER_ID]: readStorage<string[]>('arcmarket_recent_products', []),
+    };
+  });
+
+  const [restockAlertsByCustomer, setRestockAlertsByCustomer] = useState<Record<string, string[]>>(
+    () => loadRestockAlertsByCustomer()
+  );
+
+  const [preferencesByCustomer, setPreferencesByCustomer] = useState<
+    Record<string, CustomerPreferences>
+  >(() =>
+    readStorage<Record<string, CustomerPreferences>>('arcmarket_customer_preferences', {})
+  );
+
+  const customerPreferences: CustomerPreferences = preferencesByCustomer[resolvedCustomerId] ?? {
+    orderUpdates: true,
+    restockAlerts: true,
+    dealOffers: true,
+    defaultPaymentMethod: 'Payment on Delivery (Cash)',
+  };
+
+  useEffect(() => {
+    writeStorage('arcmarket_customer_preferences', preferencesByCustomer);
+  }, [preferencesByCustomer]);
+
+  // Global Orders & Notifications Store (Strictly Tagged & Filtered by customerId)
+  const [orders, setOrders] = useState<OrderRecord[]>(() => loadNormalizedOrders());
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
+    loadNormalizedNotifications()
+  );
+
+  // Derived Customer-Scoped State (Signed-out guests use an isolated GUEST bucket and cannot see private account data)
+  const cart = cartByCustomer[activeBucketId] ?? EMPTY_CART;
+  const promoCode = promoByCustomer[activeBucketId] ?? '';
+  const wishlistIds = wishlistByCustomer[activeBucketId] ?? EMPTY_STRING_LIST;
+  const addresses = isAuthenticated
+    ? (addressesByCustomer[resolvedCustomerId] ?? EMPTY_ADDRESSES)
+    : EMPTY_ADDRESSES;
+  const recentProductIds = recentByCustomer[activeBucketId] ?? EMPTY_STRING_LIST;
+  const restockAlertIds = isAuthenticated
+    ? (restockAlertsByCustomer[resolvedCustomerId] ?? EMPTY_STRING_LIST)
+    : EMPTY_STRING_LIST;
+  const customerOrders = isAuthenticated
+    ? orders.filter((o) => o.customerId === resolvedCustomerId)
+    : EMPTY_ORDERS;
+  const customerNotifications = isAuthenticated
+    ? notifications.filter((n) => n.customerId === resolvedCustomerId)
+    : EMPTY_NOTIFICATIONS;
+
+  const setCart = useCallback(
+    (updater: CartItem[] | ((prev: CartItem[]) => CartItem[])) => {
+      setCartByCustomer((prev) => {
+        const current = prev[activeBucketId] ?? [];
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return { ...prev, [activeBucketId]: next };
+      });
+    },
+    [activeBucketId]
+  );
+
+  const setPromoCode = useCallback(
+    (code: string) => {
+      setPromoByCustomer((prev) => ({ ...prev, [activeBucketId]: code }));
+    },
+    [activeBucketId]
+  );
+
+  const setWishlistIds = useCallback(
+    (updater: string[] | ((prev: string[]) => string[])) => {
+      setWishlistByCustomer((prev) => {
+        const current = prev[activeBucketId] ?? [];
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return { ...prev, [activeBucketId]: next };
+      });
+    },
+    [activeBucketId]
+  );
+
+  const setAddresses = useCallback(
+    (updater: SavedAddress[] | ((prev: SavedAddress[]) => SavedAddress[])) => {
+      setAddressesByCustomer((prev) => {
+        const current = prev[resolvedCustomerId] ?? [];
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return { ...prev, [resolvedCustomerId]: next };
+      });
+    },
+    [resolvedCustomerId]
+  );
+
+  const setRecentProductIds = useCallback(
+    (updater: string[] | ((prev: string[]) => string[])) => {
+      setRecentByCustomer((prev) => {
+        const current = prev[activeBucketId] ?? [];
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return { ...prev, [activeBucketId]: next };
+      });
+    },
+    [activeBucketId]
+  );
+
+  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [trackedOrderId, setTrackedOrderId] = useState<string | undefined>(initialRoute.trackOrderId);
+  const [trackOrderOpen, setTrackOrderOpen] = useState<boolean>(Boolean(initialRoute.trackOrderId));
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  const [calendarNow, setCalendarNow] = useState<Date>(() => new Date());
+
+  // Re-check calendar date every minute so seasonal events activate and expire automatically by month
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCalendarNow(new Date());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activeSeasonalEvent = useMemo(
+    () => resolveActiveSeasonalEvent(siteSettings, calendarNow),
+    [siteSettings, calendarNow]
+  );
+  const activeSeasonalEventId = activeSeasonalEvent?.id ?? null;
+  const showSantaCap =
+    activeSeasonalEventId === 'christmas' && siteSettings.seasonalShowSantaCap !== false;
+  const activeSeasonalBannerText = activeSeasonalEvent
+    ? getSeasonalBannerText(activeSeasonalEvent, siteSettings)
+    : undefined;
+
+  // Sync full-web seasonal dataset (used by Black Friday CSS takeover) & dynamic browser tab icon (with December Santa Cap)
+  useEffect(() => {
+    if (activeSeasonalEventId) {
+      document.documentElement.dataset.seasonalEvent = activeSeasonalEventId;
+    } else {
+      delete document.documentElement.dataset.seasonalEvent;
+    }
+    const brandInitial = (siteSettings.storeName || 'G').trim().charAt(0).toUpperCase() || 'G';
+    syncSeasonalFavicon({
+      brandInitial,
+      showSantaCap,
+      isBlackFriday: activeSeasonalEventId === 'black_friday',
+    });
+  }, [activeSeasonalEventId, showSantaCap, siteSettings.storeName]);
+
+  useEffect(() => {
+    void initAccurateLocation();
+  }, []);
+
+  useEffect(() => {
+    const handleQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
+
+  // Live Cross-File Sync: Refresh Storefront state when Admin (/admin.html) updates shared localStorage
+  useEffect(() => {
+    const handleStorageSync = (e: StorageEvent) => {
+      if (!e.key) return;
+      if (e.key === STORAGE_KEYS.orders) setOrders(loadNormalizedOrders());
+      if (e.key === STORAGE_KEYS.notifications) setNotifications(loadNormalizedNotifications());
+      if (e.key === STORAGE_KEYS.customProducts) setCustomProducts(loadCustomProducts());
+      if (e.key === STORAGE_KEYS.productOverrides) setProductOverrides(loadProductOverrides());
+      if (e.key === STORAGE_KEYS.brandSections) setBrandSections(loadBrandSections());
+      if (e.key === STORAGE_KEYS.stockOverrides) setStockOverrides(loadStockOverrides());
+      if (e.key === STORAGE_KEYS.stockQuantities) setStockQuantities(loadStockQuantities());
+      if (e.key === STORAGE_KEYS.heroAds) setHeroAds(loadHeroAds());
+      if (e.key === STORAGE_KEYS.siteSettings) setSiteSettings(loadSiteSettings());
+      if (e.key === STORAGE_KEYS.reviews) setManagedReviews(loadManagedReviews());
+      if (e.key === STORAGE_KEYS.isAuthenticated) {
+        setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true));
+      }
+      if (e.key === STORAGE_KEYS.restockAlertsByCustomer) {
+        setRestockAlertsByCustomer(loadRestockAlertsByCustomer());
+      }
+    };
+    const handleWindowFocus = () => {
+      setSiteSettings(loadSiteSettings());
+      setHeroAds(loadHeroAds());
+      setBrandSections(loadBrandSections());
+      setManagedReviews(loadManagedReviews());
+      setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true));
+    };
+    window.addEventListener('storage', handleStorageSync);
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.removeEventListener('storage', handleStorageSync);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, []);
+
+  // Keep global FCFA formatter synced with live site settings
+  useEffect(() => {
+    setActiveFcfaRate(siteSettings.fcfaRate);
+  }, [siteSettings.fcfaRate]);
+
+  // Keep document title, SEO meta tags, Open Graph, Twitter Cards, canonical URL & JSON-LD synced live
+  useEffect(() => {
+    syncStorefrontSeo({
+      view: currentView,
+      siteSettings,
+      selectedProduct: resolvedSelectedProduct,
+      selectedBrand,
+      selectedCategory,
+    });
+  }, [siteSettings, currentView, resolvedSelectedProduct, selectedBrand, selectedCategory]);
+
+  // Hydrate shared catalog/settings/orders from Supabase and subscribe to live realtime updates
+  useEffect(() => {
+    ensureCloudWriteHook();
+    void hydrateStoreFromSupabase();
+    const stopRealtime = startSupabaseRealtimeSync();
+
+    const handleCloudSync = (event: Event) => {
+      const detail = (event as CustomEvent<{ keys?: string[] }>).detail;
+      const keys = new Set(detail?.keys ?? []);
+      if (keys.has(STORAGE_KEYS.orders)) setOrders(loadNormalizedOrders());
+      if (keys.has(STORAGE_KEYS.notifications)) setNotifications(loadNormalizedNotifications());
+      if (keys.has(STORAGE_KEYS.customProducts)) setCustomProducts(loadCustomProducts());
+      if (keys.has(STORAGE_KEYS.productOverrides)) setProductOverrides(loadProductOverrides());
+      if (keys.has(STORAGE_KEYS.brandSections)) setBrandSections(loadBrandSections());
+      if (keys.has(STORAGE_KEYS.stockOverrides)) setStockOverrides(loadStockOverrides());
+      if (keys.has(STORAGE_KEYS.stockQuantities)) setStockQuantities(loadStockQuantities());
+      if (keys.has(STORAGE_KEYS.heroAds)) setHeroAds(loadHeroAds());
+      if (keys.has(STORAGE_KEYS.siteSettings)) setSiteSettings(loadSiteSettings());
+      if (keys.has(STORAGE_KEYS.reviews)) setManagedReviews(loadManagedReviews());
+      if (keys.has(STORAGE_KEYS.customers)) setCustomers(loadNormalizedCustomers());
+      if (keys.has(STORAGE_KEYS.restockAlertsByCustomer)) {
+        setRestockAlertsByCustomer(loadRestockAlertsByCustomer());
+      }
+    };
+
+    window.addEventListener(CLOUD_SYNC_UPDATED_EVENT, handleCloudSync);
+    return () => {
+      stopRealtime();
+      window.removeEventListener(CLOUD_SYNC_UPDATED_EVENT, handleCloudSync);
+    };
+  }, []);
+
+  // Normalize canonical URL on initial load without wiping deep-link paths or query params
+  useEffect(() => {
+    syncStorefrontHistory(
+      {
+        view: currentView,
+        category: selectedCategory,
+        brand: selectedBrand,
+        productId: pendingDeepLinkProductId || resolvedSelectedProduct.id,
+        profileTab,
+        trackOrderId: currentView === 'orders' && trackOrderOpen ? trackedOrderId : undefined,
+        searchQuery: currentView === 'home' ? searchQuery : undefined,
+      },
+      'replace'
+    );
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Support Browser Back / Forward navigation across every Storefront page, category, brand, order & product
+  useEffect(() => {
+    const handlePopState = () => {
+      const parsed = parseStorefrontUrl(window.location.search, allProducts, window.location.pathname);
+      const authed = readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true);
+      if (parsed.view === 'checkout' && !authed) {
+        setPendingCheckoutRedirect(true);
+        setCurrentView('login');
+      } else {
+        setCurrentView(parsed.view === 'profile' && !authed ? 'login' : parsed.view);
+      }
+      if (parsed.category) setSelectedCategory(parsed.category);
+      else if (parsed.view === 'categories') setSelectedCategory('all');
+      if (parsed.brand) setSelectedBrand(parsed.brand);
+      if (parsed.productId) {
+        const found = allProducts.find((p) => p.id === parsed.productId);
+        if (found) {
+          setSelectedProduct(found);
+          setPendingDeepLinkProductId(null);
+        } else {
+          setPendingDeepLinkProductId(parsed.productId);
+        }
+      } else {
+        setPendingDeepLinkProductId(null);
+      }
+      if (parsed.profileTab) setProfileTab(parsed.profileTab);
+      else if (parsed.view === 'profile') setProfileTab('info');
+      if (parsed.trackOrderId) {
+        setTrackedOrderId(parsed.trackOrderId);
+        setTrackOrderOpen(true);
+      } else {
+        setTrackOrderOpen(false);
+        setTrackedOrderId(undefined);
+      }
+      if (parsed.searchQuery !== undefined) {
+        setSearchQuery(parsed.searchQuery);
+      } else if (parsed.view !== 'home') {
+        setSearchQuery('');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [allProducts]);
+
+  const showToast = useCallback((message: string) => {
+    setToastMsg(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 2600);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.customProducts, customProducts);
+  }, [customProducts]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.brandSections, brandSections);
+  }, [brandSections]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.stockOverrides, stockOverrides);
+  }, [stockOverrides]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.restockAlertsByCustomer, restockAlertsByCustomer);
+  }, [restockAlertsByCustomer]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.customers, customers);
+  }, [customers]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.activeCustomerId, resolvedCustomerId);
+  }, [resolvedCustomerId]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.isAuthenticated, isAuthenticated);
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.cartsByCustomer, cartByCustomer);
+  }, [cartByCustomer]);
+
+  useEffect(() => {
+    writeStorage('arcmarket_promos_by_customer', promoByCustomer);
+  }, [promoByCustomer]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.wishlistsByCustomer, wishlistByCustomer);
+  }, [wishlistByCustomer]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.orders, orders);
+  }, [orders]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.reviews, managedReviews);
+  }, [managedReviews]);
+
+  const logStorefrontEvent = useCallback(
+    (
+      category: 'auth' | 'navigation' | 'product' | 'cart' | 'order' | 'review' | 'search',
+      action: string,
+      details: string,
+      overrideActor?: { name: string; id?: string }
+    ) => {
+      recordActivity({
+        source: 'storefront',
+        category,
+        action,
+        details,
+        actorName: overrideActor?.name ?? (isAuthenticated ? activeCustomer.fullName : 'Guest Shopper'),
+        actorId: overrideActor?.id ?? (isAuthenticated ? resolvedCustomerId : undefined),
+      });
+    },
+    [isAuthenticated, activeCustomer.fullName, resolvedCustomerId]
+  );
+
+  const lastTrackedPageRef = useRef<string>('');
+  useEffect(() => {
+    const viewKey = `${currentView}|${selectedCategory}|${selectedBrand}|${
+      currentView === 'product-detail' ? resolvedSelectedProduct.id : ''
+    }|${currentView === 'profile' ? profileTab : ''}`;
+    if (lastTrackedPageRef.current === viewKey) return;
+    lastTrackedPageRef.current = viewKey;
+
+    if (currentView === 'product-detail') {
+      recordProductView(resolvedSelectedProduct.id);
+      logStorefrontEvent(
+        'product',
+        'Viewed Product',
+        `${resolvedSelectedProduct.brand} ${resolvedSelectedProduct.name} (${formatFCFA(resolvedSelectedProduct.price, siteSettings.fcfaRate)})`
+      );
+    } else if (currentView === 'categories') {
+      const cat = CATEGORIES.find((c) => c.slug === selectedCategory);
+      logStorefrontEvent(
+        'navigation',
+        'Browsed Category',
+        selectedCategory === 'all'
+          ? 'All Marketplace Categories'
+          : `${cat?.name || selectedCategory} category`
+      );
+    } else if (currentView === 'brand-store') {
+      logStorefrontEvent('navigation', 'Visited Brand Store', `${selectedBrand} Official Store`);
+    } else if (currentView === 'profile') {
+      logStorefrontEvent('navigation', 'Opened Customer Hub', `Profile tab: ${profileTab}`);
+    } else {
+      const label = VIEW_PAGE_TITLES[currentView] || 'Home Storefront';
+      logStorefrontEvent('navigation', 'Visited Page', label);
+    }
+  }, [
+    currentView,
+    selectedCategory,
+    selectedBrand,
+    resolvedSelectedProduct.id,
+    resolvedSelectedProduct.brand,
+    resolvedSelectedProduct.name,
+    resolvedSelectedProduct.price,
+    profileTab,
+    logStorefrontEvent,
+  ]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.notifications, notifications);
+  }, [notifications]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('arcmarket_addresses_by_customer', JSON.stringify(addressesByCustomer));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [addressesByCustomer]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('arcmarket_recent_by_customer', JSON.stringify(recentByCustomer));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [recentByCustomer]);
+
+  const recordProductActivity = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      setRecentProductIds((prev) => {
+        const merged: string[] = [];
+        const seen = new Set<string>();
+        for (const id of [...ids, ...prev]) {
+          if (!seen.has(id)) {
+            seen.add(id);
+            merged.push(id);
+          }
+          if (merged.length >= 12) break;
+        }
+        return merged;
+      });
+    },
+    [setRecentProductIds]
+  );
+
+  const recordSearchMatches = useCallback(
+    (rawQuery: string) => {
+      const q = rawQuery.trim().toLowerCase();
+      if (q.length < 2) return;
+      const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
+      const allMatches = allProducts.filter((p) => {
+        const haystack = [
+          p.name,
+          p.brand,
+          p.categoryName,
+          p.category,
+          p.keySpec,
+          p.shortDesc,
+          ...p.specs.map((s) => `${s.label} ${s.value}`),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (haystack.includes(q)) return true;
+        return tokens.length > 0 && tokens.every((tok) => haystack.includes(tok));
+      });
+      const topMatches = allMatches.slice(0, 4);
+      if (topMatches.length > 0) {
+        recordProductActivity(topMatches.map((m) => m.id));
+      }
+      recordSearchAnalytic(rawQuery, allMatches.length);
+      logStorefrontEvent(
+        'search',
+        allMatches.length > 0 ? 'Searched Catalog' : 'Search Not Found',
+        `Query "${rawQuery.trim()}" · ${allMatches.length} ${allMatches.length === 1 ? 'match' : 'matches'}`
+      );
+    },
+    [allProducts, recordProductActivity, logStorefrontEvent]
+  );
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (currentView === 'home') {
+      syncStorefrontHistory({ view: 'home', searchQuery: q || undefined }, 'replace');
+    }
+    if (q.length < 2) return;
+    const timer = setTimeout(() => {
+      recordSearchMatches(q);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [searchQuery, currentView, recordSearchMatches]);
+
+  const navigateTo = (view: AppView, forceAllow = false) => {
+    if (view === 'admin') {
+      window.location.assign('/admin.html');
+      return;
+    }
+    if ((view === 'login' || view === 'register') && isAuthenticated && !forceAllow) {
+      setCurrentView('profile');
+      syncStorefrontHistory({ view: 'profile', profileTab }, 'push');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (view === 'checkout' && !isAuthenticated && !forceAllow) {
+      setPendingCheckoutRedirect(true);
+      setCartDrawerOpen(false);
+      setCurrentView('login');
+      syncStorefrontHistory({ view: 'login' }, 'push');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast('Please sign in or create an account to complete checkout');
+      return;
+    }
+    if (view !== 'login' && view !== 'register' && view !== 'checkout') {
+      setPendingCheckoutRedirect(false);
+    }
+    setCurrentView(view);
+    syncStorefrontHistory(
+      {
+        view,
+        category: view === 'categories' ? 'all' : selectedCategory,
+        brand: selectedBrand,
+        productId: resolvedSelectedProduct.id,
+        profileTab: view === 'profile' ? profileTab : undefined,
+      },
+      'push'
+    );
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToCategory = (slug: 'all' | CategorySlug) => {
+    setSelectedCategory(slug);
+    setCurrentView('categories');
+    syncStorefrontHistory({ view: 'categories', category: slug }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCategoryExplorerChange = (slug: 'all' | CategorySlug) => {
+    setSelectedCategory(slug);
+    syncStorefrontHistory({ view: 'categories', category: slug }, 'push');
+  };
+
+  const navigateToBrand = (brand: BrandName) => {
+    setSelectedBrand(brand);
+    setCurrentView('brand-store');
+    syncStorefrontHistory({ view: 'brand-store', brand }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToProduct = (product: Product) => {
+    recordProductActivity([product.id]);
+    setSelectedProduct(product);
+    setCurrentView('product-detail');
+    syncStorefrontHistory({ view: 'product-detail', productId: product.id }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenQuickView = (product: Product) => {
+    recordProductActivity([product.id]);
+    recordProductView(product.id);
+    logStorefrontEvent(
+      'product',
+      'Opened Quick View',
+      `${product.brand} ${product.name} (${formatFCFA(product.price, siteSettings.fcfaRate)})`
+    );
+    setQuickViewProduct(product);
+  };
+
+  const navigateToProfile = (tab: ProfileTab, forceAllow = false) => {
+    if (!isAuthenticated && !forceAllow) {
+      navigateTo('login');
+      showToast('Please sign in to view your account');
+      return;
+    }
+    setProfileTab(tab);
+    setCurrentView('profile');
+    syncStorefrontHistory({ view: 'profile', profileTab: tab }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleProfileTabChange = (tab: ProfileTab) => {
+    setProfileTab(tab);
+    syncStorefrontHistory({ view: 'profile', profileTab: tab }, 'push');
+  };
+
+  const mergeGuestCartIntoCustomer = (targetCustomerId: string) => {
+    setCartByCustomer((prev) => {
+      const guestItems = prev[GUEST_BUCKET_ID] ?? [];
+      if (guestItems.length === 0) return prev;
+      const merged = [...(prev[targetCustomerId] ?? [])];
+      for (const gi of guestItems) {
+        const existing = merged.find((item) => item.product.id === gi.product.id);
+        if (existing) {
+          existing.quantity += gi.quantity;
+        } else {
+          merged.push({ ...gi });
+        }
+      }
+      return { ...prev, [targetCustomerId]: merged, [GUEST_BUCKET_ID]: [] };
+    });
+    setPromoByCustomer((prev) => {
+      const guestPromo = prev[GUEST_BUCKET_ID];
+      if (!guestPromo) return prev;
+      return {
+        ...prev,
+        [targetCustomerId]: prev[targetCustomerId] || guestPromo,
+        [GUEST_BUCKET_ID]: '',
+      };
+    });
+  };
+
+  const handleSaveProfile = (updated: UserProfile) => {
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.id === resolvedCustomerId
+          ? {
+              ...c,
+              fullName: updated.fullName,
+              email: updated.email,
+              phone: updated.phone,
+              avatar: updated.avatar,
+            }
+          : c
+      )
+    );
+    logStorefrontEvent(
+      'auth',
+      'Updated Profile',
+      `Updated profile contact details for ${updated.fullName}`,
+      { name: updated.fullName, id: resolvedCustomerId }
+    );
+    showToast('Profile updated');
+  };
+
+  const handleUpdatePreferences = (next: CustomerPreferences) => {
+    setPreferencesByCustomer((prev) => ({
+      ...prev,
+      [resolvedCustomerId]: next,
+    }));
+    showToast('Account settings saved');
+  };
+
+  const handleChangeCustomerPassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (activeCustomer.passwordHash && activeCustomer.passwordSalt) {
+      const valid = await verifyCustomerPassword(
+        currentPassword,
+        activeCustomer.passwordHash,
+        activeCustomer.passwordSalt
+      );
+      if (!valid) {
+        return { ok: false, error: 'Current password is incorrect.' };
+      }
+    }
+    const { hash, salt } = await hashCustomerPassword(newPassword);
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.id === resolvedCustomerId ? { ...c, passwordHash: hash, passwordSalt: salt } : c
+      )
+    );
+    logStorefrontEvent(
+      'auth',
+      'Updated Account Password',
+      `${activeCustomer.fullName} changed their account password`,
+      { name: activeCustomer.fullName, id: resolvedCustomerId }
+    );
+    showToast('Password updated securely');
+    return { ok: true };
+  };
+
+  const handleDeleteAccount = () => {
+    const targetId = resolvedCustomerId;
+    const targetName = activeCustomer.fullName;
+    logStorefrontEvent('auth', 'Deleted Customer Account', `${targetName} (${targetId}) deleted their account`, {
+      name: targetName,
+      id: targetId,
+    });
+    setCartByCustomer((prev) => {
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setWishlistByCustomer((prev) => {
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setAddressesByCustomer((prev) => {
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setRecentByCustomer((prev) => {
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setPreferencesByCustomer((prev) => {
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setCustomers((prev) => {
+      const remaining = prev.filter((c) => c.id !== targetId);
+      return remaining.length > 0 ? remaining : prev;
+    });
+    writeStorage(STORAGE_KEYS.isAuthenticated, false);
+    setIsAuthenticated(false);
+    setPendingCheckoutRedirect(false);
+    setCartDrawerOpen(false);
+    setTrackOrderOpen(false);
+    navigateTo('home', true);
+    showToast('Your account has been removed and signed out');
+  };
+
+  const handleLoginSuccess = (targetId: string) => {
+    const found = customers.find((c) => c.id === targetId);
+    if (!found) return;
+    mergeGuestCartIntoCustomer(found.id);
+    setActiveCustomerId(found.id);
+    setIsAuthenticated(true);
+    writeStorage(STORAGE_KEYS.isAuthenticated, true);
+    setCartDrawerOpen(false);
+    setTrackOrderOpen(false);
+    logStorefrontEvent('auth', 'Customer Signed In', `${found.fullName} signed in via email/password`, {
+      name: found.fullName,
+      id: found.id,
+    });
+    if (pendingCheckoutRedirect) {
+      setPendingCheckoutRedirect(false);
+      navigateTo('checkout', true);
+      showToast(`Welcome back, ${found.fullName}! Returning you to checkout.`);
+    } else {
+      navigateToProfile('info', true);
+      showToast(`Welcome back, ${found.fullName}!`);
+    }
+  };
+
+  const handleSetLegacyPasswordAndLogin = (
+    targetId: string,
+    passwordHash: string,
+    passwordSalt: string
+  ) => {
+    const found = customers.find((c) => c.id === targetId);
+    if (!found) return;
+    setCustomers((prev) =>
+      prev.map((c) => (c.id === targetId ? { ...c, passwordHash, passwordSalt } : c))
+    );
+    mergeGuestCartIntoCustomer(targetId);
+    setActiveCustomerId(targetId);
+    setIsAuthenticated(true);
+    writeStorage(STORAGE_KEYS.isAuthenticated, true);
+    setCartDrawerOpen(false);
+    setTrackOrderOpen(false);
+    logStorefrontEvent(
+      'auth',
+      'Activated Account Password',
+      `${found.fullName} set an account password and signed in`,
+      { name: found.fullName, id: found.id }
+    );
+    if (pendingCheckoutRedirect) {
+      setPendingCheckoutRedirect(false);
+      navigateTo('checkout', true);
+      showToast(`Password saved — returning you to checkout, ${found.fullName}!`);
+    } else {
+      navigateToProfile('info', true);
+      showToast(`Password saved — welcome back, ${found.fullName}!`);
+    }
+  };
+
+  const handleRegisterSuccess = (input: {
+    fullName: string;
+    email: string;
+    phone: string;
+    passwordHash: string;
+    passwordSalt: string;
+  }) => {
+    const newId = generateUniqueCustomerId(customers);
+    const created: CustomerAccount = {
+      id: newId,
+      fullName: input.fullName.trim(),
+      email: input.email.trim(),
+      phone: input.phone.trim(),
+      createdAt: new Date().toISOString().slice(0, 10),
+      passwordHash: input.passwordHash,
+      passwordSalt: input.passwordSalt,
+    };
+    const guestItems = cartByCustomer[GUEST_BUCKET_ID] ?? [];
+    const guestPromo = promoByCustomer[GUEST_BUCKET_ID] ?? '';
+    setCustomers((prev) => [...prev, created]);
+    setCartByCustomer((prev) => ({
+      ...prev,
+      [newId]: guestItems,
+      [GUEST_BUCKET_ID]: [],
+    }));
+    setPromoByCustomer((prev) => ({
+      ...prev,
+      [newId]: guestPromo,
+      [GUEST_BUCKET_ID]: '',
+    }));
+    setWishlistByCustomer((prev) => ({ ...prev, [newId]: prev[GUEST_BUCKET_ID] ?? [] }));
+    setAddressesByCustomer((prev) => ({ ...prev, [newId]: [] }));
+    setRecentByCustomer((prev) => ({ ...prev, [newId]: prev[GUEST_BUCKET_ID] ?? [] }));
+    setActiveCustomerId(newId);
+    setIsAuthenticated(true);
+    writeStorage(STORAGE_KEYS.isAuthenticated, true);
+    setCartDrawerOpen(false);
+    setTrackOrderOpen(false);
+    logStorefrontEvent(
+      'auth',
+      'New Customer Registered',
+      `Created customer account ${created.fullName} (${created.email})`,
+      { name: created.fullName, id: newId }
+    );
+    if (pendingCheckoutRedirect) {
+      setPendingCheckoutRedirect(false);
+      navigateTo('checkout', true);
+      showToast(`Welcome, ${created.fullName}! Your cart is ready for checkout.`);
+    } else {
+      navigateToProfile('info', true);
+      showToast(`Welcome, ${created.fullName}! Your Customer ID is ${newId}`);
+    }
+  };
+
+  const handleSignOut = () => {
+    logStorefrontEvent(
+      'auth',
+      'Customer Signed Out',
+      `${activeCustomer.fullName} signed out of their account`
+    );
+    writeStorage(STORAGE_KEYS.isAuthenticated, false);
+    setIsAuthenticated(false);
+    setPendingCheckoutRedirect(false);
+    setCartDrawerOpen(false);
+    setTrackOrderOpen(false);
+    navigateTo('login', true);
+    showToast('You have signed out of your customer account');
+  };
+
+  const handleAddToCart = (product: Product, qty = 1) => {
+    if (!product.inStock || product.stockCount <= 0) {
+      showToast(`"${product.name}" is currently sold out — enable Restock Alert`);
+      return;
+    }
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.product.id === product.id ? { ...i, quantity: i.quantity + qty } : i
+        );
+      }
+      return [...prev, { product, quantity: qty }];
+    });
+    setJustAddedId(product.id);
+    setTimeout(() => setJustAddedId((curr) => (curr === product.id ? null : curr)), 1200);
+    logStorefrontEvent(
+      'cart',
+      'Added to Cart',
+      `${qty}× ${product.brand} ${product.name} (${formatFCFA(product.price * qty, siteSettings.fcfaRate)})`
+    );
+    if (activeSeasonalEventId) {
+      triggerSeasonalBurst();
+    }
+    showToast(`Added "${product.name}" to cart`);
+  };
+
+  const handleBuyNow = (product: Product, qty: number) => {
+    if (!product.inStock || product.stockCount <= 0) {
+      showToast(`"${product.name}" is currently sold out`);
+      return;
+    }
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.product.id === product.id ? { ...i, quantity: i.quantity + qty } : i
+        );
+      }
+      return [...prev, { product, quantity: qty }];
+    });
+    logStorefrontEvent(
+      'cart',
+      'Buy Now Checkout',
+      `${qty}× ${product.brand} ${product.name} (${formatFCFA(product.price * qty, siteSettings.fcfaRate)})`
+    );
+    navigateTo('checkout');
+  };
+
+  const handleUpdateCartQuantity = (productId: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.product.id === productId ? { ...item, quantity: item.quantity + delta } : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  };
+
+  const handleRemoveCartItem = (productId: string) => {
+    const prod = allProducts.find((p) => p.id === productId);
+    setCart((prev) => prev.filter((item) => item.product.id !== productId));
+    if (prod) {
+      logStorefrontEvent('cart', 'Removed from Cart', `${prod.brand} ${prod.name}`);
+    }
+  };
+
+  const handleToggleWishlist = (productId: string) => {
+    const exists = wishlistIds.includes(productId);
+    setWishlistIds((prev) =>
+      exists ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+    const prod = allProducts.find((p) => p.id === productId);
+    if (prod) {
+      logStorefrontEvent(
+        'cart',
+        exists ? 'Removed from Wishlist' : 'Saved to Wishlist',
+        `${prod.brand} ${prod.name}`
+      );
+      showToast(exists ? `Removed "${prod.name}" from wishlist` : `Saved "${prod.name}" to wishlist`);
+    }
+  };
+
+  const handleMoveWishlistToCart = (product: Product) => {
+    handleAddToCart(product, 1);
+    setWishlistIds((prev) => prev.filter((id) => id !== product.id));
+  };
+
+  const handleMoveAllWishlistToCart = (productsToMove: Product[]) => {
+    if (productsToMove.length === 0) return;
+    setCart((prev) => {
+      const merged = [...prev];
+      for (const p of productsToMove) {
+        const existing = merged.find((item) => item.product.id === p.id);
+        if (existing) existing.quantity += 1;
+        else merged.push({ product: p, quantity: 1 });
+      }
+      return merged;
+    });
+    setWishlistIds([]);
+    setCartDrawerOpen(true);
+    showToast(`Moved ${productsToMove.length} items to cart`);
+  };
+
+  const handleReorder = (order: OrderRecord) => {
+    const newItems: CartItem[] = [];
+    for (const oi of order.items) {
+      const found = allProducts.find((p) => p.id === oi.productId);
+      if (found) {
+        newItems.push({ product: found, quantity: oi.quantity });
+      }
+    }
+    if (newItems.length > 0) {
+      setCart((prev) => {
+        const merged = [...prev];
+        for (const ni of newItems) {
+          const ex = merged.find((m) => m.product.id === ni.product.id);
+          if (ex) ex.quantity += ni.quantity;
+          else merged.push(ni);
+        }
+        return merged;
+      });
+      setCartDrawerOpen(true);
+      showToast(`Re-added items from #${order.id} to cart`);
+    }
+  };
+
+  // STEP 1: Customer places order -> status is 'Order Placed' (NOT Confirmed yet) + warm thank-you notification
+  const handleConfirmOrder = (
+    payload: Omit<OrderRecord, 'id' | 'customerId' | 'date' | 'status' | 'timeline'>
+  ): OrderRecord => {
+    const randomId = `ORD-${Math.floor(1000 + Math.random() * 8999)}`;
+    const nowMs = Date.now();
+    const nowTime = formatStepTimestamp(nowMs);
+    const created: OrderRecord = {
+      ...payload,
+      id: randomId,
+      customerId: resolvedCustomerId,
+      date: new Date(nowMs).toISOString().slice(0, 10),
+      status: 'Order Placed',
+      timeline: {
+        'Order Placed': nowTime,
+      },
+    };
+
+    const itemsSummary = created.items
+      .map((item) => `${item.quantity}× ${item.name}`)
+      .join(', ');
+
+    setOrders((prev) => [created, ...prev]);
+    setNotifications((prev) => [
+      {
+        id: `notif-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+        customerId: resolvedCustomerId,
+        orderId: created.id,
+        stage: 'Order Placed',
+        title: `Thank you for shopping with ${siteSettings.storeName || 'Gladyns Marketplace'}! · #${created.id}`,
+        message: `Your order for ${itemsSummary} (${formatFCFA(created.total, siteSettings.fcfaRate)}) has been placed. Step 1 (Order Placed) is marked — we'll notify you as soon as our Admin confirms it.`,
+        time: nowTime,
+        createdAt: nowMs,
+        read: false,
+        type: 'order',
+      },
+      ...prev,
+    ]);
+    setCart([]);
+    setPromoCode('');
+    logStorefrontEvent(
+      'order',
+      `Placed Order #${created.id}`,
+      `${itemsSummary} · Total ${formatFCFA(created.total, siteSettings.fcfaRate)} · Delivery to ${created.city}`
+    );
+    if (activeSeasonalEventId) {
+      triggerSeasonalBurst();
+    }
+    showToast(`Order #${created.id} placed! Awaiting Admin confirmation.`);
+    return created;
+  };
+
+  const handleSubmitProductReview = (input: {
+    product: Product;
+    author: string;
+    rating: number;
+    comment: string;
+  }) => {
+    const now = Date.now();
+    const created: ManagedReview = {
+      id: `rev-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      productId: input.product.id,
+      productName: input.product.name,
+      productBrand: input.product.brand,
+      productImage: input.product.image,
+      customerId: isAuthenticated ? resolvedCustomerId : undefined,
+      author: input.author.trim(),
+      rating: input.rating,
+      date: new Date(now).toISOString().slice(0, 10),
+      comment: input.comment.trim(),
+      status: 'published',
+      createdAt: now,
+    };
+    setManagedReviews((prev) => [created, ...prev]);
+    logStorefrontEvent(
+      'review',
+      'Submitted Product Review',
+      `${input.rating}★ on ${input.product.brand} ${input.product.name} — "${input.comment.trim().slice(0, 90)}"`,
+      { name: input.author.trim(), id: isAuthenticated ? resolvedCustomerId : undefined }
+    );
+    showToast(`Thank you! Your ${input.rating}-star review is now live.`);
+  };
+
+  const handleToggleRestockAlert = (product: Product) => {
+    const exists = restockAlertIds.includes(product.id);
+    setRestockAlertsByCustomer((prev) => {
+      const current = prev[resolvedCustomerId] ?? [];
+      const next = exists
+        ? current.filter((id) => id !== product.id)
+        : [...current, product.id];
+      return { ...prev, [resolvedCustomerId]: next };
+    });
+    logStorefrontEvent(
+      'product',
+      exists ? 'Disabled Restock Alert' : 'Enabled Restock Alert',
+      `${product.brand} ${product.name}`
+    );
+    showToast(
+      exists
+        ? `Removed restock alert for "${product.name}"`
+        : `Restock alert enabled for "${product.name}"`
+    );
+  };
+
+  const handleAddAddress = (addr: Omit<SavedAddress, 'id'>) => {
+    const created: SavedAddress = { ...addr, id: `addr-${Date.now()}` };
+    setAddresses((prev) => [...prev, created]);
+    logStorefrontEvent('navigation', 'Saved Delivery Address', `${created.label} — ${created.city}`);
+    showToast(`Saved address "${created.label}"`);
+  };
+
+  const handleSetDefaultAddress = (id: string) => {
+    setAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === id })));
+    showToast('Default delivery address updated');
+  };
+
+  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-white text-slate-900">
+      {gmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+      <SeasonalEffects
+        activeEvent={activeSeasonalEvent}
+        intensity={siteSettings.christmasSnowIntensity || 'festive'}
+        showLights={siteSettings.christmasShowLights !== false}
+        bannerText={activeSeasonalBannerText}
+        hideMobileBanner={currentView === 'checkout' || cartDrawerOpen}
+        onExploreDeals={() => navigateTo('hot-deals')}
+      />
+      <MarketplaceHeader
+        currentView={currentView}
+        isCartOpen={cartDrawerOpen}
+        searchQuery={searchQuery}
+        products={allProducts}
+        wishlistIds={wishlistIds}
+        onSearchChange={setSearchQuery}
+        onSearchSubmit={recordSearchMatches}
+        onNavigate={(view) => {
+          if (view === 'categories') setSelectedCategory('all');
+          navigateTo(view);
+        }}
+        onNavigateBrand={navigateToBrand}
+        onNavigateProduct={navigateToProduct}
+        onSelectCategory={navigateToCategory}
+        onNavigateProfile={navigateToProfile}
+        onAddToCart={(p) => handleAddToCart(p, 1)}
+        onToggleWishlist={handleToggleWishlist}
+        onOpenCart={() => setCartDrawerOpen(true)}
+        onOpenTrackOrder={() => setTrackOrderOpen(true)}
+        cartCount={totalCartCount}
+        wishlistCount={wishlistIds.length}
+        notifications={customerNotifications}
+        onMarkAllRead={() =>
+          setNotifications((prev) =>
+            prev.map((n) => (n.customerId === resolvedCustomerId ? { ...n, read: true } : n))
+          )
+        }
+        onMarkNotificationRead={(id) =>
+          setNotifications((prev) =>
+            prev.map((n) =>
+              n.id === id && n.customerId === resolvedCustomerId ? { ...n, read: true } : n
+            )
+          )
+        }
+        userProfile={userProfile}
+        customerId={displayCustomerId}
+        isAuthenticated={isAuthenticated}
+        onSignOut={handleSignOut}
+        siteSettings={siteSettings}
+        activeSeasonalEvent={activeSeasonalEventId}
+        showSantaCap={showSantaCap}
+      />
+
+      <main
+        className={`flex-1 ${
+          currentView !== 'home' && currentView !== 'checkout' ? 'pb-20 md:pb-0' : ''
+        }`}
+      >
+        {isCatalogLoading && isProductSkeletonView(currentView) ? (
+          currentView === 'home' ? (
+            <HomePageSkeleton />
+          ) : currentView === 'product-detail' ? (
+            <ProductDetailSkeleton />
+          ) : (
+            <CatalogGridSkeleton />
+          )
+        ) : (
+          <>
+        {currentView === 'home' && (
+          <div className="skeleton-reveal">
+            <HomeView
+              products={allProducts}
+              brandSections={brandSections}
+              heroAds={heroAds}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              recentProductIds={recentProductIds}
+              onClearRecentProducts={() => setRecentProductIds([])}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+              onQuickView={handleOpenQuickView}
+              onNavigate={(view) => {
+                if (view === 'categories') setSelectedCategory('all');
+                navigateTo(view);
+              }}
+              onSelectCategoryPage={navigateToCategory}
+              onSelectBrandPage={navigateToBrand}
+              activeSeasonalEvent={activeSeasonalEventId}
+            />
+          </div>
+        )}
+
+        {currentView === 'for-you' && (
+          <div className="skeleton-reveal">
+            <ForYouPage
+              products={allProducts}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              fcfaRate={siteSettings.fcfaRate}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+              onQuickView={handleOpenQuickView}
+              onSelectBrand={navigateToBrand}
+              onSelectCategory={navigateToCategory}
+            />
+          </div>
+        )}
+
+        {currentView === 'categories' && (
+          <div className="skeleton-reveal">
+            <CategoryExplorerPage
+              products={allProducts}
+              initialCategory={selectedCategory}
+              onCategoryChange={handleCategoryExplorerChange}
+              searchQuery={searchQuery}
+              onClearSearch={() => setSearchQuery('')}
+              onSelectBrand={navigateToBrand}
+              onBackHome={() => navigateTo('home')}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+              activeSeasonalEvent={activeSeasonalEventId}
+            />
+          </div>
+        )}
+
+        {currentView === 'brands' && (
+          <div className="skeleton-reveal">
+            <BrandsDirectoryPage
+              products={allProducts}
+              searchQuery={searchQuery}
+              onClearSearch={() => setSearchQuery('')}
+              onSelectBrand={navigateToBrand}
+              onBackHome={() => navigateTo('home')}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+            />
+          </div>
+        )}
+
+        {currentView === 'brand-store' && (
+          <div className="skeleton-reveal">
+            <BrandStorefrontPage
+              products={allProducts}
+              brandName={selectedBrand}
+              onBackBrands={() => navigateTo('brands')}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+            />
+          </div>
+        )}
+
+        {currentView === 'hot-deals' && (
+          <div className="skeleton-reveal">
+            <HotDealsPage
+              products={availableProducts}
+              onBackHome={() => navigateTo('home')}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+              activeSeasonalEvent={activeSeasonalEventId}
+            />
+          </div>
+        )}
+
+        {currentView === 'new-arrivals' && (
+          <div className="skeleton-reveal">
+            <NewArrivalsPage
+              products={availableProducts}
+              onBackHome={() => navigateTo('home')}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+              onQuickView={handleOpenQuickView}
+              activeSeasonalEvent={activeSeasonalEventId}
+            />
+          </div>
+        )}
+
+        {currentView === 'unavailable' && (
+          <div className="skeleton-reveal">
+            <UnavailablePage
+              products={allProducts}
+              restockAlertIds={restockAlertIds}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              onToggleRestockAlert={handleToggleRestockAlert}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onToggleWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+              onBackHome={() => navigateTo('home')}
+              onBrowseAvailable={() => navigateToCategory('all')}
+            />
+          </div>
+        )}
+
+        {currentView === 'product-detail' && (
+          <div className="skeleton-reveal">
+            <ProductDetailPage
+              products={allProducts}
+              product={resolvedSelectedProduct}
+              siteSettings={siteSettings}
+              managedReviews={managedReviews}
+              defaultReviewerName={isAuthenticated ? activeCustomer.fullName : ''}
+              isWishlisted={wishlistIds.includes(resolvedSelectedProduct.id)}
+              wishlistIds={wishlistIds}
+              restockAlertIds={restockAlertIds}
+              justAddedId={justAddedId}
+              onAddToCart={handleAddToCart}
+              onBuyNow={handleBuyNow}
+              onToggleWishlist={handleToggleWishlist}
+              onToggleRestockAlert={handleToggleRestockAlert}
+              onSubmitReview={handleSubmitProductReview}
+              onNavigateHome={() => navigateTo('home')}
+              onNavigateCategory={navigateToCategory}
+              onNavigateBrand={navigateToBrand}
+              onOpenProduct={navigateToProduct}
+            />
+          </div>
+        )}
+
+        {((currentView === 'login' || currentView === 'register') && !isAuthenticated) ||
+        ((currentView === 'profile' || currentView === 'checkout') && !isAuthenticated) ? (
+          <CustomerAuthPages
+            mode={currentView === 'register' ? 'register' : 'login'}
+            customers={customers}
+            siteSettings={siteSettings}
+            checkoutRedirect={
+              pendingCheckoutRedirect || (currentView === 'checkout' && !isAuthenticated)
+            }
+            cartCount={totalCartCount}
+            onSwitchMode={(nextMode) => navigateTo(nextMode)}
+            onLoginSuccess={handleLoginSuccess}
+            onSetLegacyPasswordAndLogin={handleSetLegacyPasswordAndLogin}
+            onRegisterSuccess={handleRegisterSuccess}
+            onBackHome={() => navigateTo('home')}
+            onOpenTerms={() => navigateTo('terms')}
+          />
+        ) : null}
+
+        {(currentView === 'profile' || currentView === 'login' || currentView === 'register') &&
+          isAuthenticated && (
+          <ProfileHubPage
+            products={allProducts}
+            activeTab={profileTab}
+            onChangeTab={handleProfileTabChange}
+            profile={userProfile}
+            customerId={resolvedCustomerId}
+            hasPassword={Boolean(activeCustomer.passwordHash && activeCustomer.passwordSalt)}
+            preferences={customerPreferences}
+            onSaveProfile={handleSaveProfile}
+            onUpdatePreferences={handleUpdatePreferences}
+            onChangePassword={handleChangeCustomerPassword}
+            onClearRecentProducts={() => {
+              setRecentProductIds([]);
+              showToast('Recently viewed history cleared');
+            }}
+            onDeleteAccount={handleDeleteAccount}
+            onSignOut={handleSignOut}
+            ordersCount={customerOrders.length}
+            wishlistCount={wishlistIds.length}
+            wishlistIds={wishlistIds}
+            recentProductIds={recentProductIds}
+            orders={customerOrders}
+            justAddedId={justAddedId}
+            addresses={addresses}
+            onAddAddress={handleAddAddress}
+            onSetDefaultAddress={handleSetDefaultAddress}
+            onOpenOrders={() => navigateTo('orders')}
+            onOpenWishlist={() => navigateTo('wishlist')}
+            onOpenTrackOrder={() => setTrackOrderOpen(true)}
+            onAddToCart={(p) => handleAddToCart(p, 1)}
+            onToggleWishlist={handleToggleWishlist}
+            onOpenProduct={navigateToProduct}
+            onBrowseMarketplace={() => navigateToCategory('all')}
+            onBackHome={() => navigateTo('home')}
+          />
+        )}
+
+        {currentView === 'orders' && (
+          <OrdersPage
+            products={allProducts}
+            orders={customerOrders}
+            customerId={displayCustomerId}
+            wishlistIds={wishlistIds}
+            justAddedId={justAddedId}
+            onAddToCart={(p) => handleAddToCart(p, 1)}
+            onToggleWishlist={handleToggleWishlist}
+            onReorder={handleReorder}
+            onOpenProduct={navigateToProduct}
+            onOpenTrackOrder={() => setTrackOrderOpen(true)}
+            onBackHome={() => navigateTo('home')}
+            onBrowseDeals={() => navigateTo('hot-deals')}
+          />
+        )}
+
+        {currentView === 'wishlist' && (
+          <div className="skeleton-reveal">
+            <WishlistPage
+              products={allProducts}
+              wishlistIds={wishlistIds}
+              justAddedId={justAddedId}
+              onAddToCart={(p) => handleAddToCart(p, 1)}
+              onMoveToCart={handleMoveWishlistToCart}
+              onMoveAllToCart={handleMoveAllWishlistToCart}
+              onRemoveWishlist={handleToggleWishlist}
+              onOpenProduct={navigateToProduct}
+              onBackHome={() => navigateTo('home')}
+              onBrowseCategories={() => navigateToCategory('all')}
+            />
+          </div>
+        )}
+
+        {currentView === 'checkout' && isAuthenticated && (
+          <CheckoutPage
+            products={allProducts}
+            items={cart}
+            orders={customerOrders}
+            customerId={displayCustomerId}
+            wishlistIds={wishlistIds}
+            justAddedId={justAddedId}
+            promoCode={promoCode}
+            userProfile={userProfile}
+            addresses={addresses}
+            defaultPaymentMethod={customerPreferences.defaultPaymentMethod}
+            onApplyPromo={(code) => {
+              setPromoCode(code);
+              if (code === 'SAVE10') showToast('Promo SAVE10 applied!');
+            }}
+            onAddToCart={(p) => handleAddToCart(p, 1)}
+            onToggleWishlist={handleToggleWishlist}
+            onOpenProduct={navigateToProduct}
+            onConfirmOrder={handleConfirmOrder}
+            onViewOrders={() => navigateTo('orders')}
+            onBackHome={() => navigateTo('home')}
+            onOpenTerms={() => navigateTo('terms')}
+            onOpenRefundPolicy={() => navigateTo('refund-policy')}
+            siteSettings={siteSettings}
+          />
+        )}
+
+        {currentView === 'about' && (
+          <AboutUsPage
+            siteSettings={siteSettings}
+            onNavigate={(view) => {
+              if (view === 'categories') setSelectedCategory('all');
+              navigateTo(view);
+            }}
+            onSelectBrand={navigateToBrand}
+            onOpenTrackOrder={() => setTrackOrderOpen(true)}
+            onBackHome={() => navigateTo('home')}
+          />
+        )}
+
+        {currentView === 'location' && (
+          <LocationPage
+            siteSettings={siteSettings}
+            onNavigate={(view) => {
+              if (view === 'categories') setSelectedCategory('all');
+              navigateTo(view);
+            }}
+            onBackHome={() => navigateTo('home')}
+            onShowToast={showToast}
+          />
+        )}
+
+        {currentView === 'terms' && (
+          <TermsPage
+            siteSettings={siteSettings}
+            onNavigate={(view) => {
+              if (view === 'categories') setSelectedCategory('all');
+              navigateTo(view);
+            }}
+            onOpenTrackOrder={() => setTrackOrderOpen(true)}
+            onBackHome={() => navigateTo('home')}
+          />
+        )}
+
+        {currentView === 'refund-policy' && (
+          <RefundPolicyPage
+            siteSettings={siteSettings}
+            orders={customerOrders}
+            onNavigate={(view) => {
+              if (view === 'categories') setSelectedCategory('all');
+              navigateTo(view);
+            }}
+            onOpenTrackOrder={() => setTrackOrderOpen(true)}
+            onBackHome={() => navigateTo('home')}
+            onShowToast={showToast}
+          />
+        )}
+          </>
+        )}
+      </main>
+
+      {currentView === 'home' && (
+        <MarketplaceFooter
+          siteSettings={siteSettings}
+          hasDesktopDownNav={false}
+          activeSeasonalEvent={activeSeasonalEventId}
+          showSantaCap={showSantaCap}
+          onNavigate={(view) => {
+            if (view === 'categories') setSelectedCategory('all');
+            navigateTo(view);
+          }}
+          onNavigateProfile={navigateToProfile}
+          onOpenTrackOrder={() => setTrackOrderOpen(true)}
+        />
+      )}
+
+      {/* Slide-Over Cart Drawer */}
+      <MarketplaceCartDrawer
+        products={allProducts}
+        isOpen={cartDrawerOpen}
+        isAuthenticated={isAuthenticated}
+        items={cart}
+        wishlistIds={wishlistIds}
+        promoCode={promoCode}
+        onApplyPromo={setPromoCode}
+        onClose={() => setCartDrawerOpen(false)}
+        onAddToCart={(p) => handleAddToCart(p, 1)}
+        onToggleWishlist={handleToggleWishlist}
+        onOpenProduct={navigateToProduct}
+        onUpdateQuantity={handleUpdateCartQuantity}
+        onRemoveItem={handleRemoveCartItem}
+        onProceedToCheckout={() => navigateTo('checkout')}
+      />
+
+      {/* Quick View Modal */}
+      <QuickViewModal
+        product={quickViewProduct}
+        isWishlisted={quickViewProduct ? wishlistIds.includes(quickViewProduct.id) : false}
+        onClose={() => setQuickViewProduct(null)}
+        onAddToCart={(p, qty = 1) => handleAddToCart(p, qty)}
+        onToggleWishlist={handleToggleWishlist}
+        onOpenFullProduct={navigateToProduct}
+      />
+
+      {/* Order Tracker Modal (Supports Direct /orders/<orderId> Shareable Tracking Links) */}
+      <OrderTrackerModal
+        isOpen={trackOrderOpen}
+        orders={customerOrders}
+        allOrders={orders}
+        initialOrderId={trackedOrderId}
+        customerId={resolvedCustomerId}
+        onTrackedOrderChange={(orderId) => {
+          setTrackedOrderId(orderId);
+          if (orderId) {
+            syncStorefrontHistory({ view: 'orders', trackOrderId: orderId }, 'replace');
+          }
+        }}
+        onClose={() => {
+          setTrackOrderOpen(false);
+          setTrackedOrderId(undefined);
+          if (currentView === 'orders') {
+            syncStorefrontHistory({ view: 'orders' }, 'replace');
+          }
+        }}
+      />
+
+      {/* Instant Toast Notification */}
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 bottom-20 md:bottom-6 z-50 max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-xl text-slate-900 pl-3 pr-4 py-2.5 rounded-2xl shadow-[0_18px_40px_-10px_rgba(29,78,216,0.22)] ring-1 ring-blue-200 flex items-center gap-2.5 text-xs font-semibold animate-in fade-in"
+        >
+          <span className="w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+          </span>
+          <span className="truncate">{toastMsg}</span>
+        </div>
+      )}
+    </div>
+  );
+}

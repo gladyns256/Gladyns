@@ -1,0 +1,1961 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express, { NextFunction, Request, Response } from 'express';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+// ============================================================================
+// SERVER-SIDE ADMIN AUTH & WEBAUTHN FINGERPRINT STORE
+// Stores ONLY salted scrypt hashes and WebAuthn public keys (never plaintext).
+// ============================================================================
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'gladyns-data')
+  : path.resolve(__dirname, '.data');
+const AUTH_STORE_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
+
+interface StoredWebAuthnCredential {
+  id: string; // base64url credential ID
+  label: string;
+  publicKeySpki: string; // base64url DER SPKI public key
+  algorithm: number; // -7 (ES256) or -257 (RS256)
+  counter: number;
+  transports: string[];
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+interface AdminAuthStore {
+  email: string;
+  passwordHash: string;
+  passwordSalt: string;
+  autoLockMinutes: number; // 0 = never, 15, 30, 60
+  createdAt: number;
+  updatedAt: number;
+  webauthnCredentials: StoredWebAuthnCredential[];
+}
+
+interface AdminSessionRecord {
+  token: string;
+  email: string;
+  method: 'password' | 'fingerprint';
+  createdAt: number;
+  lastSeenAt: number;
+  expiresAt: number;
+}
+
+interface PendingChallengeRecord {
+  challenge: string;
+  type: 'register' | 'login';
+  rpId: string;
+  origin: string;
+  expiresAt: number;
+}
+
+const SESSION_MAX_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const CHALLENGE_TTL_MS = 2 * 60 * 1000; // 2 minutes
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const RATE_LIMIT_MAX_ATTEMPTS = 10;
+
+const activeSessions = new Map<string, AdminSessionRecord>();
+const pendingChallenges = new Map<string, PendingChallengeRecord>();
+const failedAttemptsByIp = new Map<string, { count: number; resetAt: number }>();
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  }
+}
+
+function readAuthStore(): AdminAuthStore | null {
+  try {
+    if (!fs.existsSync(AUTH_STORE_FILE)) return null;
+    const raw = fs.readFileSync(AUTH_STORE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<AdminAuthStore>;
+    if (
+      typeof parsed.email !== 'string' ||
+      typeof parsed.passwordHash !== 'string' ||
+      typeof parsed.passwordSalt !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      email: parsed.email,
+      passwordHash: parsed.passwordHash,
+      passwordSalt: parsed.passwordSalt,
+      autoLockMinutes:
+        typeof parsed.autoLockMinutes === 'number' && [0, 15, 30, 60].includes(parsed.autoLockMinutes)
+          ? parsed.autoLockMinutes
+          : 30,
+      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+      webauthnCredentials: Array.isArray(parsed.webauthnCredentials)
+        ? parsed.webauthnCredentials.filter(
+            (c): c is StoredWebAuthnCredential =>
+              Boolean(
+                c &&
+                  typeof c.id === 'string' &&
+                  typeof c.publicKeySpki === 'string' &&
+                  typeof c.algorithm === 'number'
+              )
+          )
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeAuthStore(store: AdminAuthStore): void {
+  ensureDataDir();
+  const tmpFile = `${AUTH_STORE_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  fs.renameSync(tmpFile, AUTH_STORE_FILE);
+}
+
+function getEnvAdminConfig(): { enabled: boolean; email: string; password: string } {
+  const password = (process.env.ADMIN_PASSWORD || '').trim();
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  return {
+    enabled: password.length > 0,
+    email,
+    password,
+  };
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+}
+
+function maskEmailHint(email: string): string {
+  const clean = email.trim();
+  const at = clean.indexOf('@');
+  if (at <= 1) return clean;
+  const local = clean.slice(0, at);
+  const domain = clean.slice(at);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}${'•'.repeat(Math.max(2, local.length - visible.length))}${domain}`;
+}
+
+async function hashPasswordScrypt(password: string): Promise<{ hash: string; salt: string }> {
+  const salt = crypto.randomBytes(16);
+  const derived = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (err, key) => {
+      if (err) reject(err);
+      else resolve(key);
+    });
+  });
+  return {
+    hash: derived.toString('hex'),
+    salt: salt.toString('hex'),
+  };
+}
+
+async function verifyPasswordScrypt(
+  password: string,
+  storedHashHex: string,
+  storedSaltHex: string
+): Promise<boolean> {
+  try {
+    const salt = Buffer.from(storedSaltHex, 'hex');
+    const expected = Buffer.from(storedHashHex, 'hex');
+    if (salt.length === 0 || expected.length === 0) return false;
+    const derived = await new Promise<Buffer>((resolve, reject) => {
+      crypto.scrypt(password, salt, expected.length, { N: 16384, r: 8, p: 1 }, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const record = failedAttemptsByIp.get(ip);
+  if (!record || record.resetAt <= now) {
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (record.count >= RATE_LIMIT_MAX_ATTEMPTS) {
+    return { allowed: false, retryAfterSec: Math.ceil((record.resetAt - now) / 1000) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function recordFailedAttempt(ip: string): void {
+  const now = Date.now();
+  const existing = failedAttemptsByIp.get(ip);
+  if (!existing || existing.resetAt <= now) {
+    failedAttemptsByIp.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+  } else {
+    existing.count += 1;
+  }
+}
+
+function clearFailedAttempts(ip: string): void {
+  failedAttemptsByIp.delete(ip);
+}
+
+function createAdminSession(email: string, method: 'password' | 'fingerprint'): AdminSessionRecord {
+  const now = Date.now();
+  // Prune expired sessions opportunistically
+  for (const [k, s] of activeSessions.entries()) {
+    if (s.expiresAt <= now) activeSessions.delete(k);
+  }
+  const token = crypto.randomBytes(32).toString('hex');
+  const session: AdminSessionRecord = {
+    token,
+    email,
+    method,
+    createdAt: now,
+    lastSeenAt: now,
+    expiresAt: now + SESSION_MAX_TTL_MS,
+  };
+  activeSessions.set(token, session);
+  return session;
+}
+
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const token = header.slice('Bearer '.length).trim();
+  return token.length >= 32 ? token : null;
+}
+
+function getValidSession(req: Request): AdminSessionRecord | null {
+  const token = extractBearerToken(req);
+  if (!token) return null;
+  const session = activeSessions.get(token);
+  if (!session) return null;
+  const now = Date.now();
+  if (session.expiresAt <= now) {
+    activeSessions.delete(token);
+    return null;
+  }
+  const store = readAuthStore();
+  const autoLockMinutes = store?.autoLockMinutes ?? 30;
+  if (autoLockMinutes > 0 && now - session.lastSeenAt > autoLockMinutes * 60 * 1000) {
+    activeSessions.delete(token);
+    return null;
+  }
+  session.lastSeenAt = now;
+  return session;
+}
+
+function requireAdminAuth(req: Request, res: Response, next: NextFunction): void {
+  const session = getValidSession(req);
+  if (!session) {
+    res.status(401).json({ error: 'Admin authentication required.' });
+    return;
+  }
+  (req as Request & { adminSession: AdminSessionRecord }).adminSession = session;
+  next();
+}
+
+function resolveRequestOriginAndRpId(req: Request): { origin: string; rpId: string } | null {
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  const forwardedHost =
+    typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host'].split(',')[0].trim()
+      : '';
+  const hostHeader = forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
+
+  if (originHeader) {
+    try {
+      const parsed = new URL(originHeader);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+      // Ensure Origin matches the request host (mitigates cross-origin spoofing)
+      if (hostHeader && parsed.host.toLowerCase() !== hostHeader.toLowerCase()) {
+        return null;
+      }
+      return { origin: parsed.origin, rpId: parsed.hostname };
+    } catch {
+      return null;
+    }
+  }
+
+  if (!hostHeader) return null;
+  const protoHeader =
+    typeof req.headers['x-forwarded-proto'] === 'string'
+      ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+      : req.protocol || 'http';
+  const hostname = hostHeader.split(':')[0];
+  return { origin: `${protoHeader}://${hostHeader}`, rpId: hostname };
+}
+
+function storePendingChallenge(record: PendingChallengeRecord): string {
+  const now = Date.now();
+  for (const [key, value] of pendingChallenges.entries()) {
+    if (value.expiresAt <= now) pendingChallenges.delete(key);
+  }
+  const challengeId = crypto.randomBytes(16).toString('hex');
+  pendingChallenges.set(challengeId, record);
+  return challengeId;
+}
+
+function consumePendingChallenge(
+  challengeId: string,
+  expectedType: 'register' | 'login'
+): PendingChallengeRecord | null {
+  if (!challengeId || typeof challengeId !== 'string') return null;
+  const record = pendingChallenges.get(challengeId);
+  if (!record) return null;
+  pendingChallenges.delete(challengeId);
+  if (record.expiresAt <= Date.now() || record.type !== expectedType) return null;
+  return record;
+}
+
+function sanitizeFingerprintList(creds: StoredWebAuthnCredential[]) {
+  return creds.map((c) => ({
+    id: c.id,
+    label: c.label,
+    createdAt: c.createdAt,
+    lastUsedAt: c.lastUsedAt,
+  }));
+}
+
+function getEffectiveAdminEmail(store: AdminAuthStore | null): string {
+  const envCfg = getEnvAdminConfig();
+  if (envCfg.enabled && envCfg.email) return envCfg.email;
+  if (store?.email) return store.email;
+  return envCfg.email || 'admin@gladyns.ci';
+}
+
+export function createApiApp(): express.Express {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  const mediaJsonParser = express.json({ limit: '16mb' });
+  const defaultJsonParser = express.json({ limit: '256kb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/media/upload') {
+      mediaJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
+
+  // Basic hardening headers for API routes (iframe-friendly — never sets X-Frame-Options)
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+
+  // --------------------------------------------------------------------------
+  // 1. GET /api/admin/auth/status
+  // --------------------------------------------------------------------------
+  app.get('/api/admin/auth/status', (_req, res) => {
+    const envCfg = getEnvAdminConfig();
+    const store = readAuthStore();
+    const hasLocalPassword = Boolean(store?.passwordHash && store?.passwordSalt);
+    const configured = envCfg.enabled || hasLocalPassword;
+    const activeEmail = configured ? getEffectiveAdminEmail(store) : '';
+    const creds = store?.webauthnCredentials ?? [];
+
+    res.json({
+      configured,
+      envOverride: envCfg.enabled,
+      emailHint: activeEmail ? maskEmailHint(activeEmail) : '',
+      hasFingerprint: creds.length > 0,
+      fingerprintCount: creds.length,
+      autoLockMinutes: store?.autoLockMinutes ?? 30,
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 2. POST /api/admin/auth/bootstrap (One-time First-Run Admin Claim)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/bootstrap', async (req, res) => {
+    try {
+      const envCfg = getEnvAdminConfig();
+      const existing = readAuthStore();
+      const hasLocalPassword = Boolean(existing?.passwordHash && existing?.passwordSalt);
+      if (envCfg.enabled || hasLocalPassword) {
+        res.status(409).json({
+          error: 'Admin security is already configured. Please sign in with your credentials.',
+        });
+        return;
+      }
+
+      const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!isValidEmail(rawEmail)) {
+        res.status(400).json({ error: 'Please enter a valid admin email address.' });
+        return;
+      }
+      if (rawPassword.length < 8 || rawPassword.length > 128) {
+        res.status(400).json({ error: 'Admin password must be between 8 and 128 characters.' });
+        return;
+      }
+
+      const { hash, salt } = await hashPasswordScrypt(rawPassword);
+      const now = Date.now();
+      const nextStore: AdminAuthStore = {
+        email: rawEmail,
+        passwordHash: hash,
+        passwordSalt: salt,
+        autoLockMinutes: existing?.autoLockMinutes ?? 30,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+        webauthnCredentials: existing?.webauthnCredentials ?? [],
+      };
+      writeAuthStore(nextStore);
+
+      const session = createAdminSession(rawEmail, 'password');
+      res.status(201).json({
+        token: session.token,
+        email: session.email,
+        method: session.method,
+        expiresAt: session.expiresAt,
+        autoLockMinutes: nextStore.autoLockMinutes,
+        envOverride: false,
+        fingerprints: sanitizeFingerprintList(nextStore.webauthnCredentials),
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to complete admin security setup.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 3. POST /api/admin/auth/login (Email + Password Verification)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/login', async (req, res) => {
+    try {
+      const ip = getClientIp(req);
+      const limit = checkRateLimit(ip);
+      if (!limit.allowed) {
+        res.status(429).json({
+          error: `Too many failed attempts. Please wait ${Math.ceil(limit.retryAfterSec / 60)} minute(s) before trying again.`,
+        });
+        return;
+      }
+
+      const envCfg = getEnvAdminConfig();
+      const store = readAuthStore();
+      if (!envCfg.enabled && !store) {
+        res.status(400).json({ error: 'Admin security is not set up yet.' });
+        return;
+      }
+
+      const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!rawEmail || !rawPassword) {
+        res.status(400).json({ error: 'Please enter both your admin email and password.' });
+        return;
+      }
+
+      let authenticated = false;
+      let resolvedEmail = getEffectiveAdminEmail(store);
+
+      if (envCfg.enabled) {
+        // Configured process.env ADMIN_PASSWORD always overrides any bootstrapped fallback hash
+        const expectedEmail = envCfg.email || store?.email || '';
+        const emailMatches = expectedEmail
+          ? timingSafeStringEqual(rawEmail, expectedEmail.toLowerCase())
+          : isValidEmail(rawEmail);
+        const passwordMatches = timingSafeStringEqual(rawPassword, envCfg.password);
+        authenticated = emailMatches && passwordMatches;
+        if (authenticated) {
+          resolvedEmail = expectedEmail || rawEmail;
+        }
+      } else if (store) {
+        const emailMatches = timingSafeStringEqual(rawEmail, store.email.toLowerCase());
+        const passwordMatches = await verifyPasswordScrypt(
+          rawPassword,
+          store.passwordHash,
+          store.passwordSalt
+        );
+        authenticated = emailMatches && passwordMatches;
+        if (authenticated) {
+          resolvedEmail = store.email;
+        }
+      }
+
+      if (!authenticated) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Invalid admin email or password.' });
+        return;
+      }
+
+      clearFailedAttempts(ip);
+      const session = createAdminSession(resolvedEmail, 'password');
+      res.json({
+        token: session.token,
+        email: session.email,
+        method: session.method,
+        expiresAt: session.expiresAt,
+        autoLockMinutes: store?.autoLockMinutes ?? 30,
+        envOverride: envCfg.enabled,
+        fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
+      });
+    } catch {
+      res.status(500).json({ error: 'Sign-in failed. Please try again.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 4. GET /api/admin/auth/me (Verify Bearer Session)
+  // --------------------------------------------------------------------------
+  app.get('/api/admin/auth/me', requireAdminAuth, (req, res) => {
+    const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
+    const envCfg = getEnvAdminConfig();
+    const store = readAuthStore();
+    res.json({
+      authenticated: true,
+      email: session.email,
+      method: session.method,
+      expiresAt: session.expiresAt,
+      autoLockMinutes: store?.autoLockMinutes ?? 30,
+      envOverride: envCfg.enabled,
+      fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 5. POST /api/admin/auth/logout (Revoke Bearer Session)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/logout', (req, res) => {
+    const token = extractBearerToken(req);
+    if (token) {
+      activeSessions.delete(token);
+    }
+    res.json({ ok: true });
+  });
+
+  // --------------------------------------------------------------------------
+  // 6. POST /api/admin/auth/update-credentials (Change Email / Password)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/update-credentials', requireAdminAuth, async (req, res) => {
+    try {
+      const envCfg = getEnvAdminConfig();
+      if (envCfg.enabled) {
+        res.status(400).json({
+          error:
+            'Admin credentials are currently managed by server environment secrets (ADMIN_PASSWORD). Update them in Settings → Secrets.',
+        });
+        return;
+      }
+
+      const store = readAuthStore();
+      if (!store) {
+        res.status(400).json({ error: 'Admin account not initialized.' });
+        return;
+      }
+
+      const currentPassword =
+        typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+      const nextEmail =
+        typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : store.email;
+      const nextPassword =
+        typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+      if (!currentPassword) {
+        res.status(400).json({ error: 'Enter your current admin password to confirm changes.' });
+        return;
+      }
+
+      const ok = await verifyPasswordScrypt(currentPassword, store.passwordHash, store.passwordSalt);
+      if (!ok) {
+        res.status(401).json({ error: 'Current password is incorrect.' });
+        return;
+      }
+
+      if (!isValidEmail(nextEmail)) {
+        res.status(400).json({ error: 'Please enter a valid admin email address.' });
+        return;
+      }
+
+      let passwordHash = store.passwordHash;
+      let passwordSalt = store.passwordSalt;
+      if (nextPassword) {
+        if (nextPassword.length < 8 || nextPassword.length > 128) {
+          res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+          return;
+        }
+        const hashed = await hashPasswordScrypt(nextPassword);
+        passwordHash = hashed.hash;
+        passwordSalt = hashed.salt;
+      }
+
+      const updated: AdminAuthStore = {
+        ...store,
+        email: nextEmail,
+        passwordHash,
+        passwordSalt,
+        updatedAt: Date.now(),
+      };
+      writeAuthStore(updated);
+
+      const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
+      session.email = nextEmail;
+
+      // Invalidate all other active sessions when credentials change
+      for (const [tokenKey] of activeSessions.entries()) {
+        if (tokenKey !== session.token) {
+          activeSessions.delete(tokenKey);
+        }
+      }
+
+      res.json({
+        ok: true,
+        email: updated.email,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to update admin credentials.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 7. PATCH /api/admin/auth/preferences (Auto-Lock Timer)
+  // --------------------------------------------------------------------------
+  app.patch('/api/admin/auth/preferences', requireAdminAuth, (req, res) => {
+    const autoLockMinutes = Number(req.body?.autoLockMinutes);
+    if (![0, 15, 30, 60].includes(autoLockMinutes)) {
+      res.status(400).json({ error: 'Invalid auto-lock duration.' });
+      return;
+    }
+
+    const store = readAuthStore();
+    if (store) {
+      writeAuthStore({
+        ...store,
+        autoLockMinutes,
+        updatedAt: Date.now(),
+      });
+    }
+    res.json({ ok: true, autoLockMinutes });
+  });
+
+  // --------------------------------------------------------------------------
+  // 8. POST /api/admin/auth/webauthn/register/options (Start Fingerprint Enroll)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/webauthn/register/options', requireAdminAuth, (req, res) => {
+    const originInfo = resolveRequestOriginAndRpId(req);
+    if (!originInfo) {
+      res.status(400).json({ error: 'Could not validate origin for fingerprint registration.' });
+      return;
+    }
+
+    const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
+    const store = readAuthStore();
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    const challengeId = storePendingChallenge({
+      challenge,
+      type: 'register',
+      rpId: originInfo.rpId,
+      origin: originInfo.origin,
+      expiresAt: Date.now() + CHALLENGE_TTL_MS,
+    });
+
+    const userId = crypto
+      .createHash('sha256')
+      .update(`gladyns-admin:${session.email.toLowerCase()}`)
+      .digest()
+      .toString('base64url');
+
+    const excludeCredentials = (store?.webauthnCredentials ?? []).map((cred) => ({
+      id: cred.id,
+      type: 'public-key' as const,
+      transports: cred.transports.length > 0 ? cred.transports : ['internal'],
+    }));
+
+    res.json({
+      challengeId,
+      publicKey: {
+        challenge,
+        rp: {
+          name: 'Gladyns Marketplace Admin',
+          id: originInfo.rpId,
+        },
+        user: {
+          id: userId,
+          name: session.email,
+          displayName: 'Gladyns Store Admin',
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 }, // ES256 (ECDSA P-256)
+          { type: 'public-key', alg: -257 }, // RS256
+        ],
+        excludeCredentials,
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          residentKey: 'preferred',
+          userVerification: 'required',
+        },
+        timeout: 60000,
+        attestation: 'none',
+      },
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 9. POST /api/admin/auth/webauthn/register/verify (Save Enrolled Fingerprint)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/webauthn/register/verify', requireAdminAuth, (req, res) => {
+    try {
+      const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+      const credentialId = typeof req.body?.credentialId === 'string' ? req.body.credentialId : '';
+      const publicKeySpki =
+        typeof req.body?.publicKeySpki === 'string' ? req.body.publicKeySpki : '';
+      const publicKeyAlgorithm = Number(req.body?.publicKeyAlgorithm);
+      const clientDataJSONB64 =
+        typeof req.body?.clientDataJSON === 'string' ? req.body.clientDataJSON : '';
+      const rawLabel =
+        typeof req.body?.deviceName === 'string' ? req.body.deviceName.trim().slice(0, 48) : '';
+      const rawTransports = Array.isArray(req.body?.transports)
+        ? req.body.transports.filter((t: unknown): t is string => typeof t === 'string').slice(0, 6)
+        : ['internal'];
+
+      const pending = consumePendingChallenge(challengeId, 'register');
+      if (!pending) {
+        res.status(400).json({ error: 'Fingerprint registration session expired. Please try again.' });
+        return;
+      }
+
+      if (!credentialId || !publicKeySpki || !clientDataJSONB64) {
+        res.status(400).json({ error: 'Incomplete fingerprint registration data.' });
+        return;
+      }
+
+      if (publicKeyAlgorithm !== -7 && publicKeyAlgorithm !== -257) {
+        res.status(400).json({ error: 'Unsupported biometric public key algorithm.' });
+        return;
+      }
+
+      // Verify clientDataJSON
+      const clientDataText = Buffer.from(clientDataJSONB64, 'base64url').toString('utf8');
+      const clientData = JSON.parse(clientDataText) as {
+        type?: string;
+        challenge?: string;
+        origin?: string;
+      };
+
+      if (
+        clientData.type !== 'webauthn.create' ||
+        typeof clientData.challenge !== 'string' ||
+        !timingSafeStringEqual(clientData.challenge, pending.challenge) ||
+        clientData.origin !== pending.origin
+      ) {
+        res.status(400).json({ error: 'Biometric origin or challenge verification failed.' });
+        return;
+      }
+
+      // Validate that publicKeySpki is a real DER SubjectPublicKeyInfo public key
+      const spkiBuffer = Buffer.from(publicKeySpki, 'base64url');
+      const keyObj = crypto.createPublicKey({
+        key: spkiBuffer,
+        format: 'der',
+        type: 'spki',
+      });
+      if (keyObj.type !== 'public') {
+        res.status(400).json({ error: 'Invalid biometric public key.' });
+        return;
+      }
+
+      const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
+      let store = readAuthStore();
+      if (!store) {
+        // When running purely on env ADMIN_PASSWORD, create store shell solely to hold WebAuthn public keys
+        const now = Date.now();
+        store = {
+          email: session.email,
+          passwordHash: '',
+          passwordSalt: '',
+          autoLockMinutes: 30,
+          createdAt: now,
+          updatedAt: now,
+          webauthnCredentials: [],
+        };
+      }
+
+      const alreadyExists = store.webauthnCredentials.some((c) => c.id === credentialId);
+      if (alreadyExists) {
+        res.status(409).json({ error: 'This device fingerprint is already registered.' });
+        return;
+      }
+
+      const newCred: StoredWebAuthnCredential = {
+        id: credentialId,
+        label: rawLabel || `Admin Fingerprint #${store.webauthnCredentials.length + 1}`,
+        publicKeySpki,
+        algorithm: publicKeyAlgorithm,
+        counter: 0,
+        transports: rawTransports.length > 0 ? rawTransports : ['internal'],
+        createdAt: Date.now(),
+        lastUsedAt: null,
+      };
+
+      const nextStore: AdminAuthStore = {
+        ...store,
+        updatedAt: Date.now(),
+        webauthnCredentials: [...store.webauthnCredentials, newCred],
+      };
+      writeAuthStore(nextStore);
+
+      res.status(201).json({
+        ok: true,
+        fingerprints: sanitizeFingerprintList(nextStore.webauthnCredentials),
+      });
+    } catch {
+      res.status(400).json({ error: 'Failed to verify and save fingerprint passkey.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 10. DELETE /api/admin/auth/webauthn/credentials/:id (Revoke Fingerprint)
+  // --------------------------------------------------------------------------
+  app.delete('/api/admin/auth/webauthn/credentials/:id', requireAdminAuth, (req, res) => {
+    const targetId = String(req.params.id || '').trim();
+    const store = readAuthStore();
+    if (!store || !targetId) {
+      res.status(404).json({ error: 'Fingerprint passkey not found.' });
+      return;
+    }
+
+    const nextCreds = store.webauthnCredentials.filter((c) => c.id !== targetId);
+    writeAuthStore({
+      ...store,
+      updatedAt: Date.now(),
+      webauthnCredentials: nextCreds,
+    });
+
+    res.json({
+      ok: true,
+      fingerprints: sanitizeFingerprintList(nextCreds),
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 11. POST /api/admin/auth/webauthn/login/options (Start Fingerprint Unlock)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/webauthn/login/options', (req, res) => {
+    const store = readAuthStore();
+    if (!store || store.webauthnCredentials.length === 0) {
+      res.status(400).json({
+        error: 'No fingerprint has been enrolled yet. Sign in with Email & Password first.',
+      });
+      return;
+    }
+
+    const originInfo = resolveRequestOriginAndRpId(req);
+    if (!originInfo) {
+      res.status(400).json({ error: 'Could not validate origin for biometric unlock.' });
+      return;
+    }
+
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    const challengeId = storePendingChallenge({
+      challenge,
+      type: 'login',
+      rpId: originInfo.rpId,
+      origin: originInfo.origin,
+      expiresAt: Date.now() + CHALLENGE_TTL_MS,
+    });
+
+    res.json({
+      challengeId,
+      publicKey: {
+        challenge,
+        rpId: originInfo.rpId,
+        allowCredentials: store.webauthnCredentials.map((cred) => ({
+          id: cred.id,
+          type: 'public-key' as const,
+          transports: cred.transports.length > 0 ? cred.transports : ['internal'],
+        })),
+        userVerification: 'required',
+        timeout: 60000,
+      },
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 12. POST /api/admin/auth/webauthn/login/verify (Verify Biometric Signature)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/webauthn/login/verify', (req, res) => {
+    try {
+      const ip = getClientIp(req);
+      const limit = checkRateLimit(ip);
+      if (!limit.allowed) {
+        res.status(429).json({
+          error: `Too many failed attempts. Please wait ${Math.ceil(limit.retryAfterSec / 60)} minute(s).`,
+        });
+        return;
+      }
+
+      const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+      const credentialId = typeof req.body?.credentialId === 'string' ? req.body.credentialId : '';
+      const authenticatorDataB64 =
+        typeof req.body?.authenticatorData === 'string' ? req.body.authenticatorData : '';
+      const clientDataJSONB64 =
+        typeof req.body?.clientDataJSON === 'string' ? req.body.clientDataJSON : '';
+      const signatureB64 = typeof req.body?.signature === 'string' ? req.body.signature : '';
+
+      const pending = consumePendingChallenge(challengeId, 'login');
+      if (!pending) {
+        res.status(400).json({ error: 'Fingerprint prompt expired. Please try again.' });
+        return;
+      }
+
+      const store = readAuthStore();
+      if (!store) {
+        res.status(401).json({ error: 'Admin account not configured.' });
+        return;
+      }
+
+      const matchedCred = store.webauthnCredentials.find((c) => c.id === credentialId);
+      if (!matchedCred) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Unrecognized fingerprint device.' });
+        return;
+      }
+
+      const clientDataBytes = Buffer.from(clientDataJSONB64, 'base64url');
+      const clientData = JSON.parse(clientDataBytes.toString('utf8')) as {
+        type?: string;
+        challenge?: string;
+        origin?: string;
+      };
+
+      if (
+        clientData.type !== 'webauthn.get' ||
+        typeof clientData.challenge !== 'string' ||
+        !timingSafeStringEqual(clientData.challenge, pending.challenge) ||
+        clientData.origin !== pending.origin
+      ) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Fingerprint challenge verification failed.' });
+        return;
+      }
+
+      const authDataBytes = Buffer.from(authenticatorDataB64, 'base64url');
+      if (authDataBytes.length < 37) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Malformed authenticator data.' });
+        return;
+      }
+
+      // Check RP ID hash (bytes 0..31)
+      const rpIdHash = authDataBytes.subarray(0, 32);
+      const expectedRpIdHash = crypto.createHash('sha256').update(pending.rpId).digest();
+      if (!crypto.timingSafeEqual(rpIdHash, expectedRpIdHash)) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Biometric domain verification failed.' });
+        return;
+      }
+
+      // Check flags (byte 32): UP (0x01) and UV (0x04)
+      const flags = authDataBytes[32];
+      const userPresent = (flags & 0x01) !== 0;
+      const userVerified = (flags & 0x04) !== 0;
+      if (!userPresent || !userVerified) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Device user verification (fingerprint) was not confirmed.' });
+        return;
+      }
+
+      // Check monotonic signature counter (bytes 33..36)
+      const signCount = authDataBytes.readUInt32BE(33);
+      if (matchedCred.counter > 0 && signCount > 0 && signCount <= matchedCred.counter) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Authenticator counter check failed.' });
+        return;
+      }
+
+      // Cryptographic signature verification over authData || SHA-256(clientDataJSON)
+      const clientDataHash = crypto.createHash('sha256').update(clientDataBytes).digest();
+      const signedPayload = Buffer.concat([authDataBytes, clientDataHash]);
+      const signatureBytes = Buffer.from(signatureB64, 'base64url');
+      const publicKey = crypto.createPublicKey({
+        key: Buffer.from(matchedCred.publicKeySpki, 'base64url'),
+        format: 'der',
+        type: 'spki',
+      });
+
+      const signatureValid = crypto.verify('sha256', signedPayload, publicKey, signatureBytes);
+      if (!signatureValid) {
+        recordFailedAttempt(ip);
+        res.status(401).json({ error: 'Fingerprint signature verification failed.' });
+        return;
+      }
+
+      clearFailedAttempts(ip);
+
+      // Update counter + lastUsedAt
+      const now = Date.now();
+      const nextCreds = store.webauthnCredentials.map((c) =>
+        c.id === matchedCred.id
+          ? {
+              ...c,
+              counter: signCount > 0 ? signCount : c.counter,
+              lastUsedAt: now,
+            }
+          : c
+      );
+      writeAuthStore({
+        ...store,
+        updatedAt: now,
+        webauthnCredentials: nextCreds,
+      });
+
+      const envCfg = getEnvAdminConfig();
+      const resolvedEmail = getEffectiveAdminEmail(store);
+      const session = createAdminSession(resolvedEmail, 'fingerprint');
+
+      res.json({
+        token: session.token,
+        email: session.email,
+        method: session.method,
+        expiresAt: session.expiresAt,
+        autoLockMinutes: store.autoLockMinutes,
+        envOverride: envCfg.enabled,
+        fingerprints: sanitizeFingerprintList(nextCreds),
+      });
+    } catch {
+      res.status(401).json({ error: 'Fingerprint unlock could not be verified.' });
+    }
+  });
+
+  // ============================================================================
+  // ACCURATE GEOLOCATION & GEOCODING APIs (IP Lookup + GPS Reverse + Address Search)
+  // ============================================================================
+  interface ResolvedGeoPayload {
+    ok: boolean;
+    city: string;
+    commune?: string;
+    quartier?: string;
+    neighborhood?: string;
+    region: string;
+    country: string;
+    countryCode: string;
+    street?: string;
+    formattedAddress?: string;
+    lat: number | null;
+    lng: number | null;
+    timezone: string;
+    isp?: string;
+    ip?: string;
+    source: 'gps' | 'ip' | 'proxy';
+  }
+
+  // Verified centroids for the 13 communes of the Autonomous District of Abidjan, Côte d'Ivoire.
+  // Used to reliably identify exact Abidjan communes (Adjamé, Abobo, Cocody, Yopougon, etc.)
+  // whenever GPS coordinates fall inside Greater Abidjan.
+  const ABIDJAN_COMMUNES: Array<{
+    name: string;
+    lat: number;
+    lng: number;
+    maxKm: number;
+  }> = [
+    { name: 'Plateau', lat: 5.3235, lng: -4.0206, maxKm: 3.0 },
+    { name: 'Adjamé', lat: 5.3526, lng: -4.0236, maxKm: 4.0 },
+    { name: 'Treichville', lat: 5.2974, lng: -4.0063, maxKm: 3.5 },
+    { name: 'Marcory', lat: 5.3036, lng: -3.9827, maxKm: 4.5 },
+    { name: 'Koumassi', lat: 5.2951, lng: -3.9518, maxKm: 5.0 },
+    { name: 'Attécoubé', lat: 5.3358, lng: -4.0419, maxKm: 5.0 },
+    { name: 'Cocody', lat: 5.3600, lng: -3.9678, maxKm: 9.0 },
+    { name: 'Abobo', lat: 5.4240, lng: -4.0205, maxKm: 9.5 },
+    { name: 'Yopougon', lat: 5.3364, lng: -4.0885, maxKm: 11.0 },
+    { name: 'Port-Bouët', lat: 5.2582, lng: -3.9306, maxKm: 11.0 },
+    { name: 'Bingerville', lat: 5.3552, lng: -3.8902, maxKm: 9.0 },
+    { name: 'Anyama', lat: 5.4946, lng: -4.0518, maxKm: 10.0 },
+    { name: 'Songon', lat: 5.3239, lng: -4.2528, maxKm: 14.0 },
+  ];
+
+  function geoDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const R = 6371;
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function matchAbidjanCommuneByCoords(lat: number, lng: number): string | undefined {
+    // Quick bounding box for Greater Abidjan District
+    if (lat < 5.18 || lat > 5.58 || lng < -4.35 || lng > -3.78) return undefined;
+    let bestName: string | undefined;
+    let bestDist = Infinity;
+    for (const c of ABIDJAN_COMMUNES) {
+      const d = geoDistanceKm(lat, lng, c.lat, c.lng);
+      if (d <= c.maxKm && d < bestDist) {
+        bestDist = d;
+        bestName = c.name;
+      }
+    }
+    return bestName;
+  }
+
+  function normalizeKnownAbidjanCommune(raw: string): string | undefined {
+    const cleaned = raw
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    for (const c of ABIDJAN_COMMUNES) {
+      const key = c.name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      if (cleaned.includes(key)) return c.name;
+    }
+    return undefined;
+  }
+
+  const GEO_CACHE_TTL_MS = 15 * 60 * 1000;
+  const ipGeoCache = new Map<string, { data: ResolvedGeoPayload; expiresAt: number }>();
+  const reverseGeoCache = new Map<string, { data: ResolvedGeoPayload; expiresAt: number }>();
+  const searchGeoCache = new Map<
+    string,
+    {
+      data: Array<{
+        displayName: string;
+        lat: number;
+        lng: number;
+        city: string;
+        neighborhood: string;
+        street: string;
+        country: string;
+        countryCode: string;
+      }>;
+      expiresAt: number;
+    }
+  >();
+
+  function normalizeClientIp(raw: string): string {
+    const clean = raw.trim().replace(/^::ffff:/i, '');
+    return clean;
+  }
+
+  function isPrivateOrLocalIp(ip: string): boolean {
+    if (!ip || ip === 'unknown' || ip === '::1' || ip === 'localhost') return true;
+    if (ip.startsWith('127.') || ip.startsWith('10.') || ip.startsWith('192.168.')) return true;
+    if (ip.startsWith('169.254.') || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80')) {
+      return true;
+    }
+    const parts = ip.split('.').map(Number);
+    if (parts.length === 4 && parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    return false;
+  }
+
+  async function fetchJsonWithTimeout<T>(
+    url: string,
+    timeoutMs = 4500,
+    headers: Record<string, string> = {}
+  ): Promise<T | null> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'GladynsMarketplace/1.0 (+https://gladyns.local)',
+          ...headers,
+        },
+        signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      return (await response.json()) as T;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // GET /api/geo/current — Real visitor location from Proxy headers or IP
+  // --------------------------------------------------------------------------
+  app.get('/api/geo/current', async (req, res) => {
+    try {
+      const cfCity = typeof req.headers['cf-ipcity'] === 'string' ? req.headers['cf-ipcity'] : '';
+      const cfCountry =
+        typeof req.headers['cf-ipcountry'] === 'string' ? req.headers['cf-ipcountry'] : '';
+      const vercelCity =
+        typeof req.headers['x-vercel-ip-city'] === 'string'
+          ? decodeURIComponent(req.headers['x-vercel-ip-city'])
+          : '';
+      const vercelCountry =
+        typeof req.headers['x-vercel-ip-country'] === 'string'
+          ? req.headers['x-vercel-ip-country']
+          : '';
+
+      if ((cfCity && cfCountry) || (vercelCity && vercelCountry)) {
+        const city = (cfCity || vercelCity).trim();
+        const countryCode = (cfCountry || vercelCountry).trim().toUpperCase();
+        const region = String(
+          req.headers['cf-region'] || req.headers['x-vercel-ip-country-region'] || ''
+        ).trim();
+        const latRaw = Number(
+          req.headers['cf-iplatitude'] || req.headers['x-vercel-ip-latitude'] || NaN
+        );
+        const lngRaw = Number(
+          req.headers['cf-iplongitude'] || req.headers['x-vercel-ip-longitude'] || NaN
+        );
+        const timezone = String(
+          req.headers['cf-timezone'] || req.headers['x-vercel-ip-timezone'] || ''
+        ).trim();
+        const countryName = (() => {
+          try {
+            return (
+              new Intl.DisplayNames(['en'], { type: 'region' }).of(countryCode) || countryCode
+            );
+          } catch {
+            return countryCode;
+          }
+        })();
+        res.json({
+          ok: true,
+          city,
+          region,
+          country: countryName,
+          countryCode,
+          lat: Number.isFinite(latRaw) ? latRaw : null,
+          lng: Number.isFinite(lngRaw) ? lngRaw : null,
+          timezone,
+          ip: normalizeClientIp(getClientIp(req)),
+          source: 'proxy',
+        } satisfies ResolvedGeoPayload);
+        return;
+      }
+
+      const rawIp =
+        (typeof req.headers['cf-connecting-ip'] === 'string' && req.headers['cf-connecting-ip']) ||
+        (typeof req.headers['x-real-ip'] === 'string' && req.headers['x-real-ip']) ||
+        getClientIp(req);
+      const clientIp = normalizeClientIp(rawIp);
+      const isLocal = isPrivateOrLocalIp(clientIp);
+      const cacheKey = isLocal ? '__server_public_ip__' : clientIp;
+
+      const cached = ipGeoCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        res.json(cached.data);
+        return;
+      }
+
+      const ipSegment = isLocal ? '' : encodeURIComponent(clientIp);
+      let resolved: ResolvedGeoPayload | null = null;
+
+      // Provider 1: ipwho.is (HTTPS, reliable, accurate city/region/country/lat/lng/timezone)
+      const ipWho = await fetchJsonWithTimeout<{
+        success?: boolean;
+        ip?: string;
+        city?: string;
+        region?: string;
+        country?: string;
+        country_code?: string;
+        latitude?: number;
+        longitude?: number;
+        timezone?: { id?: string };
+        connection?: { isp?: string; org?: string };
+      }>(`https://ipwho.is/${ipSegment}`);
+
+      if (ipWho && ipWho.success !== false && (ipWho.city || ipWho.country)) {
+        resolved = {
+          ok: true,
+          city: String(ipWho.city || ipWho.region || '').trim(),
+          region: String(ipWho.region || '').trim(),
+          country: String(ipWho.country || '').trim(),
+          countryCode: String(ipWho.country_code || '').trim().toUpperCase(),
+          lat: typeof ipWho.latitude === 'number' ? ipWho.latitude : null,
+          lng: typeof ipWho.longitude === 'number' ? ipWho.longitude : null,
+          timezone: String(ipWho.timezone?.id || '').trim(),
+          isp: String(ipWho.connection?.isp || ipWho.connection?.org || '').trim(),
+          ip: String(ipWho.ip || clientIp).trim(),
+          source: 'ip',
+        };
+      }
+
+      // Provider 2 fallback: ipapi.co
+      if (!resolved) {
+        const ipApiCo = await fetchJsonWithTimeout<{
+          error?: boolean;
+          ip?: string;
+          city?: string;
+          region?: string;
+          country_name?: string;
+          country_code?: string;
+          latitude?: number;
+          longitude?: number;
+          timezone?: string;
+          org?: string;
+        }>(`https://ipapi.co/${ipSegment ? `${ipSegment}/` : ''}json/`);
+
+        if (ipApiCo && !ipApiCo.error && (ipApiCo.city || ipApiCo.country_name)) {
+          resolved = {
+            ok: true,
+            city: String(ipApiCo.city || ipApiCo.region || '').trim(),
+            region: String(ipApiCo.region || '').trim(),
+            country: String(ipApiCo.country_name || '').trim(),
+            countryCode: String(ipApiCo.country_code || '').trim().toUpperCase(),
+            lat: typeof ipApiCo.latitude === 'number' ? ipApiCo.latitude : null,
+            lng: typeof ipApiCo.longitude === 'number' ? ipApiCo.longitude : null,
+            timezone: String(ipApiCo.timezone || '').trim(),
+            isp: String(ipApiCo.org || '').trim(),
+            ip: String(ipApiCo.ip || clientIp).trim(),
+            source: 'ip',
+          };
+        }
+      }
+
+      // Provider 3 fallback: ip-api.com
+      if (!resolved) {
+        const ipApi = await fetchJsonWithTimeout<{
+          status?: string;
+          query?: string;
+          city?: string;
+          regionName?: string;
+          country?: string;
+          countryCode?: string;
+          lat?: number;
+          lon?: number;
+          timezone?: string;
+          isp?: string;
+        }>(
+          `http://ip-api.com/json/${ipSegment}?fields=status,country,countryCode,regionName,city,lat,lon,timezone,isp,query`
+        );
+
+        if (ipApi && ipApi.status === 'success' && (ipApi.city || ipApi.country)) {
+          resolved = {
+            ok: true,
+            city: String(ipApi.city || ipApi.regionName || '').trim(),
+            region: String(ipApi.regionName || '').trim(),
+            country: String(ipApi.country || '').trim(),
+            countryCode: String(ipApi.countryCode || '').trim().toUpperCase(),
+            lat: typeof ipApi.lat === 'number' ? ipApi.lat : null,
+            lng: typeof ipApi.lon === 'number' ? ipApi.lon : null,
+            timezone: String(ipApi.timezone || '').trim(),
+            isp: String(ipApi.isp || '').trim(),
+            ip: String(ipApi.query || clientIp).trim(),
+            source: 'ip',
+          };
+        }
+      }
+
+      if (!resolved) {
+        res.status(503).json({ ok: false, error: 'Unable to determine IP geolocation right now.' });
+        return;
+      }
+
+      ipGeoCache.set(cacheKey, { data: resolved, expiresAt: Date.now() + GEO_CACHE_TTL_MS });
+      res.json(resolved);
+    } catch {
+      res.status(500).json({ ok: false, error: 'Geolocation lookup failed.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // GET /api/geo/reverse?lat=...&lng=... — High-accuracy GPS Reverse Geocoding
+  // --------------------------------------------------------------------------
+  app.get('/api/geo/reverse', async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lng = Number(req.query.lng);
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        res.status(400).json({ ok: false, error: 'Valid lat and lng query parameters are required.' });
+        return;
+      }
+
+      const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+      const cached = reverseGeoCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        res.json(cached.data);
+        return;
+      }
+
+      let resolved: ResolvedGeoPayload | null = null;
+
+      // Primary: OpenStreetMap Nominatim (street + neighborhood + city + country)
+      const nominatim = await fetchJsonWithTimeout<{
+        display_name?: string;
+        address?: {
+          house_number?: string;
+          road?: string;
+          pedestrian?: string;
+          neighbourhood?: string;
+          suburb?: string;
+          quarter?: string;
+          city_district?: string;
+          city?: string;
+          town?: string;
+          village?: string;
+          municipality?: string;
+          state?: string;
+          region?: string;
+          country?: string;
+          country_code?: string;
+        };
+      }>(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}&addressdetails=1&accept-language=en`,
+        5500
+      );
+
+      if (nominatim?.address) {
+        const a = nominatim.address;
+        const rawDistrict = String(
+          a.city_district || a.suburb || a.municipality || ''
+        ).trim();
+        const rawQuartier = String(
+          a.neighbourhood || a.quarter || a.suburb || ''
+        ).trim();
+        const matchedFromText =
+          normalizeKnownAbidjanCommune(
+            [rawDistrict, rawQuartier, a.city, a.town, nominatim.display_name].filter(Boolean).join(' ')
+          );
+        const matchedFromCoords = matchAbidjanCommuneByCoords(lat, lng);
+        const commune = matchedFromText || rawDistrict || matchedFromCoords || '';
+        const quartier =
+          rawQuartier && rawQuartier.toLowerCase() !== commune.toLowerCase() ? rawQuartier : '';
+        const neighborhood = [commune, quartier].filter(Boolean).join(' · ') || rawQuartier || commune;
+
+        let city = String(
+          a.city || a.town || a.village || a.municipality || a.state || ''
+        ).trim();
+        // If Nominatim returned the commune name as city (common in Abidjan), keep city = Abidjan
+        if (matchedFromCoords && (!city || normalizeKnownAbidjanCommune(city))) {
+          city = 'Abidjan';
+        }
+        if (!city) city = commune || 'Abidjan';
+
+        const region = String(a.state || a.region || (matchedFromCoords ? 'District Autonome d’Abidjan' : '')).trim();
+        const country = String(a.country || (matchedFromCoords ? "Côte d'Ivoire" : '')).trim();
+        const countryCode = String(a.country_code || (matchedFromCoords ? 'CI' : '')).trim().toUpperCase();
+        const road = [a.house_number, a.road || a.pedestrian].filter(Boolean).join(' ').trim();
+        const street = [road, quartier || (commune && commune !== city ? commune : '')]
+          .filter(Boolean)
+          .join(', ');
+
+        if (city || country || commune) {
+          resolved = {
+            ok: true,
+            city,
+            commune: commune || undefined,
+            quartier: quartier || undefined,
+            neighborhood: neighborhood || undefined,
+            region,
+            country,
+            countryCode,
+            street: street || neighborhood || nominatim.display_name || '',
+            formattedAddress: nominatim.display_name || [street, commune, city, country].filter(Boolean).join(', '),
+            lat,
+            lng,
+            timezone: '',
+            source: 'gps',
+          };
+        }
+      }
+
+      // Fallback: BigDataCloud free reverse geocode + Abidjan commune matcher
+      if (!resolved) {
+        const bdc = await fetchJsonWithTimeout<{
+          city?: string;
+          locality?: string;
+          principalSubdivision?: string;
+          countryName?: string;
+          countryCode?: string;
+        }>(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(String(lat))}&longitude=${encodeURIComponent(String(lng))}&localityLanguage=en`,
+          5000
+        );
+
+        const matchedFromCoords = matchAbidjanCommuneByCoords(lat, lng);
+        if (bdc && (bdc.city || bdc.locality || bdc.countryName)) {
+          const matchedFromText = normalizeKnownAbidjanCommune(
+            [bdc.locality, bdc.city, bdc.principalSubdivision].filter(Boolean).join(' ')
+          );
+          const commune = matchedFromText || matchedFromCoords || String(bdc.locality || '').trim();
+          const city =
+            matchedFromCoords && (!bdc.city || normalizeKnownAbidjanCommune(bdc.city))
+              ? 'Abidjan'
+              : String(bdc.city || bdc.locality || bdc.principalSubdivision || '').trim();
+          const quartier =
+            bdc.locality &&
+            bdc.locality.toLowerCase() !== commune.toLowerCase() &&
+            bdc.locality.toLowerCase() !== city.toLowerCase()
+              ? bdc.locality.trim()
+              : '';
+          const neighborhood = [commune, quartier].filter(Boolean).join(' · ');
+          resolved = {
+            ok: true,
+            city,
+            commune: commune || undefined,
+            quartier: quartier || undefined,
+            neighborhood: neighborhood || undefined,
+            region: String(bdc.principalSubdivision || '').trim(),
+            country: String(bdc.countryName || (matchedFromCoords ? "Côte d'Ivoire" : '')).trim(),
+            countryCode: String(bdc.countryCode || (matchedFromCoords ? 'CI' : '')).trim().toUpperCase(),
+            street: neighborhood,
+            formattedAddress: [neighborhood, city, bdc.countryName].filter(Boolean).join(', '),
+            lat,
+            lng,
+            timezone: '',
+            source: 'gps',
+          };
+        } else if (matchedFromCoords) {
+          resolved = {
+            ok: true,
+            city: 'Abidjan',
+            commune: matchedFromCoords,
+            neighborhood: matchedFromCoords,
+            region: "District Autonome d'Abidjan",
+            country: "Côte d'Ivoire",
+            countryCode: 'CI',
+            street: matchedFromCoords,
+            formattedAddress: `${matchedFromCoords}, Abidjan, Côte d'Ivoire`,
+            lat,
+            lng,
+            timezone: 'Africa/Abidjan',
+            source: 'gps',
+          };
+        }
+      }
+
+      if (!resolved) {
+        res.status(503).json({ ok: false, error: 'Reverse geocoding is temporarily unavailable.' });
+        return;
+      }
+
+      reverseGeoCache.set(cacheKey, { data: resolved, expiresAt: Date.now() + 30 * 60 * 1000 });
+      res.json(resolved);
+    } catch {
+      res.status(500).json({ ok: false, error: 'Reverse geocoding failed.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // GET /api/geo/search?q=... — Forward Address Geocoding (Showroom Hubs / Maps)
+  // --------------------------------------------------------------------------
+  app.get('/api/geo/search', async (req, res) => {
+    try {
+      const q = String(req.query.q || '').trim().slice(0, 200);
+      if (q.length < 2) {
+        res.status(400).json({ ok: false, error: 'Search query must be at least 2 characters.' });
+        return;
+      }
+
+      const cacheKey = q.toLowerCase();
+      const cached = searchGeoCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        res.json({ ok: true, results: cached.data });
+        return;
+      }
+
+      const items = await fetchJsonWithTimeout<
+        Array<{
+          display_name?: string;
+          lat?: string;
+          lon?: string;
+          address?: {
+            road?: string;
+            neighbourhood?: string;
+            suburb?: string;
+            quarter?: string;
+            city?: string;
+            town?: string;
+            village?: string;
+            municipality?: string;
+            state?: string;
+            country?: string;
+            country_code?: string;
+          };
+        }>
+      >(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&addressdetails=1&limit=5&accept-language=en`,
+        5500
+      );
+
+      const results = (Array.isArray(items) ? items : [])
+        .map((item) => {
+          const lat = Number(item.lat);
+          const lng = Number(item.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const a = item.address || {};
+          const neighborhood = String(a.neighbourhood || a.suburb || a.quarter || '').trim();
+          const city = String(a.city || a.town || a.village || a.municipality || a.state || '').trim();
+          const street = String(a.road || neighborhood || '').trim();
+          return {
+            displayName: String(item.display_name || q),
+            lat,
+            lng,
+            city,
+            neighborhood,
+            street,
+            country: String(a.country || '').trim(),
+            countryCode: String(a.country_code || '').trim().toUpperCase(),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      searchGeoCache.set(cacheKey, { data: results, expiresAt: Date.now() + 30 * 60 * 1000 });
+      res.json({ ok: true, results });
+    } catch {
+      res.status(500).json({ ok: false, error: 'Address search failed.' });
+    }
+  });
+
+  // ============================================================================
+  // CLOUDINARY MEDIA STORAGE APIs (Server-Side Signed Uploads Only)
+  // ============================================================================
+  interface CloudinaryConfig {
+    cloudName: string;
+    apiKey: string;
+    apiSecret: string;
+  }
+
+  function parseCloudinaryConfig(): CloudinaryConfig | null {
+    const rawUrl = (process.env.CLOUDINARY_URL || '').trim();
+    if (!rawUrl) return null;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'cloudinary:') return null;
+      const cloudName = decodeURIComponent(parsed.hostname || '').trim();
+      const apiKey = decodeURIComponent(parsed.username || '').trim();
+      const apiSecret = decodeURIComponent(parsed.password || '').trim();
+      if (!cloudName || !apiKey || !apiSecret) return null;
+      return { cloudName, apiKey, apiSecret };
+    } catch {
+      return null;
+    }
+  }
+
+  function signCloudinaryParams(params: Record<string, string>, apiSecret: string): string {
+    const toSign = Object.keys(params)
+      .filter((k) => params[k] !== undefined && params[k] !== '')
+      .sort()
+      .map((k) => `${k}=${params[k]}`)
+      .join('&');
+    return crypto.createHash('sha1').update(`${toSign}${apiSecret}`).digest('hex');
+  }
+
+  function optimizeCloudinaryDeliveryUrl(secureUrl: string): string {
+    if (!secureUrl || !secureUrl.includes('/image/upload/')) return secureUrl;
+    if (secureUrl.includes('/image/upload/f_auto')) return secureUrl;
+    return secureUrl.replace('/image/upload/', '/image/upload/f_auto,q_auto/');
+  }
+
+  const ALLOWED_MEDIA_FOLDERS = new Set([
+    'products',
+    'categories',
+    'hero-ads',
+    'brand-sections',
+    'avatars',
+    'catalog',
+    'general',
+  ]);
+
+  app.get('/api/media/status', (_req, res) => {
+    const cfg = parseCloudinaryConfig();
+    res.json({
+      configured: Boolean(cfg),
+      cloudName: cfg?.cloudName || '',
+    });
+  });
+
+  app.post('/api/media/upload', async (req, res) => {
+    try {
+      const cfg = parseCloudinaryConfig();
+      if (!cfg) {
+        res.status(503).json({
+          ok: false,
+          error: 'Cloudinary is not configured on the server (missing CLOUDINARY_URL).',
+        });
+        return;
+      }
+
+      const rawFile = typeof req.body?.file === 'string' ? req.body.file.trim() : '';
+      const isDataImage = /^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(rawFile);
+      const isHttpImage = /^https?:\/\/.+/.test(rawFile);
+      if (!rawFile || (!isDataImage && !isHttpImage)) {
+        res.status(400).json({
+          ok: false,
+          error: 'Please provide a valid image file (data URI or image URL).',
+        });
+        return;
+      }
+
+      const requestedFolder =
+        typeof req.body?.folder === 'string' ? req.body.folder.trim().toLowerCase() : 'general';
+      const safeSubfolder = ALLOWED_MEDIA_FOLDERS.has(requestedFolder)
+        ? requestedFolder
+        : 'general';
+      const folder = `gladyns/${safeSubfolder}`;
+
+      const rawPublicId =
+        typeof req.body?.publicId === 'string'
+          ? req.body.publicId.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)
+          : '';
+
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const signedParams: Record<string, string> = { folder, timestamp };
+      if (rawPublicId) {
+        signedParams.public_id = rawPublicId;
+        signedParams.overwrite = 'true';
+      }
+      const signature = signCloudinaryParams(signedParams, cfg.apiSecret);
+
+      const form = new FormData();
+      form.append('file', rawFile);
+      form.append('api_key', cfg.apiKey);
+      form.append('timestamp', timestamp);
+      form.append('folder', folder);
+      if (rawPublicId) {
+        form.append('public_id', rawPublicId);
+        form.append('overwrite', 'true');
+      }
+      form.append('signature', signature);
+
+      const uploadResp = await fetch(
+        `https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloudName)}/image/upload`,
+        {
+          method: 'POST',
+          body: form,
+        }
+      );
+
+      const payload = (await uploadResp.json()) as {
+        secure_url?: string;
+        public_id?: string;
+        width?: number;
+        height?: number;
+        bytes?: number;
+        format?: string;
+        error?: { message?: string };
+      };
+
+      if (!uploadResp.ok || !payload.secure_url) {
+        res.status(502).json({
+          ok: false,
+          error: payload.error?.message || 'Cloudinary rejected the image upload.',
+        });
+        return;
+      }
+
+      res.status(201).json({
+        ok: true,
+        url: optimizeCloudinaryDeliveryUrl(payload.secure_url),
+        rawUrl: payload.secure_url,
+        publicId: payload.public_id || '',
+        width: payload.width ?? null,
+        height: payload.height ?? null,
+        bytes: payload.bytes ?? null,
+        format: payload.format || '',
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Image upload to Cloudinary failed.',
+      });
+    }
+  });
+
+  // ============================================================================
+  // SUPABASE STATUS ENDPOINT (Reports project reachability & schema readiness)
+  // ============================================================================
+  app.get('/api/supabase/status', async (_req, res) => {
+    const projectId = (process.env.SUPABASE_PROJECT_ID || process.env.VITE_SUPABASE_PROJECT_ID || '').trim();
+    const url = (
+      process.env.SUPABASE_URL ||
+      process.env.VITE_SUPABASE_URL ||
+      (projectId ? `https://${projectId}.supabase.co` : '')
+    ).trim();
+    const publishableKey = (
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      ''
+    ).trim();
+
+    if (!url || !publishableKey) {
+      res.json({
+        configured: false,
+        projectId,
+        url,
+        reachable: false,
+        tableReady: false,
+      });
+      return;
+    }
+
+    try {
+      const [healthResp, tableResp] = await Promise.all([
+        fetch(`${url}/auth/v1/health`, {
+          headers: { apikey: publishableKey },
+        }),
+        fetch(`${url}/rest/v1/gladyns_store_state?select=key&limit=1`, {
+          headers: { apikey: publishableKey },
+        }),
+      ]);
+
+      res.json({
+        configured: true,
+        projectId,
+        url,
+        reachable: healthResp.ok,
+        tableReady: tableResp.ok,
+      });
+    } catch (err) {
+      res.json({
+        configured: true,
+        projectId,
+        url,
+        reachable: false,
+        tableReady: false,
+        error: err instanceof Error ? err.message : 'Unable to reach Supabase.',
+      });
+    }
+  });
+
+  // ============================================================================
+  // SEO CRAWLER ENDPOINTS (/robots.txt & /sitemap.xml)
+  // ============================================================================
+  app.get('/robots.txt', (req, res) => {
+    const host = req.get('host') || `localhost:${PORT}`;
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    const baseUrl = (process.env.APP_URL || `${proto}://${host}`).replace(/\/+$/, '');
+    const body = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin',
+      'Disallow: /admin.html',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${baseUrl}/sitemap.xml`,
+    ].join('\n');
+    res.type('text/plain').send(body);
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const host = req.get('host') || `localhost:${PORT}`;
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    const baseUrl = (process.env.APP_URL || `${proto}://${host}`).replace(/\/+$/, '');
+    const today = new Date().toISOString().slice(0, 10);
+
+    const staticUrls = [
+      { loc: `${baseUrl}/`, priority: '1.0', changefreq: 'daily' },
+      { loc: `${baseUrl}/hot-deals`, priority: '0.9', changefreq: 'daily' },
+      { loc: `${baseUrl}/new-arrivals`, priority: '0.9', changefreq: 'daily' },
+      { loc: `${baseUrl}/for-you`, priority: '0.8', changefreq: 'daily' },
+      { loc: `${baseUrl}/categories`, priority: '0.8', changefreq: 'weekly' },
+      { loc: `${baseUrl}/brands`, priority: '0.8', changefreq: 'weekly' },
+      { loc: `${baseUrl}/location`, priority: '0.8', changefreq: 'monthly' },
+      { loc: `${baseUrl}/about`, priority: '0.7', changefreq: 'monthly' },
+      { loc: `${baseUrl}/terms`, priority: '0.4', changefreq: 'yearly' },
+      { loc: `${baseUrl}/refund-policy`, priority: '0.4', changefreq: 'yearly' },
+    ];
+
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...staticUrls.map(
+        (u) =>
+          `  <url>\n    <loc>${u.loc.replace(/&/g, '&amp;')}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+      ),
+      '</urlset>',
+    ].join('\n');
+
+    res.type('application/xml').send(xml);
+  });
+
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = createApiApp();
+
+  // ============================================================================
+  // FRONTEND SERVING (Vite MPA Middleware in Dev / Static Dist in Production)
+  // ============================================================================
+  if (!IS_PRODUCTION) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'custom',
+    });
+
+    app.use(vite.middlewares);
+
+    // Serve admin.html for /admin & /admin/* and index.html for all clean storefront deep links
+    app.use(async (req, res, next) => {
+      if (req.method !== 'GET' || req.originalUrl.startsWith('/api')) {
+        next();
+        return;
+      }
+      // Let missing non-HTML static asset requests 404 cleanly instead of returning index.html
+      const ext = path.extname(req.path).toLowerCase();
+      if (ext && ext !== '.html') {
+        next();
+        return;
+      }
+      try {
+        const isAdminPath =
+          req.path === '/admin' ||
+          req.path === '/admin.html' ||
+          req.path.startsWith('/admin/');
+        const htmlFile = path.resolve(__dirname, isAdminPath ? 'admin.html' : 'index.html');
+        const template = fs.readFileSync(htmlFile, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get(['/admin', '/admin.html', '/admin/*'], (_req, res) => {
+      res.sendFile(path.resolve(distDir, 'admin.html'));
+    });
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api')) {
+        next();
+        return;
+      }
+      res.sendFile(path.resolve(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Gladyns Marketplace server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

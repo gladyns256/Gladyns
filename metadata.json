@@ -1,0 +1,6 @@
+{
+  "name": "ArcGear — Precision Creator, Audio & Gaming Hardware",
+  "description": "Curated e-commerce storefront for mechanical keyboards, studio audio gear, OLED displays, cinema drones, and spatial hardware.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
