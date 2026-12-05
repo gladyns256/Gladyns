@@ -65,8 +65,76 @@ const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
 
 const activeSessions = new Map<string, AdminSessionRecord>();
+const revokedTokens = new Set<string>();
 const pendingChallenges = new Map<string, PendingChallengeRecord>();
 const failedAttemptsByIp = new Map<string, { count: number; resetAt: number }>();
+
+function getSessionSigningSecret(): string {
+  const store = readAuthStore();
+  return (
+    (process.env.ADMIN_SESSION_SECRET || '').trim() ||
+    (process.env.ADMIN_PASSWORD || '').trim() ||
+    (process.env.CLOUDINARY_URL || '').trim() ||
+    (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim() ||
+    store?.passwordHash ||
+    'gladyns-local-dev-session-secret'
+  );
+}
+
+function signStatelessSessionToken(payload: {
+  email: string;
+  method: 'password' | 'fingerprint';
+  createdAt: number;
+  expiresAt: number;
+}): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSessionSigningSecret())
+    .update(encoded)
+    .digest('base64url');
+  return `v1.${encoded}.${sig}`;
+}
+
+function verifyStatelessSessionToken(token: string): AdminSessionRecord | null {
+  if (!token.startsWith('v1.') || revokedTokens.has(token)) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  const expectedSig = crypto
+    .createHmac('sha256', getSessionSigningSecret())
+    .update(encoded)
+    .digest('base64url');
+  if (!timingSafeStringEqual(sig, expectedSig)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      email?: string;
+      method?: 'password' | 'fingerprint';
+      createdAt?: number;
+      expiresAt?: number;
+    };
+    if (
+      typeof parsed.email !== 'string' ||
+      (parsed.method !== 'password' && parsed.method !== 'fingerprint') ||
+      typeof parsed.createdAt !== 'number' ||
+      typeof parsed.expiresAt !== 'number'
+    ) {
+      return null;
+    }
+    const now = Date.now();
+    if (parsed.expiresAt <= now) return null;
+    return {
+      token,
+      email: parsed.email,
+      method: parsed.method,
+      createdAt: parsed.createdAt,
+      lastSeenAt: now,
+      expiresAt: parsed.expiresAt,
+    };
+  } catch {
+    return null;
+  }
+}
 
 function ensureDataDir(): void {
   if (!fs.existsSync(DATA_DIR)) {
@@ -226,14 +294,20 @@ function createAdminSession(email: string, method: 'password' | 'fingerprint'): 
   for (const [k, s] of activeSessions.entries()) {
     if (s.expiresAt <= now) activeSessions.delete(k);
   }
-  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = now + SESSION_MAX_TTL_MS;
+  const token = signStatelessSessionToken({
+    email,
+    method,
+    createdAt: now,
+    expiresAt,
+  });
   const session: AdminSessionRecord = {
     token,
     email,
     method,
     createdAt: now,
     lastSeenAt: now,
-    expiresAt: now + SESSION_MAX_TTL_MS,
+    expiresAt,
   };
   activeSessions.set(token, session);
   return session;
@@ -248,10 +322,18 @@ function extractBearerToken(req: Request): string | null {
 
 function getValidSession(req: Request): AdminSessionRecord | null {
   const token = extractBearerToken(req);
-  if (!token) return null;
-  const session = activeSessions.get(token);
-  if (!session) return null;
+  if (!token || revokedTokens.has(token)) return null;
   const now = Date.now();
+  let session = activeSessions.get(token) ?? null;
+
+  if (!session) {
+    // Serverless-safe stateless HMAC verification (survives cold starts & container switches on Vercel)
+    session = verifyStatelessSessionToken(token);
+    if (!session) return null;
+    activeSessions.set(token, session);
+    return session;
+  }
+
   if (session.expiresAt <= now) {
     activeSessions.delete(token);
     return null;
@@ -545,6 +627,7 @@ export function createApiApp(): express.Express {
     const token = extractBearerToken(req);
     if (token) {
       activeSessions.delete(token);
+      revokedTokens.add(token);
     }
     res.json({ ok: true });
   });
@@ -1899,7 +1982,8 @@ async function startServer(): Promise<void> {
   // FRONTEND SERVING (Vite MPA Middleware in Dev / Static Dist in Production)
   // ============================================================================
   if (!IS_PRODUCTION) {
-    const { createServer: createViteServer } = await import('vite');
+    const vitePkg = 'vite';
+    const { createServer: createViteServer } = (await import(vitePkg)) as typeof import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'custom',
