@@ -7,7 +7,7 @@
   SavedAddress,
   UserProfile,
 } from '../types/marketplace';
-import { resolveCloudinaryAsset } from '../utils/cloudinaryAssets';
+import { resolveCloudinaryAsset } from '../utils/cloudinaryAssets.js';
 
 const IMG = {
   catLaptops: resolveCloudinaryAsset('/src/assets/images/cat_laptops_bento_1794953196110.jpg'),

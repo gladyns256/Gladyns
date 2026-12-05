@@ -119,7 +119,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
   onMarkNotificationRead,
   userProfile,
   customerId,
-  isAuthenticated = true,
+  isAuthenticated = false,
   onSignOut,
   siteSettings,
   activeSeasonalEvent = null,

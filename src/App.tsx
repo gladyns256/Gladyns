@@ -121,6 +121,20 @@ function generateUniqueCustomerId(existing: CustomerAccount[]): string {
   return `CUS-${Date.now().toString().slice(-5)}`;
 }
 
+function readInitialAuthState(): boolean {
+  try {
+    const migrated = localStorage.getItem('arcmarket_guest_default_v1');
+    if (!migrated) {
+      localStorage.setItem('arcmarket_guest_default_v1', '1');
+      localStorage.setItem(STORAGE_KEYS.isAuthenticated, 'false');
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  return readStorage<boolean>(STORAGE_KEYS.isAuthenticated, false);
+}
+
 export default function App() {
   // Admin-Published Dynamic Products & Product Edits (Synced Live with /admin.html)
   const [customProducts, setCustomProducts] = useState<Product[]>(() => loadCustomProducts());
@@ -158,10 +172,8 @@ export default function App() {
     [customProducts, stockOverrides, productOverrides, stockQuantities, managedReviews]
   );
 
-  // Track whether the customer is currently signed in (persisted so logout stays logged out across reloads/tabs)
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true)
-  );
+  // Track whether the customer is currently signed in (defaults to Guest — signed out until the customer signs in or creates an account)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => readInitialAuthState());
 
   // Resolve initial deep link synchronously on first render so pasted URLs open with zero homepage flash
   const initialRoute = useMemo(
@@ -177,13 +189,10 @@ export default function App() {
   });
 
   const [pendingCheckoutRedirect, setPendingCheckoutRedirect] = useState<boolean>(
-    () =>
-      initialRoute.view === 'checkout' &&
-      !readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true)
+    () => initialRoute.view === 'checkout' && !isAuthenticated
   );
   const [currentView, setCurrentView] = useState<AppView>(() =>
-    (initialRoute.view === 'profile' || initialRoute.view === 'checkout') &&
-    !readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true)
+    (initialRoute.view === 'profile' || initialRoute.view === 'checkout') && !isAuthenticated
       ? 'login'
       : initialRoute.view
   );
@@ -492,7 +501,7 @@ export default function App() {
       if (e.key === STORAGE_KEYS.siteSettings) setSiteSettings(loadSiteSettings());
       if (e.key === STORAGE_KEYS.reviews) setManagedReviews(loadManagedReviews());
       if (e.key === STORAGE_KEYS.isAuthenticated) {
-        setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true));
+        setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, false));
       }
       if (e.key === STORAGE_KEYS.restockAlertsByCustomer) {
         setRestockAlertsByCustomer(loadRestockAlertsByCustomer());
@@ -503,7 +512,7 @@ export default function App() {
       setHeroAds(loadHeroAds());
       setBrandSections(loadBrandSections());
       setManagedReviews(loadManagedReviews());
-      setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true));
+      setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, false));
     };
     window.addEventListener('storage', handleStorageSync);
     window.addEventListener('focus', handleWindowFocus);
@@ -583,7 +592,7 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       const parsed = parseStorefrontUrl(window.location.search, allProducts, window.location.pathname);
-      const authed = readStorage<boolean>(STORAGE_KEYS.isAuthenticated, true);
+      const authed = readStorage<boolean>(STORAGE_KEYS.isAuthenticated, false);
       if (parsed.view === 'checkout' && !authed) {
         setPendingCheckoutRedirect(true);
         setCurrentView('login');

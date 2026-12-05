@@ -9,6 +9,17 @@
     { "source": "/sitemap.xml", "destination": "/api/index" },
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/admin/(.*)", "destination": "/admin.html" },
+    {
+      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico).*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot).*"
+        }
+      ],
+      "destination": "/api/index"
+    },
     { "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico).*)", "destination": "/index.html" }
   ]
 }

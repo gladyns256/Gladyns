@@ -5,6 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { NextFunction, Request, Response } from 'express';
+import {
+  BRANDS,
+  CATEGORIES,
+  PRODUCTS,
+  UNAVAILABLE_PRODUCTS,
+} from './src/data/marketplace.js';
+import { resolveCloudinaryAsset } from './src/utils/cloudinaryAssets.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1970,6 +1977,311 @@ export function createApiApp(): express.Express {
     ].join('\n');
 
     res.type('application/xml').send(xml);
+  });
+
+  // ============================================================================
+  // SERVER-SIDE WHATSAPP / SOCIAL LINK PREVIEW (Dynamic Open Graph Meta Tags)
+  // WhatsApp & social crawlers do not execute JS — this serves the exact product
+  // Cloudinary image, title & FCFA price directly in HTML for every shared link.
+  // ============================================================================
+  const SOCIAL_CRAWLER_RE =
+    /WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot/i;
+
+  function escapeHtmlAttr(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatServerFcfa(basePrice: number, fcfaRate: number): string {
+    const rounded = Math.round((Number(basePrice) || 0) * (fcfaRate > 0 ? fcfaRate : 600));
+    const formatted = Math.abs(rounded)
+      .toString()
+      .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return `${rounded < 0 ? '-' : ''}${formatted} FCFA`;
+  }
+
+  function toWhatsAppOgImageUrl(rawImage: string, baseUrl: string): string {
+    const defaultHero = resolveCloudinaryAsset('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg');
+    const resolved = resolveCloudinaryAsset(rawImage) || defaultHero;
+    let absolute = resolved;
+    if (!/^https?:\/\//i.test(absolute)) {
+      if (!absolute || absolute.startsWith('data:')) {
+        absolute = defaultHero;
+      } else {
+        absolute = `${baseUrl}${absolute.startsWith('/') ? '' : '/'}${absolute}`;
+      }
+    }
+    // Transform Cloudinary URLs into WhatsApp-friendly 1200x630 padded JPEGs (never crops the product)
+    if (absolute.includes('res.cloudinary.com/') && absolute.includes('/image/upload/')) {
+      const cleaned = absolute.replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/');
+      return cleaned.replace(
+        '/image/upload/',
+        '/image/upload/w_1200,h_630,c_pad,b_rgb:f8fafc,f_jpg,q_auto/'
+      );
+    }
+    return absolute;
+  }
+
+  async function fetchLiveSupabaseCatalogOverrides(): Promise<{
+    customProducts: Array<Record<string, unknown>>;
+    productOverrides: Record<string, Record<string, unknown>>;
+    siteSettings: Record<string, unknown> | null;
+  }> {
+    const projectId = (
+      process.env.SUPABASE_PROJECT_ID ||
+      process.env.VITE_SUPABASE_PROJECT_ID ||
+      ''
+    ).trim();
+    const supabaseUrl = (
+      process.env.SUPABASE_URL ||
+      process.env.VITE_SUPABASE_URL ||
+      (projectId ? `https://${projectId}.supabase.co` : '')
+    ).trim();
+    const publishableKey = (
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      ''
+    ).trim();
+
+    if (!supabaseUrl || !publishableKey) {
+      return { customProducts: [], productOverrides: {}, siteSettings: null };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const query =
+        `${supabaseUrl}/rest/v1/gladyns_store_state` +
+        `?select=key,value&key=in.(arcmarket_custom_products,arcmarket_product_overrides,arcmarket_site_settings)`;
+      const resp = await fetch(query, {
+        headers: { apikey: publishableKey },
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        return { customProducts: [], productOverrides: {}, siteSettings: null };
+      }
+      const rows = (await resp.json()) as Array<{ key?: string; value?: unknown }>;
+      let customProducts: Array<Record<string, unknown>> = [];
+      let productOverrides: Record<string, Record<string, unknown>> = {};
+      let siteSettings: Record<string, unknown> | null = null;
+      for (const row of rows) {
+        if (row.key === 'arcmarket_custom_products' && Array.isArray(row.value)) {
+          customProducts = row.value as Array<Record<string, unknown>>;
+        } else if (
+          row.key === 'arcmarket_product_overrides' &&
+          row.value &&
+          typeof row.value === 'object'
+        ) {
+          productOverrides = row.value as Record<string, Record<string, unknown>>;
+        } else if (
+          row.key === 'arcmarket_site_settings' &&
+          row.value &&
+          typeof row.value === 'object'
+        ) {
+          siteSettings = row.value as Record<string, unknown>;
+        }
+      }
+      return { customProducts, productOverrides, siteSettings };
+    } catch {
+      return { customProducts: [], productOverrides: {}, siteSettings: null };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function renderSocialOgHtml(req: Request, rawPath: string, rawSearch: string): Promise<string> {
+    const host = req.get('host') || `localhost:${PORT}`;
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    const baseUrl = (process.env.APP_URL || `${proto}://${host}`).replace(/\/+$/, '');
+    const cleanPath = (rawPath || '/').replace(/\/+$/, '') || '/';
+    const canonicalUrl = `${baseUrl}${cleanPath}${rawSearch ? `?${rawSearch.replace(/^\?/, '')}` : ''}`;
+
+    const live = await fetchLiveSupabaseCatalogOverrides();
+    const storeName =
+      typeof live.siteSettings?.storeName === 'string' && live.siteSettings.storeName.trim()
+        ? live.siteSettings.storeName.trim()
+        : 'Gladyns Marketplace';
+    const fcfaRate =
+      typeof live.siteSettings?.fcfaRate === 'number' && live.siteSettings.fcfaRate > 0
+        ? live.siteSettings.fcfaRate
+        : 600;
+    const city =
+      typeof live.siteSettings?.city === 'string' && live.siteSettings.city.trim()
+        ? live.siteSettings.city.trim()
+        : 'Abidjan';
+
+    let title = `${storeName} — Multi-Category Tech, Home & Lifestyle in ${city}`;
+    let description = `Shop verified official brand stores across laptops, studio audio, smartphones, smart home living, watches, and storage gear on ${storeName} in ${city}.`;
+    let image = toWhatsAppOgImageUrl('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg', baseUrl);
+    let ogType = 'website';
+    let priceAmountXof: number | null = null;
+
+    const params = new URLSearchParams(rawSearch.replace(/^\?/, ''));
+    const segments = cleanPath
+      .split('/')
+      .filter(Boolean)
+      .map((s) => {
+        try {
+          return decodeURIComponent(s).trim();
+        } catch {
+          return s.trim();
+        }
+      });
+    const first = (segments[0] || '').toLowerCase();
+    const second = segments[1] || '';
+
+    const requestedProductId =
+      ((first === 'product' || first === 'products' || first === 'p') && second
+        ? second
+        : params.get('product')?.trim()) || '';
+
+    const requestedBrand =
+      ((first === 'brand' || first === 'brands') && second
+        ? second
+        : params.get('brand')?.trim()) || '';
+
+    const requestedCategory =
+      ((first === 'category' || first === 'categories') && second
+        ? second
+        : params.get('category')?.trim()) || '';
+
+    // Merge built-in + live custom products & overrides
+    const allCatalog: Array<Record<string, unknown>> = [
+      ...PRODUCTS.map((p) => ({ ...p })),
+      ...UNAVAILABLE_PRODUCTS.map((p) => ({ ...p })),
+      ...live.customProducts,
+    ].map((p) => {
+      const id = String(p.id || '');
+      const override = id ? live.productOverrides[id] : undefined;
+      return override ? { ...p, ...override } : p;
+    });
+
+    if (requestedProductId) {
+      const lower = requestedProductId.toLowerCase();
+      const prod =
+        allCatalog.find((p) => String(p.id || '') === requestedProductId) ||
+        allCatalog.find((p) => String(p.id || '').toLowerCase() === lower);
+
+      if (prod) {
+        const prodName = String(prod.name || 'Product');
+        const prodBrand = String(prod.brand || '');
+        const prodPrice = Number(prod.price) || 0;
+        const prodDesc = String(prod.shortDesc || prod.keySpec || '');
+        const prodImage = String(prod.image || '');
+        const fcfaStr = formatServerFcfa(prodPrice, fcfaRate);
+        priceAmountXof = Math.round(prodPrice * fcfaRate);
+
+        title = `${prodName} (${fcfaStr}) — ${storeName}`;
+        description = `${prodBrand ? `${prodBrand} ` : ''}${prodName} · ${fcfaStr}. ${prodDesc} Official warranty & fast delivery in ${city}.`.trim();
+        image = toWhatsAppOgImageUrl(prodImage, baseUrl);
+        ogType = 'product';
+      }
+    } else if (requestedBrand) {
+      const lower = requestedBrand.toLowerCase();
+      const brandInfo = BRANDS.find((b) => b.name.toLowerCase() === lower);
+      const brandProd = allCatalog.find((p) => String(p.brand || '').toLowerCase() === lower);
+      const brandTitle = brandInfo?.name || requestedBrand;
+      title = `${brandTitle} Official Store — ${storeName}`;
+      description =
+        brandInfo?.description ||
+        `Shop verified factory-sealed ${brandTitle} products with official warranty on ${storeName} in ${city}.`;
+      if (brandProd && typeof brandProd.image === 'string') {
+        image = toWhatsAppOgImageUrl(brandProd.image, baseUrl);
+      }
+    } else if (requestedCategory) {
+      const lower = requestedCategory.toLowerCase();
+      const catInfo =
+        CATEGORIES.find((c) => c.slug === lower) ||
+        CATEGORIES.find(
+          (c) => c.slug.split('-').includes(lower) || c.name.toLowerCase().includes(lower)
+        );
+      if (catInfo) {
+        title = `${catInfo.name} — ${storeName}`;
+        description = `${catInfo.subtitle}. Explore verified ${catInfo.name} deals on ${storeName} in ${city}.`;
+        image = toWhatsAppOgImageUrl(catInfo.image, baseUrl);
+      }
+    } else if (first === 'hot-deals' || params.get('view') === 'hot-deals') {
+      title = `Hot Deals & Flash Offers — ${storeName}`;
+      description = `Save on verified flagship laptops, audio, smartphones, and home tech during ${storeName} Hot Deals in ${city}.`;
+    } else if (first === 'new-arrivals' || params.get('view') === 'new-arrivals') {
+      title = `New Arrivals — ${storeName}`;
+      description = `Discover the newest factory-sealed laptops, audio, wearables, and smart home releases on ${storeName}.`;
+    } else if (first === 'location' || params.get('view') === 'location') {
+      title = `Our Locations & Pickup Hubs in ${city} — ${storeName}`;
+      description = `Visit ${storeName} Cocody Riviera Flagship or Marcory Zone 4 Express Hub in ${city}.`;
+    } else if (first === 'about' || params.get('view') === 'about') {
+      title = `About ${storeName}`;
+      description = `Learn about ${storeName}, our 12 verified global brands, official warranty coverage, and fast delivery across ${city}.`;
+    }
+
+    const extraProductTags =
+      priceAmountXof !== null
+        ? `\n    <meta property="product:price:amount" content="${priceAmountXof}" />\n    <meta property="product:price:currency" content="XOF" />`
+        : '';
+
+    return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>${escapeHtmlAttr(title)}</title>
+    <meta name="description" content="${escapeHtmlAttr(description)}" />
+    <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
+    <meta property="og:site_name" content="${escapeHtmlAttr(storeName)}" />
+    <meta property="og:type" content="${escapeHtmlAttr(ogType)}" />
+    <meta property="og:title" content="${escapeHtmlAttr(title)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(description)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(image)}" />
+    <meta property="og:image:secure_url" content="${escapeHtmlAttr(image)}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />${extraProductTags}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />
+  </head>
+  <body>
+    <h1>${escapeHtmlAttr(title)}</h1>
+    <p>${escapeHtmlAttr(description)}</p>
+    <img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(title)}" />
+  </body>
+</html>`;
+  }
+
+  app.get('/api/og', async (req, res) => {
+    const rawTarget = typeof req.query.path === 'string' ? req.query.path : '/';
+    const [targetPath, targetSearch = ''] = rawTarget.split('?');
+    const html = await renderSocialOgHtml(req, targetPath || '/', targetSearch);
+    res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+  });
+
+  // Intercept social preview crawlers (WhatsApp, Facebook, Telegram, X, iMessage) on storefront URLs
+  app.use(async (req, res, next) => {
+    if (
+      req.method !== 'GET' ||
+      req.path.startsWith('/api') ||
+      req.path === '/admin' ||
+      req.path === '/admin.html' ||
+      req.path.startsWith('/admin/') ||
+      req.path === '/robots.txt' ||
+      req.path === '/sitemap.xml'
+    ) {
+      next();
+      return;
+    }
+    const ua = String(req.headers['user-agent'] || '');
+    if (!SOCIAL_CRAWLER_RE.test(ua)) {
+      next();
+      return;
+    }
+    const rawSearch = req.originalUrl.includes('?') ? req.originalUrl.split('?')[1] : '';
+    const html = await renderSocialOgHtml(req, req.path, rawSearch);
+    res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
   });
 
   return app;

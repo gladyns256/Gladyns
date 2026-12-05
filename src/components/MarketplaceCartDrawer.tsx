@@ -36,7 +36,7 @@ interface MarketplaceCartDrawerProps {
 export const MarketplaceCartDrawer: React.FC<MarketplaceCartDrawerProps> = ({
   products,
   isOpen,
-  isAuthenticated = true,
+  isAuthenticated = false,
   items,
   wishlistIds,
   promoCode,
