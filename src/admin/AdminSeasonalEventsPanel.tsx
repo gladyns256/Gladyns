@@ -111,6 +111,10 @@ export const AdminSeasonalEventsPanel: React.FC<AdminSeasonalEventsPanelProps> =
       {
         ...draft,
         seasonalDisabledAutoEvents: nextDisabled,
+        ...(eventId === 'christmas' ? { christmasEffectsEnabled: isCurrentlyDisabled } : {}),
+        ...(mode === 'manual' && draft.seasonalManualEvent === eventId && !isCurrentlyDisabled
+          ? { seasonalMode: 'off' }
+          : {}),
       },
       isCurrentlyDisabled
         ? `Auto-schedule re-enabled for ${def?.name || eventId}`
@@ -301,22 +305,24 @@ export const AdminSeasonalEventsPanel: React.FC<AdminSeasonalEventsPanelProps> =
             <button
               type="button"
               onClick={() =>
-                activeEvent?.id === 'black_friday' && mode === 'manual'
-                  ? setMasterMode('auto')
+                activeEvent?.id === 'black_friday'
+                  ? setMasterMode('off')
                   : activateManualEvent('black_friday')
               }
               className={`h-10 px-4 rounded-xl text-xs font-extrabold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer ${
                 activeEvent?.id === 'black_friday'
-                  ? 'bg-[#FACC15] text-black hover:bg-[#FDE047]'
+                  ? 'bg-rose-600 text-white hover:bg-rose-700'
                   : 'bg-zinc-800 text-[#FACC15] hover:bg-[#FACC15] hover:text-black border border-[#FACC15]/40'
               }`}
             >
-              <Flame className="w-3.5 h-3.5" />
+              {activeEvent?.id === 'black_friday' ? (
+                <Power className="w-3.5 h-3.5" />
+              ) : (
+                <Flame className="w-3.5 h-3.5" />
+              )}
               <span>
                 {activeEvent?.id === 'black_friday'
-                  ? mode === 'manual'
-                    ? 'Black Friday ON (Click for Auto)'
-                    : 'Black Friday Live (Auto)'
+                  ? 'Turn Black Friday OFF'
                   : 'Turn Black Friday ON'}
               </span>
             </button>
@@ -342,22 +348,24 @@ export const AdminSeasonalEventsPanel: React.FC<AdminSeasonalEventsPanelProps> =
             <button
               type="button"
               onClick={() =>
-                activeEvent?.id === 'christmas' && mode === 'manual'
-                  ? setMasterMode('auto')
+                activeEvent?.id === 'christmas'
+                  ? setMasterMode('off')
                   : activateManualEvent('christmas')
               }
               className={`h-10 px-4 rounded-xl text-xs font-extrabold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer ${
                 activeEvent?.id === 'christmas'
-                  ? 'bg-white text-[#1D4ED8] hover:bg-blue-50'
+                  ? 'bg-rose-600 text-white hover:bg-rose-700 shadow-sm'
                   : 'bg-white/15 text-white hover:bg-white hover:text-[#1D4ED8] border border-white/25'
               }`}
             >
-              <Snowflake className="w-3.5 h-3.5" />
+              {activeEvent?.id === 'christmas' ? (
+                <Power className="w-3.5 h-3.5" />
+              ) : (
+                <Snowflake className="w-3.5 h-3.5" />
+              )}
               <span>
                 {activeEvent?.id === 'christmas'
-                  ? mode === 'manual'
-                    ? 'Christmas ON (Click for Auto)'
-                    : 'Christmas Live (Auto)'
+                  ? 'Turn Christmas OFF'
                   : 'Turn Christmas ON'}
               </span>
             </button>
@@ -466,17 +474,13 @@ export const AdminSeasonalEventsPanel: React.FC<AdminSeasonalEventsPanelProps> =
                   </button>
 
                   <div className="flex items-center gap-1.5">
-                    {isCurrentlyLive && mode === 'manual' ? (
+                    {isCurrentlyLive ? (
                       <button
                         type="button"
-                        onClick={() => setMasterMode('auto')}
-                        className={`h-8 px-3 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                          ev.id === 'black_friday'
-                            ? 'bg-zinc-800 hover:bg-zinc-700 text-white'
-                            : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
-                        }`}
+                        onClick={() => setMasterMode('off')}
+                        className="h-8 px-3 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer"
                       >
-                        Return to Auto
+                        Turn OFF
                       </button>
                     ) : (
                       <button

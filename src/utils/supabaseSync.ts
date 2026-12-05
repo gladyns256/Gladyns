@@ -63,7 +63,16 @@ interface StoreStateRow {
 
 const pendingPushTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const pendingPushValues = new Map<string, unknown>();
+const inFlightKeys = new Set<string>();
+const recentLocalWriteAt = new Map<string, number>();
 const lastPushedSerialized = new Map<string, string>();
+const LOCAL_WRITE_PROTECTION_MS = 5000;
+
+function isKeyLocallyProtected(key: string): boolean {
+  if (pendingPushValues.has(key) || inFlightKeys.has(key)) return true;
+  const lastWrite = recentLocalWriteAt.get(key);
+  return typeof lastWrite === 'number' && Date.now() - lastWrite < LOCAL_WRITE_PROTECTION_MS;
+}
 
 let tableReadyState: boolean | null = null;
 let lastSyncedTimestamp: number | null = null;
@@ -94,7 +103,7 @@ function dispatchCloudSyncEvent(keys: string[]): void {
 }
 
 function applyRemoteRowToLocalStorage(key: string, value: unknown): boolean {
-  if (!CLOUD_SYNC_KEYS.has(key)) return false;
+  if (!CLOUD_SYNC_KEYS.has(key) || isKeyLocallyProtected(key)) return false;
   try {
     const serialized = JSON.stringify(value);
     const existing = localStorage.getItem(key);
@@ -114,6 +123,7 @@ async function flushKeyToSupabase(key: string): Promise<void> {
   pendingPushValues.delete(key);
   if (value === undefined) return;
 
+  inFlightKeys.add(key);
   try {
     const serialized = JSON.stringify(value);
     if (lastPushedSerialized.get(key) === serialized) return;
@@ -141,6 +151,12 @@ async function flushKeyToSupabase(key: string): Promise<void> {
     lastSyncedTimestamp = Date.now();
   } catch {
     // Keep UI responsive if momentarily offline
+  } finally {
+    inFlightKeys.delete(key);
+    // If another edit happened while this request was in flight, flush the newer value immediately
+    if (pendingPushValues.has(key) && !pendingPushTimers.has(key)) {
+      void flushKeyToSupabase(key);
+    }
   }
 }
 
@@ -172,13 +188,14 @@ export function scheduleCloudSyncPush(key: string, value: unknown): void {
   } catch {
     return;
   }
+  recentLocalWriteAt.set(key, Date.now());
   pendingPushValues.set(key, value);
   const existingTimer = pendingPushTimers.get(key);
   if (existingTimer) clearTimeout(existingTimer);
   const timer = setTimeout(() => {
     pendingPushTimers.delete(key);
     void flushKeyToSupabase(key);
-  }, 200);
+  }, 40);
   pendingPushTimers.set(key, timer);
 }
 

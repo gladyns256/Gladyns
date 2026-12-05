@@ -1265,8 +1265,9 @@ export const AdminApp: React.FC = () => {
     showToast('Activity log cleared');
   };
 
-  // Settings Save Handler
+  // Settings Save Handler (writes immediately so cloud sync fires without waiting for next render)
   const handleSaveSiteSettings = (next: SiteSettings) => {
+    writeStorage(STORAGE_KEYS.siteSettings, next);
     setSiteSettings(next);
     recordActivity({
       source: 'admin',
