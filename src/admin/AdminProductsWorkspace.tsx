@@ -1032,16 +1032,15 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                         >
                           <ArrowUpRight className="w-4 h-4" />
                         </a>
-                        {isCustom && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteCustomProduct(p.id)}
-                            aria-label={`Delete ${p.name}`}
-                            className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCustomProduct(p.id)}
+                          title={`Delete ${p.name}`}
+                          aria-label={`Delete ${p.name}`}
+                          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1631,8 +1630,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                 </label>
                 <input
                   type="number"
-                  min="100"
-                  step="500"
+                  min="1"
+                  step="1"
                   required
                   value={prodPrice}
                   onChange={(e) => setProdPrice(e.target.value)}
@@ -1648,7 +1647,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                 <input
                   type="number"
                   min="0"
-                  step="500"
+                  step="1"
                   value={prodOriginalPrice}
                   onChange={(e) => setProdOriginalPrice(e.target.value)}
                   placeholder="Optional compare price in FCFA"
@@ -1924,7 +1923,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             {/* Paste URL into Active Slot */}
             <div className="flex gap-2">
               <input
-                type="url"
+                type="text"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
                 placeholder={`Paste image URL for Slot ${activeSlotIdx + 1} (https://...)`}

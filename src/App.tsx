@@ -76,6 +76,7 @@ import {
   setActiveFcfaRate,
   loadBrandSections,
   loadCustomProducts,
+  loadDeletedProductIds,
   loadHeroAds,
   loadManagedReviews,
   loadNormalizedCustomers,
@@ -136,8 +137,11 @@ function readInitialAuthState(): boolean {
 }
 
 export default function App() {
-  // Admin-Published Dynamic Products & Product Edits (Synced Live with /admin.html)
+  // Admin-Published Dynamic Products, Deleted IDs & Product Edits (Synced Live with Admin & Supabase)
   const [customProducts, setCustomProducts] = useState<Product[]>(() => loadCustomProducts());
+  const [deletedProductIds, setDeletedProductIds] = useState<string[]>(() =>
+    loadDeletedProductIds()
+  );
   const [productOverrides, setProductOverrides] = useState<Record<string, Partial<Product>>>(() =>
     loadProductOverrides()
   );
@@ -167,9 +171,17 @@ export default function App() {
         stockOverrides,
         productOverrides,
         stockQuantities,
-        managedReviews
+        managedReviews,
+        deletedProductIds
       ),
-    [customProducts, stockOverrides, productOverrides, stockQuantities, managedReviews]
+    [
+      customProducts,
+      stockOverrides,
+      productOverrides,
+      stockQuantities,
+      managedReviews,
+      deletedProductIds,
+    ]
   );
 
   // Track whether the customer is currently signed in (defaults to Guest — signed out until the customer signs in or creates an account)
@@ -493,6 +505,7 @@ export default function App() {
       if (e.key === STORAGE_KEYS.orders) setOrders(loadNormalizedOrders());
       if (e.key === STORAGE_KEYS.notifications) setNotifications(loadNormalizedNotifications());
       if (e.key === STORAGE_KEYS.customProducts) setCustomProducts(loadCustomProducts());
+      if (e.key === STORAGE_KEYS.deletedProductIds) setDeletedProductIds(loadDeletedProductIds());
       if (e.key === STORAGE_KEYS.productOverrides) setProductOverrides(loadProductOverrides());
       if (e.key === STORAGE_KEYS.brandSections) setBrandSections(loadBrandSections());
       if (e.key === STORAGE_KEYS.stockOverrides) setStockOverrides(loadStockOverrides());
@@ -550,6 +563,7 @@ export default function App() {
       if (keys.has(STORAGE_KEYS.orders)) setOrders(loadNormalizedOrders());
       if (keys.has(STORAGE_KEYS.notifications)) setNotifications(loadNormalizedNotifications());
       if (keys.has(STORAGE_KEYS.customProducts)) setCustomProducts(loadCustomProducts());
+      if (keys.has(STORAGE_KEYS.deletedProductIds)) setDeletedProductIds(loadDeletedProductIds());
       if (keys.has(STORAGE_KEYS.productOverrides)) setProductOverrides(loadProductOverrides());
       if (keys.has(STORAGE_KEYS.brandSections)) setBrandSections(loadBrandSections());
       if (keys.has(STORAGE_KEYS.stockOverrides)) setStockOverrides(loadStockOverrides());

@@ -30,6 +30,7 @@ export const STORAGE_KEYS = {
   orders: 'arcmarket_orders',
   notifications: 'arcmarket_notifications',
   customProducts: 'arcmarket_custom_products',
+  deletedProductIds: 'arcmarket_deleted_product_ids',
   productOverrides: 'arcmarket_product_overrides',
   brandSections: 'arcmarket_brand_sections',
   stockOverrides: 'arcmarket_stock_overrides',
@@ -417,6 +418,11 @@ export function loadCustomProducts(): Product[] {
   return Array.isArray(stored) ? stored : [];
 }
 
+export function loadDeletedProductIds(): string[] {
+  const stored = readStorage<string[]>(STORAGE_KEYS.deletedProductIds, []);
+  return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
+}
+
 export function loadProductOverrides(): Record<string, Partial<Product>> {
   const stored = readStorage<Record<string, Partial<Product>>>(STORAGE_KEYS.productOverrides, {});
   return stored && typeof stored === 'object' ? stored : {};
@@ -439,13 +445,13 @@ export function loadStockQuantities(): Record<string, number> {
 
 export function loadManagedBrands(): BrandInfo[] {
   const stored = readStorage<BrandInfo[] | null>(STORAGE_KEYS.brands, null);
-  if (Array.isArray(stored) && stored.length > 0) return stored;
+  if (Array.isArray(stored)) return stored;
   return BRANDS;
 }
 
 export function loadManagedCategories(): CategoryInfo[] {
   const stored = readStorage<CategoryInfo[] | null>(STORAGE_KEYS.categories, null);
-  if (Array.isArray(stored) && stored.length > 0) return stored;
+  if (Array.isArray(stored)) return stored;
   return CATEGORIES;
 }
 
@@ -582,8 +588,10 @@ export function mergeCatalogProducts(
   stockOverrides: Record<string, boolean>,
   productOverrides: Record<string, Partial<Product>> = {},
   stockQuantities: Record<string, number> = {},
-  managedReviews: ManagedReview[] = []
+  managedReviews: ManagedReview[] = [],
+  deletedProductIds: string[] = []
 ): Product[] {
+  const deletedSet = new Set(deletedProductIds);
   const publishedByProduct = new Map<string, ManagedReview[]>();
   for (const rev of managedReviews) {
     if (rev.status !== 'published') continue;
@@ -592,7 +600,9 @@ export function mergeCatalogProducts(
     else publishedByProduct.set(rev.productId, [rev]);
   }
 
-  const merged = [...customProducts, ...PRODUCTS, ...UNAVAILABLE_PRODUCTS];
+  const merged = [...customProducts, ...PRODUCTS, ...UNAVAILABLE_PRODUCTS].filter(
+    (p) => !deletedSet.has(p.id)
+  );
   return merged.map((base) => {
     const patch = productOverrides[base.id];
     let p: Product = patch ? { ...base, ...patch } : base;

@@ -79,6 +79,7 @@ import {
   loadBrandSections,
   loadCartsByCustomer,
   loadCustomProducts,
+  loadDeletedProductIds,
   loadHeroAds,
   loadManagedBrands,
   loadManagedCategories,
@@ -362,6 +363,9 @@ export const AdminApp: React.FC = () => {
     loadNormalizedNotifications()
   );
   const [customProducts, setCustomProducts] = useState<Product[]>(() => loadCustomProducts());
+  const [deletedProductIds, setDeletedProductIds] = useState<string[]>(() =>
+    loadDeletedProductIds()
+  );
   const [productOverrides, setProductOverrides] = useState<Record<string, Partial<Product>>>(() =>
     loadProductOverrides()
   );
@@ -439,6 +443,7 @@ export const AdminApp: React.FC = () => {
       if (e.key === STORAGE_KEYS.orders) setOrders(loadNormalizedOrders());
       if (e.key === STORAGE_KEYS.notifications) setNotifications(loadNormalizedNotifications());
       if (e.key === STORAGE_KEYS.customProducts) setCustomProducts(loadCustomProducts());
+      if (e.key === STORAGE_KEYS.deletedProductIds) setDeletedProductIds(loadDeletedProductIds());
       if (e.key === STORAGE_KEYS.productOverrides) setProductOverrides(loadProductOverrides());
       if (e.key === STORAGE_KEYS.brands) setManagedBrands(loadManagedBrands());
       if (e.key === STORAGE_KEYS.categories) setManagedCategories(loadManagedCategories());
@@ -488,6 +493,7 @@ export const AdminApp: React.FC = () => {
       if (keys.has(STORAGE_KEYS.orders)) setOrders(loadNormalizedOrders());
       if (keys.has(STORAGE_KEYS.notifications)) setNotifications(loadNormalizedNotifications());
       if (keys.has(STORAGE_KEYS.customProducts)) setCustomProducts(loadCustomProducts());
+      if (keys.has(STORAGE_KEYS.deletedProductIds)) setDeletedProductIds(loadDeletedProductIds());
       if (keys.has(STORAGE_KEYS.productOverrides)) setProductOverrides(loadProductOverrides());
       if (keys.has(STORAGE_KEYS.brands)) setManagedBrands(loadManagedBrands());
       if (keys.has(STORAGE_KEYS.categories)) setManagedCategories(loadManagedCategories());
@@ -542,6 +548,10 @@ export const AdminApp: React.FC = () => {
   useEffect(() => writeStorage(STORAGE_KEYS.orders, orders), [orders]);
   useEffect(() => writeStorage(STORAGE_KEYS.notifications, notifications), [notifications]);
   useEffect(() => writeStorage(STORAGE_KEYS.customProducts, customProducts), [customProducts]);
+  useEffect(
+    () => writeStorage(STORAGE_KEYS.deletedProductIds, deletedProductIds),
+    [deletedProductIds]
+  );
   useEffect(
     () => writeStorage(STORAGE_KEYS.productOverrides, productOverrides),
     [productOverrides]
@@ -639,9 +649,17 @@ export const AdminApp: React.FC = () => {
         stockOverrides,
         productOverrides,
         stockQuantities,
-        managedReviews
+        managedReviews,
+        deletedProductIds
       ),
-    [customProducts, stockOverrides, productOverrides, stockQuantities, managedReviews]
+    [
+      customProducts,
+      stockOverrides,
+      productOverrides,
+      stockQuantities,
+      managedReviews,
+      deletedProductIds,
+    ]
   );
 
   const customProductIds = useMemo(
@@ -827,7 +845,17 @@ export const AdminApp: React.FC = () => {
     const nowMs = Date.now();
     const nowTime = formatStepTimestamp(nowMs);
 
-    setCustomProducts((prev) => [newProduct, ...prev]);
+    setCustomProducts((prev) => {
+      const next = [newProduct, ...prev];
+      writeStorage(STORAGE_KEYS.customProducts, next);
+      return next;
+    });
+    setDeletedProductIds((prev) => {
+      if (!prev.includes(newProduct.id)) return prev;
+      const next = prev.filter((id) => id !== newProduct.id);
+      writeStorage(STORAGE_KEYS.deletedProductIds, next);
+      return next;
+    });
 
     const fcfaPrice = formatFCFA(newProduct.price, siteSettings.fcfaRate);
     const badgeHeadline =
@@ -908,8 +936,29 @@ export const AdminApp: React.FC = () => {
   };
 
   const handleDeleteCustomProduct = (productId: string) => {
-    const target = customProducts.find((p) => p.id === productId);
-    setCustomProducts((prev) => prev.filter((p) => p.id !== productId));
+    const target = allProducts.find((p) => p.id === productId);
+    const isCustom = customProductIds.has(productId);
+    if (isCustom) {
+      setCustomProducts((prev) => {
+        const next = prev.filter((p) => p.id !== productId);
+        writeStorage(STORAGE_KEYS.customProducts, next);
+        return next;
+      });
+    } else {
+      setDeletedProductIds((prev) => {
+        if (prev.includes(productId)) return prev;
+        const next = [...prev, productId];
+        writeStorage(STORAGE_KEYS.deletedProductIds, next);
+        return next;
+      });
+    }
+    setProductOverrides((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, productId)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      writeStorage(STORAGE_KEYS.productOverrides, next);
+      return next;
+    });
     if (target) {
       recordActivity({
         source: 'admin',
@@ -1022,34 +1071,44 @@ export const AdminApp: React.FC = () => {
   // Brand Handlers
   const handleSaveBrand = (brand: BrandInfo, originalName?: string) => {
     setManagedBrands((prev) => {
+      let next: BrandInfo[];
       if (originalName) {
-        return prev.map((b) => (b.name === originalName ? brand : b));
+        next = prev.map((b) => (b.name === originalName ? brand : b));
+      } else {
+        const exists = prev.some((b) => b.name.toLowerCase() === brand.name.toLowerCase());
+        next = exists
+          ? prev.map((b) => (b.name.toLowerCase() === brand.name.toLowerCase() ? brand : b))
+          : [brand, ...prev];
       }
-      const exists = prev.some((b) => b.name.toLowerCase() === brand.name.toLowerCase());
-      if (exists) {
-        return prev.map((b) => (b.name.toLowerCase() === brand.name.toLowerCase() ? brand : b));
-      }
-      return [brand, ...prev];
+      writeStorage(STORAGE_KEYS.brands, next);
+      return next;
     });
     showToast(originalName ? `Updated brand "${brand.name}"` : `Added brand "${brand.name}"`);
   };
 
   const handleDeleteBrand = (brandName: string) => {
-    setManagedBrands((prev) => prev.filter((b) => b.name !== brandName));
+    setManagedBrands((prev) => {
+      const next = prev.filter((b) => b.name !== brandName);
+      writeStorage(STORAGE_KEYS.brands, next);
+      return next;
+    });
     showToast(`Removed brand "${brandName}"`);
   };
 
   // Category Handlers
   const handleSaveCategory = (category: CategoryInfo, originalSlug?: string) => {
     setManagedCategories((prev) => {
+      let next: CategoryInfo[];
       if (originalSlug) {
-        return prev.map((c) => (c.slug === originalSlug ? category : c));
+        next = prev.map((c) => (c.slug === originalSlug ? category : c));
+      } else {
+        const exists = prev.some((c) => c.slug === category.slug);
+        next = exists
+          ? prev.map((c) => (c.slug === category.slug ? category : c))
+          : [category, ...prev];
       }
-      const exists = prev.some((c) => c.slug === category.slug);
-      if (exists) {
-        return prev.map((c) => (c.slug === category.slug ? category : c));
-      }
-      return [category, ...prev];
+      writeStorage(STORAGE_KEYS.categories, next);
+      return next;
     });
     showToast(
       originalSlug ? `Updated category "${category.name}"` : `Added category "${category.name}"`
@@ -1058,7 +1117,11 @@ export const AdminApp: React.FC = () => {
 
   const handleDeleteCategory = (slug: string) => {
     const target = managedCategories.find((c) => c.slug === slug);
-    setManagedCategories((prev) => prev.filter((c) => c.slug !== slug));
+    setManagedCategories((prev) => {
+      const next = prev.filter((c) => c.slug !== slug);
+      writeStorage(STORAGE_KEYS.categories, next);
+      return next;
+    });
     if (target) showToast(`Removed category "${target.name}"`);
   };
 
@@ -1066,23 +1129,28 @@ export const AdminApp: React.FC = () => {
   const handleSaveHeroAd = (ad: HeroAdItem) => {
     setHeroAds((prev) => {
       const exists = prev.some((item) => item.id === ad.id);
-      if (exists) {
-        return prev.map((item) => (item.id === ad.id ? ad : item));
-      }
-      return [ad, ...prev];
+      const next = exists ? prev.map((item) => (item.id === ad.id ? ad : item)) : [ad, ...prev];
+      writeStorage(STORAGE_KEYS.heroAds, next);
+      return next;
     });
     showToast(`Saved Hero Short Ad "${ad.headline}" — synced live!`);
   };
 
   const handleToggleHeroAdActive = (id: string) => {
-    setHeroAds((prev) =>
-      prev.map((ad) => (ad.id === id ? { ...ad, active: !ad.active } : ad))
-    );
+    setHeroAds((prev) => {
+      const next = prev.map((ad) => (ad.id === id ? { ...ad, active: !ad.active } : ad));
+      writeStorage(STORAGE_KEYS.heroAds, next);
+      return next;
+    });
     showToast('Updated Hero Banner ad playback state');
   };
 
   const handleDeleteHeroAd = (id: string) => {
-    setHeroAds((prev) => prev.filter((ad) => ad.id !== id));
+    setHeroAds((prev) => {
+      const next = prev.filter((ad) => ad.id !== id);
+      writeStorage(STORAGE_KEYS.heroAds, next);
+      return next;
+    });
     showToast('Removed Hero Banner ad');
   };
 

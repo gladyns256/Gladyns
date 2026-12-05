@@ -19,6 +19,7 @@ export const CLOUD_SYNC_UPDATED_EVENT = 'gladyns-cloud-sync-updated';
  */
 export const CLOUD_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.customProducts,
+  STORAGE_KEYS.deletedProductIds,
   STORAGE_KEYS.productOverrides,
   STORAGE_KEYS.brandSections,
   STORAGE_KEYS.stockOverrides,
