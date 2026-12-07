@@ -3116,6 +3116,7 @@ export const AdminApp: React.FC = () => {
               onSetProductStockQty={handleSetProductStockQty}
               onToggleProductStock={handleToggleProductStock}
               onBulkRestockLowStock={handleBulkRestockLowStock}
+              onDeleteProduct={handleDeleteCustomProduct}
             />
           )}
 

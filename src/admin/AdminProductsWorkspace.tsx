@@ -266,6 +266,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const activeSpecTemplate = useMemo(
@@ -1056,21 +1057,47 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <a
-                          href={`/?product=${encodeURIComponent(p.id)}`}
+                          href={`/product/${encodeURIComponent(p.id)}`}
                           title="Open on Storefront"
                           className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[#1D4ED8] flex items-center justify-center transition-colors"
                         >
                           <ArrowUpRight className="w-4 h-4" />
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteCustomProduct(p.id)}
-                          title={`Delete ${p.name}`}
-                          aria-label={`Delete ${p.name}`}
-                          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {confirmDeleteId === p.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteCustomProduct(p.id);
+                                setConfirmDeleteId(null);
+                                setStatusBanner(`Deleted "${p.name}" from the store.`);
+                              }}
+                              className="inline-flex items-center gap-1 h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Confirm</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              aria-label="Cancel delete"
+                              className="w-8 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(p.id)}
+                            title={`Delete ${p.name}`}
+                            aria-label={`Delete ${p.name}`}
+                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-600 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1102,9 +1129,50 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
           <span>Back to Products Catalog</span>
         </button>
 
-        <span className="text-xs font-bold text-slate-500">
-          {editingProductId ? 'Editing Existing Product' : 'Creating New Storefront Product'}
-        </span>
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-bold text-slate-500">
+            {editingProductId ? 'Editing Existing Product' : 'Creating New Storefront Product'}
+          </span>
+          {editingProductId && (
+            confirmDeleteId === editingProductId ? (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = editingProductId;
+                    const targetName = prodName.trim() || 'Product';
+                    onDeleteCustomProduct(targetId);
+                    setConfirmDeleteId(null);
+                    setEditingProductId(null);
+                    setMode('list');
+                    setStatusBanner(`Deleted "${targetName}" from the store.`);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Confirm Delete</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="h-9 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(editingProductId)}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Product</span>
+              </button>
+            )
+          )}
+        </div>
       </div>
 
       {statusBanner && (
@@ -2058,11 +2126,42 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
               onClick={() => {
                 setMode('list');
                 setEditingProductId(null);
+                setConfirmDeleteId(null);
               }}
               className="h-12 px-5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
             >
               Cancel
             </button>
+            {editingProductId && (
+              confirmDeleteId === editingProductId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = editingProductId;
+                    const targetName = prodName.trim() || 'Product';
+                    onDeleteCustomProduct(targetId);
+                    setConfirmDeleteId(null);
+                    setEditingProductId(null);
+                    setMode('list');
+                    setStatusBanner(`Deleted "${targetName}" from the store.`);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="h-12 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Confirm Delete</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(editingProductId)}
+                  className="h-12 px-5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete Product</span>
+                </button>
+              )
+            )}
           </div>
         </div>
 

@@ -12,6 +12,8 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { Product } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
@@ -24,6 +26,7 @@ interface AdminStockWorkspaceProps {
   onSetProductStockQty: (product: Product, nextQty: number) => void;
   onToggleProductStock: (product: Product, makeInStock: boolean) => void;
   onBulkRestockLowStock: () => void;
+  onDeleteProduct?: (productId: string) => void;
 }
 
 type StockTab = 'all' | 'healthy' | 'low' | 'sold_out' | 'watchers';
@@ -37,9 +40,11 @@ export const AdminStockWorkspace: React.FC<AdminStockWorkspaceProps> = ({
   onSetProductStockQty,
   onToggleProductStock,
   onBulkRestockLowStock,
+  onDeleteProduct,
 }) => {
   const [activeTab, setActiveTab] = useState<StockTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     let healthy = 0;
@@ -449,6 +454,42 @@ export const AdminStockWorkspace: React.FC<AdminStockWorkspaceProps> = ({
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Restock &amp; Notify</span>
                       </button>
+                    )}
+
+                    {onDeleteProduct && (
+                      confirmDeleteId === product.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteProduct(product.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Confirm</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            aria-label="Cancel delete"
+                            className="w-7 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(product.id)}
+                          title={`Delete ${product.name}`}
+                          className="h-8 px-2.5 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-600 hover:border-rose-600 text-rose-700 hover:text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      )
                     )}
                   </div>
                 </div>
