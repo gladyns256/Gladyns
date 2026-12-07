@@ -265,6 +265,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     const lines =
       lang === 'fr'
         ? [
+            productShareUrl,
+            ``,
             `Bonjour Responsable ${storeName},`,
             isAvailable
               ? `S'il vous plaît, je souhaiterais commander ce produit :`
@@ -277,14 +279,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             `*Résumé :* ${product.keySpec}`,
             ...(product.sku ? [`*Réf / SKU :* ${product.sku}`] : []),
             ...(specSummary.length > 0 ? [`*Caractéristiques :*`, ...specSummary] : []),
-            ...(productImageAbsoluteUrl ? [``, `*Photo du produit :*`, productImageAbsoluteUrl] : []),
-            ``,
-            `*Lien du produit :*`,
-            productShareUrl,
             ``,
             `Merci de me confirmer la disponibilité et la livraison.`,
           ]
         : [
+            productShareUrl,
+            ``,
             `Hello ${storeName} Shop Manager,`,
             isAvailable
               ? `Please, I would like to order this product:`
@@ -297,10 +297,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             `*Key Spec:* ${product.keySpec}`,
             ...(product.sku ? [`*SKU:* ${product.sku}`] : []),
             ...(specSummary.length > 0 ? [`*Specifications:*`, ...specSummary] : []),
-            ...(productImageAbsoluteUrl ? [``, `*Product Image:*`, productImageAbsoluteUrl] : []),
-            ``,
-            `*Product Link:*`,
-            productShareUrl,
             ``,
             `Please confirm availability and delivery details. Thank you!`,
           ];
@@ -315,12 +311,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     whatsappDigits,
     isAvailable,
     productShareUrl,
-    productImageAbsoluteUrl,
   ]);
 
   const shareMessage = useMemo(
     () =>
-      `Check out ${product.brand} ${product.name} (${formatFCFA(product.price, fcfaRate)}) on ${storeName}: ${productShareUrl}`,
+      `${productShareUrl}\n\n${product.brand} ${product.name} (${formatFCFA(product.price, fcfaRate)}) — ${storeName}`,
     [product, fcfaRate, storeName, productShareUrl]
   );
 
@@ -1039,6 +1034,37 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       <Zap className="w-4 h-4 shrink-0" />
                       <span>Buy Now — Express Checkout</span>
                     </button>
+
+                    {/* Prominent Direct WhatsApp Order + Call Shop Row (Visible Right in Buy Box) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+                      <a
+                        href={whatsappOrderHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-12 px-4 rounded-xl bg-gradient-to-r from-[#25D366] to-[#128C7E] hover:from-[#20BD5A] hover:to-[#0F766E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_10px_22px_-8px_rgba(37,211,102,0.7)] transition-all active:scale-[0.98]"
+                      >
+                        <svg
+                          className="w-4.5 h-4.5 shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.79 14.01c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.2-1.18-1.57-1.18-3s.75-2.13 1.01-2.42c.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.14.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.15.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.7-.17 1.38z" />
+                        </svg>
+                        <span>Order on WhatsApp</span>
+                      </a>
+
+                      <a
+                        href={callPhoneHref}
+                        className="h-12 px-4 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-colors active:scale-[0.98]"
+                      >
+                        <Phone className="w-4 h-4 shrink-0" />
+                        <span>Call Shop</span>
+                        <span className="text-[11px] font-mono text-slate-600 hidden xl:inline">
+                          {rawCallPhone}
+                        </span>
+                      </a>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1092,6 +1118,37 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       >
                         <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-current' : ''}`} />
                       </button>
+                    </div>
+
+                    {/* Direct WhatsApp Inquiry + Call Shop Row (Visible on Sold-Out Products Too) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+                      <a
+                        href={whatsappOrderHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-12 px-4 rounded-xl bg-gradient-to-r from-[#25D366] to-[#128C7E] hover:from-[#20BD5A] hover:to-[#0F766E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_10px_22px_-8px_rgba(37,211,102,0.7)] transition-all active:scale-[0.98]"
+                      >
+                        <svg
+                          className="w-4.5 h-4.5 shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.79 14.01c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.2-1.18-1.57-1.18-3s.75-2.13 1.01-2.42c.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.14.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.15.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.7-.17 1.38z" />
+                        </svg>
+                        <span>Ask on WhatsApp</span>
+                      </a>
+
+                      <a
+                        href={callPhoneHref}
+                        className="h-12 px-4 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-colors active:scale-[0.98]"
+                      >
+                        <Phone className="w-4 h-4 shrink-0" />
+                        <span>Call Shop</span>
+                        <span className="text-[11px] font-mono text-slate-600 hidden xl:inline">
+                          {rawCallPhone}
+                        </span>
+                      </a>
                     </div>
                   </div>
                 )}
@@ -1264,49 +1321,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
         </section>
       </div>
-
-      {/* FLOATING 2 ROUND ACTION BUTTONS (BOTTOM-RIGHT ONLY): WHATSAPP ORDER + DIRECT PHONE CALL */}
-      {!lightboxOpen && (
-        <div
-          className="fixed right-3.5 sm:right-6 bottom-[82px] md:bottom-6 z-40 flex flex-col items-end gap-2.5"
-          aria-label="Quick contact actions"
-        >
-          {/* Round Button 1: WhatsApp Order with Product Photo, Price, Specs & Link */}
-          <a
-            href={whatsappOrderHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={isAvailable ? 'Order on WhatsApp' : 'Ask on WhatsApp'}
-            aria-label={isAvailable ? 'Order on WhatsApp' : 'Ask on WhatsApp'}
-            className="group relative flex items-center"
-          >
-            <span className="pointer-events-none hidden sm:inline-flex items-center mr-3 px-3 py-1.5 rounded-xl bg-white/95 backdrop-blur-md text-slate-900 text-xs font-bold shadow-lg ring-1 ring-blue-100 opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 whitespace-nowrap">
-              {isAvailable ? 'Order on WhatsApp' : 'Ask on WhatsApp'}
-            </span>
-            <span className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-[#25D366] to-[#128C7E] hover:from-[#20BD5A] hover:to-[#0F766E] text-white flex items-center justify-center shadow-[0_12px_24px_-6px_rgba(37,211,102,0.75)] ring-2 ring-white group-hover:scale-105 group-hover:-translate-y-0.5 active:scale-95 transition-all duration-200">
-              <svg className="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.79 14.01c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.2-1.18-1.57-1.18-3s.75-2.13 1.01-2.42c.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.14.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.15.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.7-.17 1.38z" />
-              </svg>
-            </span>
-          </a>
-
-          {/* Round Button 2: Open Phone Call App with Shop Manager Number */}
-          <a
-            href={callPhoneHref}
-            title={`Call Shop Manager (${rawCallPhone})`}
-            aria-label={`Call Shop Manager ${rawCallPhone}`}
-            className="group relative flex items-center"
-          >
-            <span className="pointer-events-none hidden sm:inline-flex items-center gap-1.5 mr-3 px-3 py-1.5 rounded-xl bg-white/95 backdrop-blur-md text-slate-900 text-xs font-bold shadow-lg ring-1 ring-blue-100 opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 whitespace-nowrap">
-              <span>Call Shop</span>
-              <span className="text-[#1D4ED8] tabular-nums">{rawCallPhone}</span>
-            </span>
-            <span className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:to-[#1E3A8A] text-white flex items-center justify-center shadow-[0_12px_24px_-6px_rgba(29,78,216,0.75)] ring-2 ring-white group-hover:scale-105 group-hover:-translate-y-0.5 active:scale-95 transition-all duration-200">
-              <Phone className="w-5 h-5 sm:w-6 sm:h-6" />
-            </span>
-          </a>
-        </div>
-      )}
 
       {/* Full-Screen Interactive Lightbox Modal */}
       {lightboxOpen && (

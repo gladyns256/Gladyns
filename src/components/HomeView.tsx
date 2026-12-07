@@ -475,13 +475,82 @@ export const HomeView: React.FC<HomeViewProps> = ({
   );
   const [visibleCount, setVisibleCount] = useState(8);
 
-  // Build playlist: interleave active Admin Hero Short Ads seamlessly with full-bleed product hero slides
+const BUILT_IN_PRODUCT_IDS = new Set<string>(PRODUCTS.map((p) => p.id));
+
+const HERO_MOTION_STYLES: HeroMotionStyle[] = [
+  'slide-right',
+  'drop-top',
+  'zoom-in',
+  'zoom-out',
+  'rise-up',
+  'flip-3d',
+  'diagonal-swoop',
+  'spin-bloom',
+  'curtain-wipe',
+  'spring-pop',
+];
+
+  // Build playlist: prioritize Admin's newly added products FIRST with their own uploaded Cloudinary photos,
+  // exclude deleted/sold-out products, and interleave active Admin Hero Short Ads seamlessly.
   const heroPlaylist = useMemo<HeroPlaylistItem[]>(() => {
-    const imageSlides: HeroImageSlide[] = HERO_SLIDE_CONFIGS.map((cfg) => ({
-      ...cfg,
-      kind: 'image',
-      product: PRODUCTS[cfg.productIndex % PRODUCTS.length],
-    }));
+    const customLiveProducts = availableProducts.filter((p) => !BUILT_IN_PRODUCT_IDS.has(p.id));
+    const builtInLiveProducts = availableProducts.filter((p) => BUILT_IN_PRODUCT_IDS.has(p.id));
+
+    const orderedHeroProducts: Product[] = [...customLiveProducts, ...builtInLiveProducts].slice(0, 10);
+
+    const imageSlides: HeroImageSlide[] =
+      orderedHeroProducts.length > 0
+        ? orderedHeroProducts.map((prod, idx) => {
+            const isAdminAdded = !BUILT_IN_PRODUCT_IDS.has(prod.id);
+            const fallbackCfg = HERO_SLIDE_CONFIGS[idx % HERO_SLIDE_CONFIGS.length];
+            const kickerLabel =
+              prod.allocation === 'hot_deal'
+                ? prod.discountPercent
+                  ? `Hot Deal · -${prod.discountPercent}%`
+                  : 'Hot Deal'
+                : prod.allocation === 'new_arrival'
+                  ? 'New Arrival'
+                  : prod.allocation === 'featured'
+                    ? 'Featured'
+                    : prod.brand;
+            const secondaryView: AppView =
+              prod.allocation === 'hot_deal'
+                ? 'hot-deals'
+                : prod.allocation === 'new_arrival'
+                  ? 'new-arrivals'
+                  : fallbackCfg.secondaryView;
+            const secondaryLabel =
+              prod.allocation === 'hot_deal'
+                ? 'Shop Hot Deals'
+                : prod.allocation === 'new_arrival'
+                  ? 'All New Arrivals'
+                  : fallbackCfg.secondaryLabel;
+
+            return {
+              id: `hero-prod-${prod.id}`,
+              productIndex: idx,
+              kind: 'image',
+              product: prod,
+              bannerImage: prod.image || fallbackCfg.bannerImage,
+              style: HERO_MOTION_STYLES[idx % HERO_MOTION_STYLES.length],
+              kicker: isAdminAdded ? kickerLabel : fallbackCfg.kicker,
+              headline: isAdminAdded ? prod.name : prod.name,
+              subtitle:
+                prod.shortDesc ||
+                prod.keySpec ||
+                prod.tagline ||
+                fallbackCfg.subtitle,
+              gradient: fallbackCfg.gradient,
+              accentGlow: fallbackCfg.accentGlow,
+              secondaryLabel,
+              secondaryView,
+            };
+          })
+        : HERO_SLIDE_CONFIGS.map((cfg) => ({
+            ...cfg,
+            kind: 'image',
+            product: PRODUCTS[cfg.productIndex % PRODUCTS.length],
+          }));
 
     const adminActiveAdverts: HeroAdvertSlide[] = heroAds
       .filter((ad) => ad.active)
@@ -508,10 +577,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     if (adminActiveAdverts.length > 0) {
       const merged: HeroPlaylistItem[] = [];
       let adCursor = 0;
-      // Show 1 flagship product slide, then Admin's first Short Ad immediately so shoppers see it fast
-      merged.push(imageSlides[0]);
+      // Show newest product slide first, then Admin's first Short Ad immediately
+      if (imageSlides[0]) merged.push(imageSlides[0]);
       merged.push(adminActiveAdverts[adCursor++]);
-      // Distribute remaining image slides and any additional active Admin Short Ads
       for (let i = 1; i < imageSlides.length; i++) {
         merged.push(imageSlides[i]);
         if (i % 3 === 0 && adCursor < adminActiveAdverts.length) {
@@ -524,13 +592,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return merged;
     }
 
+    if (imageSlides.length <= 5) {
+      return [...imageSlides, HERO_ADVERTS[0]];
+    }
+
     return [
       ...imageSlides.slice(0, 5),
       HERO_ADVERTS[0],
       ...imageSlides.slice(5, 10),
       HERO_ADVERTS[1],
     ];
-  }, [heroAds]);
+  }, [heroAds, availableProducts]);
 
   const brandPages = useMemo(() => {
     const groups = [];
@@ -540,7 +612,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return groups;
   }, []);
 
-  const currentHeroItem = heroPlaylist[heroIndex];
+  const safeHeroIndex = heroPlaylist.length > 0 ? heroIndex % heroPlaylist.length : 0;
+  const currentHeroItem = heroPlaylist[safeHeroIndex] || heroPlaylist[0];
 
   // Reset advert progress whenever entering a new slide
   useEffect(() => {
