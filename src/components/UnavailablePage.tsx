@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { CATEGORIES } from '../data/marketplace';
-import { CategorySlug, Product } from '../types/marketplace';
+import { CategoryInfo, CategorySlug, Product } from '../types/marketplace';
 import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
 import { ShareLinkButton } from './ShareLinkButton';
 import { ResilientImage } from './ResilientImage';
@@ -20,6 +20,7 @@ import { formatFCFA } from '../utils/marketplaceStorage';
 
 interface UnavailablePageProps {
   products: Product[];
+  categories?: CategoryInfo[];
   restockAlertIds: string[];
   wishlistIds: string[];
   justAddedId: string | null;
@@ -40,6 +41,7 @@ const UNAVAILABLE_HERO_FALLBACKS: HeroSlideImage[] = [
 
 export const UnavailablePage: React.FC<UnavailablePageProps> = ({
   products,
+  categories,
   restockAlertIds,
   wishlistIds,
   justAddedId,
@@ -50,6 +52,7 @@ export const UnavailablePage: React.FC<UnavailablePageProps> = ({
   onBackHome,
   onBrowseAvailable,
 }) => {
+  const liveCategories = categories && categories.length > 0 ? categories : CATEGORIES;
   const [catFilter, setCatFilter] = useState<'all' | CategorySlug>('all');
   const [filterQuery, setFilterQuery] = useState('');
 
@@ -165,7 +168,7 @@ export const UnavailablePage: React.FC<UnavailablePageProps> = ({
             >
               All Unavailable ({unavailableProducts.length})
             </button>
-            {CATEGORIES.map((cat) => {
+            {liveCategories.map((cat) => {
               const count = unavailableProducts.filter((p) => p.category === cat.slug).length;
               if (count === 0) return null;
               return (

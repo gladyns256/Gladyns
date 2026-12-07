@@ -14,7 +14,9 @@ import {
 import { BRANDS, CATEGORIES, PRODUCTS } from '../data/marketplace';
 import {
   AppView,
+  BrandInfo,
   BrandName,
+  CategoryInfo,
   CategorySlug,
   CustomBrandSection,
   HeroAdItem,
@@ -35,6 +37,8 @@ import { BrandSpotlightSection } from './BrandSpotlightSection';
 
 interface HomeViewProps {
   products?: Product[];
+  brands?: BrandInfo[];
+  categories?: CategoryInfo[];
   brandSections?: CustomBrandSection[];
   heroAds?: HeroAdItem[];
   wishlistIds: string[];
@@ -429,6 +433,8 @@ const HOME_NEW_ARRIVALS_GRID_LIMIT = 6;
 
 export const HomeView: React.FC<HomeViewProps> = ({
   products,
+  brands,
+  categories,
   brandSections = [],
   heroAds = [],
   wishlistIds,
@@ -446,11 +452,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const isBlackFriday = activeSeasonalEvent === 'black_friday';
   const catalogProducts = products ?? PRODUCTS;
+  const liveBrands = brands ?? BRANDS;
+  const liveCategories = categories ?? CATEGORIES;
   const availableProducts = useMemo(
     () => catalogProducts.filter((p) => p.inStock && p.stockCount > 0),
     [catalogProducts]
   );
-  const homeCategories = useMemo(() => CATEGORIES.slice(0, HOME_CATEGORIES_LIMIT), []);
+  const homeCategories = useMemo(
+    () => liveCategories.slice(0, Math.max(HOME_CATEGORIES_LIMIT, liveCategories.length)),
+    [liveCategories]
+  );
   const [heroIndex, setHeroIndex] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [isAdPlaying, setIsAdPlaying] = useState(true);
@@ -605,12 +616,12 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
   }, [heroAds, availableProducts]);
 
   const brandPages = useMemo(() => {
-    const groups = [];
-    for (let i = 0; i < BRANDS.length; i += 6) {
-      groups.push(BRANDS.slice(i, i + 6));
+    const groups: BrandInfo[][] = [];
+    for (let i = 0; i < liveBrands.length; i += 6) {
+      groups.push(liveBrands.slice(i, i + 6));
     }
     return groups;
-  }, []);
+  }, [liveBrands]);
 
   const safeHeroIndex = heroPlaylist.length > 0 ? heroIndex % heroPlaylist.length : 0;
   const currentHeroItem = heroPlaylist[safeHeroIndex] || heroPlaylist[0];
@@ -1678,7 +1689,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             onBlur={() => setIsBrandsPaused(false)}
             className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4"
           >
-            {(brandPages[brandPageIndex] || BRANDS.slice(0, 6)).map((brand, slotIdx) => (
+            {(brandPages[brandPageIndex] || liveBrands.slice(0, 6)).map((brand, slotIdx) => (
               <div
                 key={`brand-slot-${slotIdx}`}
                 className="group relative h-[116px] rounded-2xl overflow-hidden bg-white ring-1 ring-slate-200/75 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.08)] hover:ring-[#1D4ED8]/35 hover:shadow-[0_18px_36px_-16px_rgba(29,78,216,0.16)] hover:-translate-y-1 transition-all duration-300"
@@ -1811,6 +1822,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
           <BrandSpotlightSection
             key={sec.id}
             section={sec}
+            brands={liveBrands}
             brandProducts={availableProducts.filter((p) => p.brand === sec.brand)}
             wishlistIds={wishlistIds}
             justAddedId={justAddedId}
@@ -1860,6 +1872,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
           <BrandSpotlightSection
             key={sec.id}
             section={sec}
+            brands={liveBrands}
             brandProducts={availableProducts.filter((p) => p.brand === sec.brand)}
             wishlistIds={wishlistIds}
             justAddedId={justAddedId}
@@ -1912,6 +1925,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
           <BrandSpotlightSection
             key={sec.id}
             section={sec}
+            brands={liveBrands}
             brandProducts={availableProducts.filter((p) => p.brand === sec.brand)}
             wishlistIds={wishlistIds}
             justAddedId={justAddedId}
@@ -1947,7 +1961,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                 >
                   All
                 </button>
-                {CATEGORIES.map((cat) => (
+                {liveCategories.map((cat) => (
                   <button
                     key={cat.slug}
                     type="button"

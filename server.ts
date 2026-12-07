@@ -2209,6 +2209,8 @@ export function createApiApp(): express.Express {
     customProducts: Array<Record<string, unknown>>;
     productOverrides: Record<string, Record<string, unknown>>;
     siteSettings: Record<string, unknown> | null;
+    brands: Array<Record<string, unknown>>;
+    categories: Array<Record<string, unknown>>;
   }> {
     const projectId = (
       process.env.SUPABASE_PROJECT_ID ||
@@ -2227,7 +2229,7 @@ export function createApiApp(): express.Express {
     ).trim();
 
     if (!supabaseUrl || !publishableKey) {
-      return { customProducts: [], productOverrides: {}, siteSettings: null };
+      return { customProducts: [], productOverrides: {}, siteSettings: null, brands: [], categories: [] };
     }
 
     const controller = new AbortController();
@@ -2235,18 +2237,20 @@ export function createApiApp(): express.Express {
     try {
       const query =
         `${supabaseUrl}/rest/v1/gladyns_store_state` +
-        `?select=key,value&key=in.(arcmarket_custom_products,arcmarket_product_overrides,arcmarket_site_settings)`;
+        `?select=key,value&key=in.(arcmarket_custom_products,arcmarket_product_overrides,arcmarket_site_settings,arcmarket_brands,arcmarket_categories)`;
       const resp = await fetch(query, {
         headers: { apikey: publishableKey },
         signal: controller.signal,
       });
       if (!resp.ok) {
-        return { customProducts: [], productOverrides: {}, siteSettings: null };
+        return { customProducts: [], productOverrides: {}, siteSettings: null, brands: [], categories: [] };
       }
       const rows = (await resp.json()) as Array<{ key?: string; value?: unknown }>;
       let customProducts: Array<Record<string, unknown>> = [];
       let productOverrides: Record<string, Record<string, unknown>> = {};
       let siteSettings: Record<string, unknown> | null = null;
+      let brands: Array<Record<string, unknown>> = [];
+      let categories: Array<Record<string, unknown>> = [];
       for (const row of rows) {
         if (row.key === 'arcmarket_custom_products' && Array.isArray(row.value)) {
           customProducts = row.value as Array<Record<string, unknown>>;
@@ -2262,11 +2266,15 @@ export function createApiApp(): express.Express {
           typeof row.value === 'object'
         ) {
           siteSettings = row.value as Record<string, unknown>;
+        } else if (row.key === 'arcmarket_brands' && Array.isArray(row.value)) {
+          brands = row.value as Array<Record<string, unknown>>;
+        } else if (row.key === 'arcmarket_categories' && Array.isArray(row.value)) {
+          categories = row.value as Array<Record<string, unknown>>;
         }
       }
-      return { customProducts, productOverrides, siteSettings };
+      return { customProducts, productOverrides, siteSettings, brands, categories };
     } catch {
-      return { customProducts: [], productOverrides: {}, siteSettings: null };
+      return { customProducts: [], productOverrides: {}, siteSettings: null, brands: [], categories: [] };
     } finally {
       clearTimeout(timer);
     }
@@ -2361,27 +2369,36 @@ export function createApiApp(): express.Express {
       }
     } else if (requestedBrand) {
       const lower = requestedBrand.toLowerCase();
-      const brandInfo = BRANDS.find((b) => b.name.toLowerCase() === lower);
+      const liveBrands = live.brands.length > 0 ? live.brands : BRANDS;
+      const brandInfo = liveBrands.find((b) => String(b.name || '').toLowerCase() === lower);
       const brandProd = allCatalog.find((p) => String(p.brand || '').toLowerCase() === lower);
-      const brandTitle = brandInfo?.name || requestedBrand;
+      const brandTitle = (brandInfo?.name ? String(brandInfo.name) : '') || requestedBrand;
       title = `${brandTitle} Official Store — ${storeName}`;
       description =
-        brandInfo?.description ||
+        (brandInfo?.description ? String(brandInfo.description) : '') ||
         `Shop verified factory-sealed ${brandTitle} products with official warranty on ${storeName} in ${city}.`;
       if (brandProd && typeof brandProd.image === 'string') {
         image = toWhatsAppOgImageUrl(brandProd.image, baseUrl);
       }
     } else if (requestedCategory) {
       const lower = requestedCategory.toLowerCase();
+      const liveCategories = live.categories.length > 0 ? live.categories : CATEGORIES;
       const catInfo =
-        CATEGORIES.find((c) => c.slug === lower) ||
-        CATEGORIES.find(
-          (c) => c.slug.split('-').includes(lower) || c.name.toLowerCase().includes(lower)
+        liveCategories.find((c) => String(c.slug || '').toLowerCase() === lower) ||
+        liveCategories.find(
+          (c) =>
+            String(c.slug || '').toLowerCase().split('-').includes(lower) ||
+            String(c.name || '').toLowerCase().includes(lower)
         );
       if (catInfo) {
-        title = `${catInfo.name} — ${storeName}`;
-        description = `${catInfo.subtitle}. Explore verified ${catInfo.name} deals on ${storeName} in ${city}.`;
-        image = toWhatsAppOgImageUrl(catInfo.image, baseUrl);
+        const catName = String(catInfo.name || requestedCategory);
+        const catSub = String(catInfo.subtitle || 'Curated collection');
+        const catImg = String(catInfo.image || '');
+        title = `${catName} — ${storeName}`;
+        description = `${catSub}. Explore verified ${catName} deals on ${storeName} in ${city}.`;
+        if (catImg) {
+          image = toWhatsAppOgImageUrl(catImg, baseUrl);
+        }
       }
     } else if (first === 'hot-deals' || params.get('view') === 'hot-deals') {
       title = `Hot Deals & Flash Offers — ${storeName}`;

@@ -1,6 +1,6 @@
 import { CATEGORIES } from '../data/marketplace';
-import { AppView, BrandName, CategorySlug, Product, SiteSettings } from '../types/marketplace';
-import { formatFCFA, toFCFA } from './marketplaceStorage';
+import { AppView, BrandName, CategoryInfo, CategorySlug, Product, SiteSettings } from '../types/marketplace';
+import { formatFCFA, loadManagedCategories, toFCFA } from './marketplaceStorage';
 import { VIEW_PAGE_TITLES } from './urlRouting';
 import { resolveCloudinaryAsset } from './cloudinaryAssets';
 
@@ -66,6 +66,7 @@ function toAbsoluteUrl(pathOrUrl: string): string {
 export interface StorefrontSeoInput {
   view: AppView;
   siteSettings: SiteSettings;
+  categories?: CategoryInfo[];
   selectedProduct?: Product;
   selectedBrand?: BrandName;
   selectedCategory?: 'all' | CategorySlug;
@@ -78,6 +79,7 @@ export interface StorefrontSeoInput {
 export function syncStorefrontSeo({
   view,
   siteSettings,
+  categories,
   selectedProduct,
   selectedBrand,
   selectedCategory = 'all',
@@ -199,7 +201,12 @@ export function syncStorefrontSeo({
     description = `Explore authentic factory-sealed ${selectedBrand} products in ${city}, ${country} on ${storeName} with official warranty and express delivery.`;
     keywords = `${selectedBrand} ${city}, ${selectedBrand} ${country}, official ${selectedBrand} store, ${storeName}`;
   } else if (view === 'categories') {
-    const cat = selectedCategory !== 'all' ? CATEGORIES.find((c) => c.slug === selectedCategory) : null;
+    const liveCategories = categories && categories.length > 0 ? categories : loadManagedCategories();
+    const cat =
+      selectedCategory !== 'all'
+        ? liveCategories.find((c) => c.slug === selectedCategory) ||
+          CATEGORIES.find((c) => c.slug === selectedCategory)
+        : null;
     title = cat ? `${cat.name} — ${storeName}` : `All Categories — ${storeName}`;
     description = cat
       ? `Browse ${cat.name} (${cat.subtitle}) on ${storeName} in ${city}, ${country}.`

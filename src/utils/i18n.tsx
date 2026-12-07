@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { STORAGE_KEYS, readStorage, writeStorage } from './marketplaceStorage';
+import { STORAGE_KEYS } from './marketplaceStorage';
 import {
   EXACT_FR,
   PATTERN_RULES,
@@ -204,13 +204,56 @@ function shouldSkipElement(el: Element | null): boolean {
   return Boolean(el.closest('[data-no-translate="true"]'));
 }
 
+function detectDeviceLanguage(): AppLanguage {
+  if (typeof navigator === 'undefined') return 'en';
+  const candidates: string[] = [];
+  if (Array.isArray(navigator.languages)) {
+    candidates.push(...navigator.languages);
+  }
+  if (typeof navigator.language === 'string') {
+    candidates.push(navigator.language);
+  }
+  for (const locale of candidates) {
+    const clean = String(locale || '').trim().toLowerCase();
+    if (!clean) continue;
+    if (clean.startsWith('fr')) return 'fr';
+    if (clean.startsWith('en')) return 'en';
+  }
+  return 'en';
+}
+
+function getDeviceOverrideKey(storageKey: string): string {
+  return `${storageKey}_device_override_v1`;
+}
+
+function readLocalLanguageOverride(storageKey: string): AppLanguage | null {
+  try {
+    const raw = localStorage.getItem(getDeviceOverrideKey(storageKey));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed === 'fr' || parsed === 'en') return parsed;
+    if (raw === 'fr' || raw === 'en') return raw;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalLanguageOverride(storageKey: string, next: AppLanguage): void {
+  try {
+    localStorage.setItem(getDeviceOverrideKey(storageKey), JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export const LanguageProvider: React.FC<{
   children: React.ReactNode;
   storageKey?: string;
 }> = ({ children, storageKey = STORAGE_KEYS.language }) => {
   const [lang, setLangState] = useState<AppLanguage>(() => {
-    const saved = readStorage<string>(storageKey, 'en');
-    return saved === 'fr' ? 'fr' : 'en';
+    const manualChoice = readLocalLanguageOverride(storageKey);
+    return manualChoice ?? detectDeviceLanguage();
   });
 
   const originalTextMapRef = useRef<WeakMap<Text, string>>(new WeakMap());
@@ -222,7 +265,8 @@ export const LanguageProvider: React.FC<{
   const setLang = useCallback(
     (next: AppLanguage) => {
       setLangState(next);
-      writeStorage(storageKey, next);
+      // Save strictly on this device's browser (never synced to cloud or other devices)
+      saveLocalLanguageOverride(storageKey, next);
     },
     [storageKey]
   );
@@ -230,14 +274,25 @@ export const LanguageProvider: React.FC<{
   const toggleLang = useCallback(() => {
     setLangState((prev) => {
       const next: AppLanguage = prev === 'en' ? 'fr' : 'en';
-      writeStorage(storageKey, next);
+      saveLocalLanguageOverride(storageKey, next);
       return next;
     });
   }, [storageKey]);
 
   const t = useCallback((enText: string) => translateText(enText, lang), [lang]);
 
-  // Keep language synced strictly within the same scope (Storefront OR Admin independently) + document.title
+  // Follow device/OS language changes automatically when the user hasn't picked a manual override on this device
+  useEffect(() => {
+    const handleDeviceLanguageChange = () => {
+      if (!readLocalLanguageOverride(storageKey)) {
+        setLangState(detectDeviceLanguage());
+      }
+    };
+    window.addEventListener('languagechange', handleDeviceLanguageChange);
+    return () => window.removeEventListener('languagechange', handleDeviceLanguageChange);
+  }, [storageKey]);
+
+  // Keep <html lang> and document.title synced locally on this tab without overriding other devices/tabs
   useEffect(() => {
     document.documentElement.lang = lang;
     if (lang === 'fr') {
@@ -252,16 +307,7 @@ export const LanguageProvider: React.FC<{
       document.title = originalTitleRef.current;
     }
     prevLangRef.current = lang;
-
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === storageKey) {
-        const next = readStorage<string>(storageKey, 'en');
-        setLangState(next === 'fr' ? 'fr' : 'en');
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, [lang, storageKey]);
+  }, [lang]);
 
   // Full non-destructive DOM text & attribute translation engine
   useEffect(() => {

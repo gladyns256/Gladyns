@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRANDS, CATEGORIES, PRODUCTS } from '../data/marketplace';
-import { BrandName, CategorySlug, Product } from '../types/marketplace';
+import { BrandInfo, BrandName, CategoryInfo, CategorySlug, Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { BrandMark } from './BrandMark';
 import { CustomSelect } from './CustomSelect';
@@ -23,6 +23,8 @@ import { formatFCFA } from '../utils/marketplaceStorage';
 
 interface ForYouPageProps {
   products?: Product[];
+  brands?: BrandInfo[];
+  categories?: CategoryInfo[];
   wishlistIds: string[];
   justAddedId: string | null;
   fcfaRate?: number;
@@ -40,6 +42,8 @@ type ForYouViewMode = 'gallery' | 'editorial';
 
 export const ForYouPage: React.FC<ForYouPageProps> = ({
   products,
+  brands,
+  categories,
   wishlistIds,
   justAddedId,
   fcfaRate = 605,
@@ -50,6 +54,8 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
   onSelectBrand,
 }) => {
   const catalogProducts = products ?? PRODUCTS;
+  const liveBrands = brands && brands.length > 0 ? brands : BRANDS;
+  const liveCategories = categories && categories.length > 0 ? categories : CATEGORIES;
 
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>('all');
   const [selectedBrand, setSelectedBrand] = useState<'all' | BrandName>('all');
@@ -59,7 +65,7 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
   const [localQuery, setLocalQuery] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
 
-  // Build complete category list (built-in + any admin-added custom categories)
+  // Build complete category list (Admin-managed categories + any product-derived custom categories)
   const categoryList = useMemo(() => {
     const counts = new Map<string, number>();
     const sampleImage = new Map<string, string>();
@@ -72,14 +78,14 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
     }
 
     const items: { slug: CategorySlug; name: string; image: string; count: number }[] =
-      CATEGORIES.map((c) => ({
+      liveCategories.map((c) => ({
         slug: c.slug,
         name: c.name,
-        image: c.image,
+        image: c.image || sampleImage.get(c.slug) || '',
         count: counts.get(c.slug) || 0,
       }));
 
-    const knownSlugs = new Set<string>(CATEGORIES.map((c) => c.slug));
+    const knownSlugs = new Set<string>(liveCategories.map((c) => c.slug));
     for (const [slug, count] of counts.entries()) {
       if (!knownSlugs.has(slug)) {
         items.push({
@@ -90,10 +96,10 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
         });
       }
     }
-    return items.filter((c) => c.count > 0);
-  }, [catalogProducts]);
+    return items;
+  }, [catalogProducts, liveCategories]);
 
-  // Build complete brand list (built-in + any admin-added custom brands)
+  // Build complete brand list (Admin-managed brands + any product-derived custom brands)
   const brandList = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of catalogProducts) {
@@ -102,23 +108,21 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
 
     const orderedNames: BrandName[] = [];
     const seen = new Set<string>();
-    for (const b of BRANDS) {
-      if (counts.has(b.name)) {
-        orderedNames.push(b.name);
-        seen.add(b.name);
-      }
+    for (const b of liveBrands) {
+      orderedNames.push(b.name);
+      seen.add(b.name.toLowerCase());
     }
     for (const bName of counts.keys()) {
-      if (!seen.has(bName)) {
+      if (!seen.has(bName.toLowerCase())) {
         orderedNames.push(bName as BrandName);
-        seen.add(bName);
+        seen.add(bName.toLowerCase());
       }
     }
     return orderedNames.map((name) => ({
       name,
       count: counts.get(name) || 0,
     }));
-  }, [catalogProducts]);
+  }, [catalogProducts, liveBrands]);
 
   // Filtered + Sorted complete catalog (ALL products in the web displayed here with zero cap)
   const displayedProducts = useMemo(() => {

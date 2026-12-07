@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { BRANDS } from '../data/marketplace';
 import {
+  BrandInfo,
   BrandName,
   BrandSectionBanner,
   CustomBrandSection,
@@ -19,11 +20,12 @@ import {
 } from '../types/marketplace';
 import { BrandMark } from './BrandMark';
 import { ResilientImage } from './ResilientImage';
-import { formatFCFA } from '../utils/marketplaceStorage';
+import { formatFCFA, loadManagedBrands } from '../utils/marketplaceStorage';
 
 interface BrandSpotlightSectionProps {
   section: CustomBrandSection;
   brandProducts: Product[];
+  brands?: BrandInfo[];
   wishlistIds: string[];
   justAddedId: string | null;
   onAddToCart: (product: Product) => void;
@@ -94,6 +96,7 @@ const THEME_TOKENS = {
 export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
   section,
   brandProducts,
+  brands,
   wishlistIds,
   justAddedId,
   onAddToCart,
@@ -108,10 +111,16 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
   const [bannerIndex, setBannerIndex] = useState(0);
   const [bannerPaused, setBannerPaused] = useState(false);
 
-  const brandInfo = useMemo(
-    () => BRANDS.find((b) => b.name === section.brand) || BRANDS[0],
-    [section.brand]
-  );
+  const brandInfo = useMemo(() => {
+    const pool = brands && brands.length > 0 ? brands : loadManagedBrands();
+    const targetLower = section.brand.toLowerCase();
+    return (
+      pool.find((b) => b.name.toLowerCase() === targetLower) ||
+      BRANDS.find((b) => b.name.toLowerCase() === targetLower) ||
+      pool[0] ||
+      BRANDS[0]
+    );
+  }, [brands, section.brand]);
 
   // Strictly enforce brand-only products (ALL products in that brand, zero truncation)
   const strictBrandProducts = useMemo(

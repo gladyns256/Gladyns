@@ -12,8 +12,10 @@ import {
 } from './data/marketplace';
 import {
   AppView,
+  BrandInfo,
   BrandName,
   CartItem,
+  CategoryInfo,
   CategorySlug,
   CustomBrandSection,
   CustomerAccount,
@@ -78,6 +80,8 @@ import {
   loadCustomProducts,
   loadDeletedProductIds,
   loadHeroAds,
+  loadManagedBrands,
+  loadManagedCategories,
   loadManagedReviews,
   loadNormalizedCustomers,
   loadNormalizedNotifications,
@@ -149,6 +153,12 @@ export default function App() {
   // Admin-Created Exclusive Brand Home Sections (Synced Live with /admin.html)
   const [brandSections, setBrandSections] = useState<CustomBrandSection[]>(() =>
     loadBrandSections()
+  );
+
+  // Admin-Managed Brands & Categories (Synced Live with Admin & Supabase Cloud)
+  const [managedBrands, setManagedBrands] = useState<BrandInfo[]>(() => loadManagedBrands());
+  const [managedCategories, setManagedCategories] = useState<CategoryInfo[]>(() =>
+    loadManagedCategories()
   );
 
   // Admin Stock / Availability & Quantity Overrides (Synced Live with /admin.html)
@@ -508,6 +518,8 @@ export default function App() {
       if (e.key === STORAGE_KEYS.deletedProductIds) setDeletedProductIds(loadDeletedProductIds());
       if (e.key === STORAGE_KEYS.productOverrides) setProductOverrides(loadProductOverrides());
       if (e.key === STORAGE_KEYS.brandSections) setBrandSections(loadBrandSections());
+      if (e.key === STORAGE_KEYS.brands) setManagedBrands(loadManagedBrands());
+      if (e.key === STORAGE_KEYS.categories) setManagedCategories(loadManagedCategories());
       if (e.key === STORAGE_KEYS.stockOverrides) setStockOverrides(loadStockOverrides());
       if (e.key === STORAGE_KEYS.stockQuantities) setStockQuantities(loadStockQuantities());
       if (e.key === STORAGE_KEYS.heroAds) setHeroAds(loadHeroAds());
@@ -524,6 +536,8 @@ export default function App() {
       setSiteSettings(loadSiteSettings());
       setHeroAds(loadHeroAds());
       setBrandSections(loadBrandSections());
+      setManagedBrands(loadManagedBrands());
+      setManagedCategories(loadManagedCategories());
       setManagedReviews(loadManagedReviews());
       setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, false));
     };
@@ -545,11 +559,12 @@ export default function App() {
     syncStorefrontSeo({
       view: currentView,
       siteSettings,
+      categories: managedCategories,
       selectedProduct: resolvedSelectedProduct,
       selectedBrand,
       selectedCategory,
     });
-  }, [siteSettings, currentView, resolvedSelectedProduct, selectedBrand, selectedCategory]);
+  }, [siteSettings, managedCategories, currentView, resolvedSelectedProduct, selectedBrand, selectedCategory]);
 
   // Hydrate shared catalog/settings/orders from Supabase and subscribe to live realtime updates
   useEffect(() => {
@@ -566,6 +581,8 @@ export default function App() {
       if (keys.has(STORAGE_KEYS.deletedProductIds)) setDeletedProductIds(loadDeletedProductIds());
       if (keys.has(STORAGE_KEYS.productOverrides)) setProductOverrides(loadProductOverrides());
       if (keys.has(STORAGE_KEYS.brandSections)) setBrandSections(loadBrandSections());
+      if (keys.has(STORAGE_KEYS.brands)) setManagedBrands(loadManagedBrands());
+      if (keys.has(STORAGE_KEYS.categories)) setManagedCategories(loadManagedCategories());
       if (keys.has(STORAGE_KEYS.stockOverrides)) setStockOverrides(loadStockOverrides());
       if (keys.has(STORAGE_KEYS.stockQuantities)) setStockQuantities(loadStockQuantities());
       if (keys.has(STORAGE_KEYS.heroAds)) setHeroAds(loadHeroAds());
@@ -763,7 +780,9 @@ export default function App() {
         `${resolvedSelectedProduct.brand} ${resolvedSelectedProduct.name} (${formatFCFA(resolvedSelectedProduct.price, siteSettings.fcfaRate)})`
       );
     } else if (currentView === 'categories') {
-      const cat = CATEGORIES.find((c) => c.slug === selectedCategory);
+      const cat =
+        managedCategories.find((c) => c.slug === selectedCategory) ||
+        CATEGORIES.find((c) => c.slug === selectedCategory);
       logStorefrontEvent(
         'navigation',
         'Browsed Category',
@@ -1492,6 +1511,8 @@ export default function App() {
         isCartOpen={cartDrawerOpen}
         searchQuery={searchQuery}
         products={allProducts}
+        brands={managedBrands}
+        categories={managedCategories}
         wishlistIds={wishlistIds}
         onSearchChange={setSearchQuery}
         onSearchSubmit={recordSearchMatches}
@@ -1550,6 +1571,8 @@ export default function App() {
           <div className="skeleton-reveal">
             <HomeView
               products={allProducts}
+              brands={managedBrands}
+              categories={managedCategories}
               brandSections={brandSections}
               heroAds={heroAds}
               wishlistIds={wishlistIds}
@@ -1575,6 +1598,8 @@ export default function App() {
           <div className="skeleton-reveal">
             <ForYouPage
               products={allProducts}
+              brands={managedBrands}
+              categories={managedCategories}
               wishlistIds={wishlistIds}
               justAddedId={justAddedId}
               fcfaRate={siteSettings.fcfaRate}
@@ -1592,6 +1617,8 @@ export default function App() {
           <div className="skeleton-reveal">
             <CategoryExplorerPage
               products={allProducts}
+              brands={managedBrands}
+              categories={managedCategories}
               initialCategory={selectedCategory}
               onCategoryChange={handleCategoryExplorerChange}
               searchQuery={searchQuery}
@@ -1612,6 +1639,8 @@ export default function App() {
           <div className="skeleton-reveal">
             <BrandsDirectoryPage
               products={allProducts}
+              brands={managedBrands}
+              categories={managedCategories}
               searchQuery={searchQuery}
               onClearSearch={() => setSearchQuery('')}
               onSelectBrand={navigateToBrand}
@@ -1629,6 +1658,8 @@ export default function App() {
           <div className="skeleton-reveal">
             <BrandStorefrontPage
               products={allProducts}
+              brands={managedBrands}
+              categories={managedCategories}
               brandName={selectedBrand}
               onBackBrands={() => navigateTo('brands')}
               wishlistIds={wishlistIds}
@@ -1644,6 +1675,8 @@ export default function App() {
           <div className="skeleton-reveal">
             <HotDealsPage
               products={availableProducts}
+              brands={managedBrands}
+              categories={managedCategories}
               onBackHome={() => navigateTo('home')}
               wishlistIds={wishlistIds}
               justAddedId={justAddedId}
@@ -1659,6 +1692,8 @@ export default function App() {
           <div className="skeleton-reveal">
             <NewArrivalsPage
               products={availableProducts}
+              brands={managedBrands}
+              categories={managedCategories}
               onBackHome={() => navigateTo('home')}
               wishlistIds={wishlistIds}
               justAddedId={justAddedId}
@@ -1675,6 +1710,7 @@ export default function App() {
           <div className="skeleton-reveal">
             <UnavailablePage
               products={allProducts}
+              categories={managedCategories}
               restockAlertIds={restockAlertIds}
               wishlistIds={wishlistIds}
               justAddedId={justAddedId}
@@ -1836,6 +1872,9 @@ export default function App() {
         {currentView === 'about' && (
           <AboutUsPage
             siteSettings={siteSettings}
+            brands={managedBrands}
+            categories={managedCategories}
+            products={allProducts}
             onNavigate={(view) => {
               if (view === 'categories') setSelectedCategory('all');
               navigateTo(view);

@@ -16,7 +16,14 @@ import {
   Link2,
 } from 'lucide-react';
 import { BRANDS, CATEGORIES, PRODUCTS } from '../data/marketplace';
-import { BrandName, CategorySlug, Product, SeasonalEventId } from '../types/marketplace';
+import {
+  BrandInfo,
+  BrandName,
+  CategoryInfo,
+  CategorySlug,
+  Product,
+  SeasonalEventId,
+} from '../types/marketplace';
 import { BrandMark, VerifiedBadge } from './BrandMark';
 import { CatalogProductCard, HotDealCard, NewArrivalCard } from './MarketplaceCard';
 import { ResilientImage } from './ResilientImage';
@@ -29,6 +36,8 @@ import { ProductGridSkeleton } from './StorefrontSkeletons';
 
 interface SharedPageProps {
   products?: Product[];
+  brands?: BrandInfo[];
+  categories?: CategoryInfo[];
   wishlistIds: string[];
   justAddedId: string | null;
   onAddToCart: (product: Product) => void;
@@ -78,6 +87,8 @@ interface CategoryExplorerProps extends SharedPageProps {
 
 export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
   products,
+  brands,
+  categories,
   initialCategory,
   onCategoryChange,
   searchQuery,
@@ -92,6 +103,8 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
 }) => {
   const isBlackFriday = activeSeasonalEvent === 'black_friday';
   const catalogProducts = products ?? PRODUCTS;
+  const liveBrands = brands ?? BRANDS;
+  const liveCategories = categories ?? CATEGORIES;
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>(initialCategory);
   const [selectedBrands, setSelectedBrands] = useState<BrandName[]>([]);
   const [maxPrice, setMaxPrice] = useState<number>(2000);
@@ -173,8 +186,8 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
 
   // When viewing All Categories: group cleanly A–Z by Category (A: Audio & Headphones, F: Fashion & Watches, etc.)
   const categoryLetterGroups = useMemo(() => {
-    const map = new Map<string, { category: (typeof CATEGORIES)[number]; products: Product[] }[]>();
-    const sortedCats = [...CATEGORIES].sort((a, b) => a.name.localeCompare(b.name));
+    const map = new Map<string, { category: CategoryInfo; products: Product[] }[]>();
+    const sortedCats = [...liveCategories].sort((a, b) => a.name.localeCompare(b.name));
     for (const cat of sortedCats) {
       const catProducts = filtered
         .filter((p) => p.category === cat.slug)
@@ -186,12 +199,12 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
       else map.set(letter, [{ category: cat, products: catProducts }]);
     }
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filtered]);
+  }, [filtered, liveCategories]);
 
   // When focused on one Category: group cleanly A–Z by Brand inside that Category
   const focusedBrandLetterGroups = useMemo(() => {
-    const map = new Map<string, { brand: (typeof BRANDS)[number]; products: Product[] }[]>();
-    const sortedBrands = [...BRANDS].sort((a, b) => a.name.localeCompare(b.name));
+    const map = new Map<string, { brand: BrandInfo; products: Product[] }[]>();
+    const sortedBrands = [...liveBrands].sort((a, b) => a.name.localeCompare(b.name));
     for (const brand of sortedBrands) {
       const brandProducts = filtered
         .filter((p) => p.brand === brand.name)
@@ -203,7 +216,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
       else map.set(letter, [{ brand, products: brandProducts }]);
     }
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filtered]);
+  }, [filtered, liveBrands]);
 
   const activeLettersList = useMemo(() => {
     if (selectedCategory === 'all') {
@@ -255,10 +268,10 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
 
   const slideCategories: { slug: 'all' | CategorySlug; name: string; count: number; image?: string }[] = [
     { slug: 'all', name: 'All Categories', count: catalogProducts.length },
-    ...CATEGORIES.map((cat) => ({
+    ...liveCategories.map((cat) => ({
       slug: cat.slug,
       name: cat.name,
-      count: categoryCounts[cat.slug] || cat.itemCount,
+      count: categoryCounts[cat.slug] ?? 0,
       image: cat.image,
     })),
   ];
@@ -266,7 +279,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
   const activeCategoryInfo =
     selectedCategory === 'all'
       ? null
-      : CATEGORIES.find((c) => c.slug === selectedCategory) || null;
+      : liveCategories.find((c) => c.slug === selectedCategory) || null;
 
   const categoryHeroImages = useMemo<HeroSlideImage[]>(() => {
     if (activeCategoryInfo) {
@@ -277,8 +290,8 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
       ];
       return imgs.filter((item, idx, arr) => arr.findIndex((x) => x.src === item.src) === idx);
     }
-    return CATEGORIES.map((c) => ({ src: c.image, alt: c.name }));
-  }, [activeCategoryInfo, catalogProducts]);
+    return liveCategories.map((c) => ({ src: c.image, alt: c.name }));
+  }, [activeCategoryInfo, catalogProducts, liveCategories]);
 
   return (
     <div>
@@ -328,7 +341,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
               isBlackFriday ? 'text-zinc-300' : 'text-blue-100/90'
             }`}
           >
-            <span>{CATEGORIES.length} Departments</span>
+            <span>{liveCategories.length} Departments</span>
             <span aria-hidden="true">·</span>
             <span>{filtered.length} Matching Products</span>
             <span aria-hidden="true">·</span>
@@ -402,7 +415,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                   setActiveLetter(null);
                 }}
                 className={`group relative shrink-0 w-[205px] sm:w-[230px] h-[112px] rounded-2xl overflow-hidden text-left p-4 flex flex-col justify-between bg-gradient-to-br ${
-                  CATEGORY_COLORS[item.slug]
+                  CATEGORY_COLORS[item.slug] || 'from-[#1D4ED8] via-blue-700 to-indigo-700'
                 } text-white snap-start transition-all duration-200 cursor-pointer ${
                   isActive ? 'ring-3 ring-[#1D4ED8] ring-offset-2' : 'opacity-90 hover:opacity-100'
                 }`}
@@ -498,7 +511,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                 Brands
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {BRANDS.map((brand) => {
+                {liveBrands.map((brand) => {
                   const active = selectedBrands.includes(brand.name);
                   return (
                     <button
@@ -823,6 +836,8 @@ interface BrandsDirectoryProps extends SharedPageProps {
 
 export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
   products,
+  brands,
+  categories,
   searchQuery,
   onClearSearch,
   onSelectBrand,
@@ -833,6 +848,8 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
   onOpenProduct,
 }) => {
   const catalogProducts = products ?? PRODUCTS;
+  const liveBrands = brands ?? BRANDS;
+  const liveCategories = categories ?? CATEGORIES;
   const [selectedBrandFilter, setSelectedBrandFilter] = useState<'all' | BrandName>('all');
   const [catFilter, setCatFilter] = useState<'all' | CategorySlug>('all');
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
@@ -840,14 +857,14 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
   const brandSliderRef = useRef<HTMLDivElement>(null);
 
   const alphaBrands = useMemo(
-    () => [...BRANDS].sort((a, b) => a.name.localeCompare(b.name)),
-    []
+    () => [...liveBrands].sort((a, b) => a.name.localeCompare(b.name)),
+    [liveBrands]
   );
 
   // Build A–Z letter groups where each letter contains its matching Brands and each Brand lists its products
   const letterBrandGroups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const map = new Map<string, { brand: (typeof BRANDS)[number]; products: Product[] }[]>();
+    const map = new Map<string, { brand: BrandInfo; products: Product[] }[]>();
 
     for (const brand of alphaBrands) {
       if (selectedBrandFilter !== 'all' && brand.name !== selectedBrandFilter) continue;
@@ -866,7 +883,9 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
         return true;
       }).sort((a, b) => a.name.localeCompare(b.name));
 
-      if (brandProducts.length === 0) continue;
+      const brandNameMatchesQuery = !q || brand.name.toLowerCase().includes(q);
+      // Show newly added custom brands even before their first product is added (when no category filter excludes them)
+      if (brandProducts.length === 0 && (catFilter !== 'all' || !brandNameMatchesQuery)) continue;
 
       const letter = brand.name.charAt(0).toUpperCase();
       const entry = { brand, products: brandProducts };
@@ -876,7 +895,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
     }
 
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [alphaBrands, selectedBrandFilter, catFilter, searchQuery]);
+  }, [alphaBrands, catalogProducts, selectedBrandFilter, catFilter, searchQuery]);
 
   const jumpToBrandLetter = (letter: string | null) => {
     setActiveLetter(letter);
@@ -935,7 +954,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
             Shop factory-sealed gear directly from 12 authorized global tech, audio, display, and lifestyle brands with full official warranty.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-blue-100/90 tabular-nums">
-            <span>{BRANDS.length} Verified Brands</span>
+            <span>{liveBrands.length} Verified Brands</span>
             <span aria-hidden="true">·</span>
             <span>{catalogProducts.length} Official Products</span>
             <span aria-hidden="true">·</span>
@@ -989,7 +1008,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
           }`}
         >
           <span className="text-[11px] font-bold uppercase tracking-wider text-white/80 tabular-nums">
-            {BRANDS.length} Brands
+            {liveBrands.length} Brands
           </span>
           <span className="font-display text-lg font-extrabold">All Official Brands</span>
         </button>
@@ -1006,7 +1025,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
                 setActiveLetter(null);
               }}
               className={`shrink-0 w-[195px] sm:w-[215px] h-[108px] rounded-2xl p-4 text-left flex flex-col justify-between bg-gradient-to-br ${
-                BRAND_COLORS[brand.name]
+                BRAND_COLORS[brand.name] || brand.heroGradient || 'from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB]'
               } text-white snap-start transition-all cursor-pointer ${
                 isActive ? 'ring-3 ring-[#1D4ED8] ring-offset-2' : 'opacity-90 hover:opacity-100'
               }`}
@@ -1040,7 +1059,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
               onChange={(val) => setCatFilter(val as 'all' | CategorySlug)}
               options={[
                 { value: 'all', label: 'All Categories', description: 'Show every official department' },
-                ...CATEGORIES.map((c) => ({
+                ...liveCategories.map((c) => ({
                   value: c.slug,
                   label: c.name,
                   description: c.subtitle,
@@ -1204,6 +1223,8 @@ interface BrandStorefrontProps extends SharedPageProps {
 
 export const BrandStorefrontPage: React.FC<BrandStorefrontProps> = ({
   products,
+  brands,
+  categories,
   brandName,
   onBackBrands,
   wishlistIds,
@@ -1213,7 +1234,19 @@ export const BrandStorefrontPage: React.FC<BrandStorefrontProps> = ({
   onOpenProduct,
 }) => {
   const catalogProducts = products ?? PRODUCTS;
-  const brand = BRANDS.find((b) => b.name === brandName) || BRANDS[0];
+  const liveBrands = brands ?? BRANDS;
+  const liveCategories = categories ?? CATEGORIES;
+  const brand =
+    liveBrands.find((b) => b.name.toLowerCase() === brandName.toLowerCase()) ||
+    liveBrands[0] || {
+      name: brandName,
+      tagline: `Official ${brandName} Storefront`,
+      description: `Shop verified factory-sealed ${brandName} products with official warranty.`,
+      heroGradient: 'from-[#0F2A6B] via-[#1D4ED8] to-[#3B82F6]',
+      accentColor: '#1D4ED8',
+      founded: 'Official Flagship Store',
+      productCount: 0,
+    };
   const [catFilter, setCatFilter] = useState<'all' | CategorySlug>('all');
 
   const brandProducts = useMemo(() => {
@@ -1223,8 +1256,8 @@ export const BrandStorefrontPage: React.FC<BrandStorefrontProps> = ({
 
   const availableCats = useMemo(() => {
     const slugs = new Set(catalogProducts.filter((p) => p.brand === brand.name).map((p) => p.category));
-    return CATEGORIES.filter((c) => slugs.has(c.slug));
-  }, [brand.name, catalogProducts]);
+    return liveCategories.filter((c) => slugs.has(c.slug));
+  }, [brand.name, catalogProducts, liveCategories]);
 
   const brandMoreToLove = useMemo(() => {
     const others = catalogProducts.filter((p) => p.brand !== brand.name);
@@ -1665,6 +1698,7 @@ interface NewArrivalsPageProps extends SharedPageProps {
 
 export const NewArrivalsPage: React.FC<NewArrivalsPageProps> = ({
   products,
+  categories,
   onBackHome,
   wishlistIds,
   justAddedId,
@@ -1676,6 +1710,7 @@ export const NewArrivalsPage: React.FC<NewArrivalsPageProps> = ({
 }) => {
   const isBlackFriday = activeSeasonalEvent === 'black_friday';
   const catalogProducts = products ?? PRODUCTS;
+  const liveCategories = categories ?? CATEGORIES;
   const [catFilter, setCatFilter] = useState<'all' | CategorySlug>('all');
 
   const arrivals = useMemo(() => {
@@ -1761,7 +1796,7 @@ export const NewArrivalsPage: React.FC<NewArrivalsPageProps> = ({
           >
             All New Arrivals
           </button>
-          {CATEGORIES.map((cat) => (
+          {liveCategories.map((cat) => (
             <button
               key={cat.slug}
               type="button"

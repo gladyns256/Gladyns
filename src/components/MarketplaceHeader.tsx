@@ -40,7 +40,9 @@ import {
 } from 'lucide-react';
 import {
   AppView,
+  BrandInfo,
   BrandName,
+  CategoryInfo,
   CategorySlug,
   NotificationItem,
   Product,
@@ -69,6 +71,8 @@ interface MarketplaceHeaderProps {
   isCartOpen?: boolean;
   searchQuery: string;
   products: Product[];
+  brands?: BrandInfo[];
+  categories?: CategoryInfo[];
   wishlistIds: string[];
   onSearchChange: (q: string) => void;
   onSearchSubmit?: (q: string) => void;
@@ -100,6 +104,8 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
   isCartOpen = false,
   searchQuery,
   products,
+  brands,
+  categories,
   wishlistIds,
   onSearchChange,
   onSearchSubmit,
@@ -2511,6 +2517,8 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
         isOpen={searchOverlayOpen}
         searchQuery={searchQuery}
         products={products}
+        brands={brands}
+        categories={categories}
         wishlistIds={wishlistIds}
         customerId={customerId}
         onSearchChange={onSearchChange}

@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRANDS, CATEGORIES } from '../data/marketplace';
-import { BrandName, CategorySlug, Product } from '../types/marketplace';
+import { BrandInfo, BrandName, CategoryInfo, CategorySlug, Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { formatFCFA } from '../utils/marketplaceStorage';
 
@@ -24,6 +24,8 @@ interface FullPageSearchOverlayProps {
   isOpen: boolean;
   searchQuery: string;
   products: Product[];
+  brands?: BrandInfo[];
+  categories?: CategoryInfo[];
   wishlistIds: string[];
   customerId?: string;
   onSearchChange: (q: string) => void;
@@ -182,6 +184,8 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
   isOpen,
   searchQuery,
   products,
+  brands,
+  categories,
   wishlistIds,
   customerId,
   onSearchChange,
@@ -194,6 +198,8 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
   onAddToCart,
   onToggleWishlist,
 }) => {
+  const liveBrands = brands && brands.length > 0 ? brands : BRANDS;
+  const liveCategories = categories && categories.length > 0 ? categories : CATEGORIES;
   const inputRef = useRef<HTMLInputElement>(null);
   const latestQueryRef = useRef(searchQuery);
   const pushedHistoryRef = useRef(false);
@@ -370,7 +376,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
       .map((s) => s.product)
       .slice(0, 24);
 
-    const brands = BRANDS.filter(
+    const brands = liveBrands.filter(
       (b) =>
         b.name.toLowerCase().includes(trimmedLower) ||
         b.tagline.toLowerCase().includes(trimmedLower) ||
@@ -382,7 +388,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
       relatedProducts: softPool,
       matchedBrands: brands,
     };
-  }, [products, trimmed, trimmedLower]);
+  }, [products, trimmed, trimmedLower, liveBrands]);
 
   const unavailableCount = useMemo(
     () => products.filter((p) => !p.inStock || p.stockCount <= 0).length,
@@ -732,7 +738,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                       Explore Categories
                     </h2>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                      {CATEGORIES.map((cat) => (
+                      {liveCategories.map((cat) => (
                         <button
                           key={cat.slug}
                           type="button"

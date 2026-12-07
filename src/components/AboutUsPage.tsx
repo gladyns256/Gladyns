@@ -13,8 +13,8 @@ import {
   Globe2,
   MapPin,
 } from 'lucide-react';
-import { BRANDS, PRODUCTS } from '../data/marketplace';
-import { AppView, BrandName, SiteSettings } from '../types/marketplace';
+import { BRANDS, CATEGORIES, PRODUCTS } from '../data/marketplace';
+import { AppView, BrandInfo, BrandName, CategoryInfo, Product, SiteSettings } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { BrandMark } from './BrandMark';
 import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
@@ -30,6 +30,9 @@ const ABOUT_HERO_IMAGES: HeroSlideImage[] = [
 
 interface AboutUsPageProps {
   siteSettings?: SiteSettings;
+  brands?: BrandInfo[];
+  categories?: CategoryInfo[];
+  products?: Product[];
   onNavigate: (view: AppView) => void;
   onSelectBrand: (brand: BrandName) => void;
   onOpenTrackOrder: () => void;
@@ -79,11 +82,17 @@ const JOURNEY_STEPS = [
 
 export const AboutUsPage: React.FC<AboutUsPageProps> = ({
   siteSettings,
+  brands,
+  categories,
+  products,
   onNavigate,
   onSelectBrand,
   onOpenTrackOrder,
   onBackHome,
 }) => {
+  const liveBrands = brands && brands.length > 0 ? brands : BRANDS;
+  const liveCategories = categories && categories.length > 0 ? categories : CATEGORIES;
+  const liveProducts = products && products.length > 0 ? products : PRODUCTS;
   const storeName = siteSettings?.storeName || 'Gladyns Marketplace';
   const aboutHeadline =
     siteSettings !== undefined
@@ -177,7 +186,7 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8 sm:py-10 grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
           <div>
             <p className="font-display text-3xl sm:text-4xl font-extrabold text-[#1D4ED8] tabular-nums">
-              {BRANDS.length}
+              {liveBrands.length}
             </p>
             <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1">
               Official Brand Stores
@@ -187,12 +196,12 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
 
           <div>
             <p className="font-display text-3xl sm:text-4xl font-extrabold text-slate-900 tabular-nums">
-              {PRODUCTS.length}+
+              {liveProducts.length}+
             </p>
             <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1">
               Curated Flagship Items
             </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Handpicked across 6 categories</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Handpicked across {liveCategories.length} categories</p>
           </div>
 
           <div>
@@ -372,7 +381,7 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
               Trusted Ecosystem
             </p>
             <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              Our {BRANDS.length} Official Brand Partners
+              Our {liveBrands.length} Official Brand Partners
             </h2>
           </div>
           <button
@@ -386,7 +395,7 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-          {BRANDS.map((brand) => (
+          {liveBrands.map((brand) => (
             <button
               key={brand.name}
               type="button"
