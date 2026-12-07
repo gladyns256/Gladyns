@@ -264,6 +264,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   const [urlInput, setUrlInput] = useState('');
   const [previewImgIdx, setPreviewImgIdx] = useState<number>(0);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const activeSpecTemplate = useMemo(
@@ -447,6 +449,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setActiveSlotIdx(0);
     setPreviewImgIdx(0);
     setUrlInput('');
+    setFormError(null);
     setMode('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -518,6 +521,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setActiveSlotIdx(0);
     setPreviewImgIdx(0);
     setUrlInput('');
+    setFormError(null);
     setMode('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -580,6 +584,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     e.target.value = '';
     if (!file) return;
     const slotTarget = activeSlotIdx;
+    setUploadingImage(true);
+    setFormError(null);
     setStatusBanner('Uploading product image to Cloudinary...');
     try {
       const cloudUrl = await uploadImageFileToCloudinary(file, 'products');
@@ -589,6 +595,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       setStatusBanner(
         err instanceof Error ? `Upload failed: ${err.message}` : 'Cloudinary upload failed.'
       );
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -643,11 +651,20 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     window.setTimeout(() => setCopiedIdType((prev) => (prev === kind ? null : prev)), 1500);
   };
 
+  // Parse any FCFA entry cleanly (handles "299000", "299 000", "299,000", "299.000", "299 000 FCFA")
+  const parseNumericDigits = (raw: string): number => {
+    const digitsOnly = String(raw || '').replace(/[^0-9]/g, '');
+    if (!digitsOnly) return 0;
+    const num = Number(digitsOnly);
+    return Number.isFinite(num) ? Math.round(num) : 0;
+  };
+
   // Pricing Computations (Direct Côte d'Ivoire FCFA)
-  const parsedPriceFcfa = Math.max(100, Math.round(Number(prodPrice) || 0));
-  const rawOrigFcfa = Math.round(Number(prodOriginalPrice));
+  const rawPriceFcfa = parseNumericDigits(prodPrice);
+  const parsedPriceFcfa = rawPriceFcfa > 0 ? rawPriceFcfa : 0;
+  const rawOrigFcfa = parseNumericDigits(prodOriginalPrice);
   const parsedOriginalFcfa =
-    Number.isFinite(rawOrigFcfa) && rawOrigFcfa > parsedPriceFcfa ? rawOrigFcfa : undefined;
+    rawOrigFcfa > parsedPriceFcfa && parsedPriceFcfa > 0 ? rawOrigFcfa : undefined;
   const computedDiscount =
     parsedOriginalFcfa && parsedOriginalFcfa > parsedPriceFcfa
       ? Math.round(((parsedOriginalFcfa - parsedPriceFcfa) / parsedOriginalFcfa) * 100)
@@ -666,12 +683,24 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!prodName.trim()) return;
+    setFormError(null);
 
-    const finalPriceFcfa = Math.max(100, Math.round(Number(prodPrice) || 50000));
-    const origFcfaNum = Math.round(Number(prodOriginalPrice));
+    if (!prodName.trim()) {
+      setFormError('Please enter a Product Name before saving.');
+      return;
+    }
+    if (rawPriceFcfa <= 0) {
+      setFormError('Please enter a valid Selling Price in FCFA (e.g. 25000).');
+      return;
+    }
+    if (uploadingImage) {
+      setFormError('Please wait a moment for the image upload to finish before saving.');
+      return;
+    }
+
+    const finalPriceFcfa = Math.max(1, rawPriceFcfa);
     const finalOriginalFcfa =
-      Number.isFinite(origFcfaNum) && origFcfaNum > finalPriceFcfa ? origFcfaNum : undefined;
+      rawOrigFcfa > finalPriceFcfa ? rawOrigFcfa : undefined;
     const finalDiscount =
       finalOriginalFcfa && finalOriginalFcfa > finalPriceFcfa
         ? Math.round(((finalOriginalFcfa - finalPriceFcfa) / finalOriginalFcfa) * 100)
@@ -682,7 +711,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
     const cleanGallery = galleryImages.filter(Boolean).slice(0, 4);
     const primaryImg = cleanGallery[0] || CURATED_STUDIO_IMAGES[0].src;
-    const finalStockCount = prodInStock ? Math.max(1, Number(prodStockCount) || 18) : 0;
+    const parsedStockNum = parseNumericDigits(prodStockCount);
+    const finalStockCount = prodInStock ? Math.max(1, parsedStockNum || 18) : 0;
     const finalBarcode = prodBarcode.trim() || generateEAN13Barcode();
     const finalSku = prodSku.trim() || generateStructuredSKU(prodBrand, prodCategory);
 
@@ -1077,7 +1107,30 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
         </span>
       </div>
 
-      <form onSubmit={handleSubmitForm} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {statusBanner && (
+        <div
+          className={`rounded-2xl border px-5 py-3 flex items-center justify-between gap-3 text-xs font-semibold ${
+            statusBanner.toLowerCase().includes('fail')
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-blue-50 border-blue-200 text-[#1D4ED8]'
+          }`}
+        >
+          <span>{statusBanner}</span>
+          <button
+            type="button"
+            onClick={() => setStatusBanner(null)}
+            className="opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <form
+        noValidate
+        onSubmit={handleSubmitForm}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+      >
         {/* LEFT 7 COLS: Clean Structured Form Sections */}
         <div className="lg:col-span-7 space-y-5">
           {/* Card 1: Core Product Identity & Tagline Dropdown */}
@@ -1629,12 +1682,13 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                   Selling Price (FCFA)
                 </label>
                 <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  required
+                  type="text"
+                  inputMode="numeric"
                   value={prodPrice}
-                  onChange={(e) => setProdPrice(e.target.value)}
+                  onChange={(e) => {
+                    setProdPrice(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="e.g. 299000"
                   className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-extrabold text-slate-900 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                 />
@@ -1645,9 +1699,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                   Original Price (FCFA)
                 </label>
                 <input
-                  type="number"
-                  min="0"
-                  step="1"
+                  type="text"
+                  inputMode="numeric"
                   value={prodOriginalPrice}
                   onChange={(e) => setProdOriginalPrice(e.target.value)}
                   placeholder="Optional compare price in FCFA"
@@ -1660,13 +1713,12 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                   Stock Quantity
                 </label>
                 <input
-                  type="number"
-                  min="0"
-                  step="1"
+                  type="text"
+                  inputMode="numeric"
                   value={prodStockCount}
                   onChange={(e) => {
                     setProdStockCount(e.target.value);
-                    setProdInStock(Number(e.target.value) > 0);
+                    setProdInStock(parseNumericDigits(e.target.value) > 0);
                   }}
                   className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-semibold text-slate-900 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                 />
@@ -1971,17 +2023,34 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             </div>
           </div>
 
+          {/* Inline Validation / Upload Feedback Right Above Save */}
+          {formError && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-xs font-semibold flex items-center justify-between gap-2">
+              <span>{formError}</span>
+              <button
+                type="button"
+                onClick={() => setFormError(null)}
+                className="text-rose-600 hover:text-rose-900 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Submit CTA */}
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
-              className="flex-1 min-w-[220px] h-12 px-6 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={uploadingImage}
+              className="flex-1 min-w-[220px] h-12 px-6 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               {editingProductId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               <span>
-                {editingProductId
-                  ? 'Save Product Changes'
-                  : 'Publish Product & Send Customer Alert'}
+                {uploadingImage
+                  ? 'Uploading Image to Cloudinary...'
+                  : editingProductId
+                    ? 'Save Product Changes'
+                    : 'Publish Product & Send Customer Alert'}
               </span>
             </button>
             <button
