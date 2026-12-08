@@ -1,15 +1,24 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { NextFunction, Request, Response } from 'express';
 import type webpushType from 'web-push';
 
-const require = createRequire(import.meta.url);
-const webpush = require('web-push') as typeof webpushType;
+let cachedWebPush: typeof webpushType | null = null;
+async function getWebPush(): Promise<typeof webpushType> {
+  if (cachedWebPush) return cachedWebPush;
+  const mod = (await import('web-push')) as unknown as {
+    default?: typeof webpushType;
+  } & typeof webpushType;
+  const resolved = (mod.default && typeof mod.default.generateVAPIDKeys === 'function'
+    ? mod.default
+    : mod) as typeof webpushType;
+  cachedWebPush = resolved;
+  return resolved;
+}
 import {
   BRANDS,
   CATEGORIES,
@@ -2206,6 +2215,7 @@ export function createApiApp(): express.Express {
       return cachedVapidKeys;
     }
 
+    const webpush = await getWebPush();
     const generated = webpush.generateVAPIDKeys();
     const fresh: StoredVapidKeys = {
       publicKey: generated.publicKey,
@@ -2254,7 +2264,7 @@ export function createApiApp(): express.Express {
     if (targets.length === 0) {
       return { sent: 0, failed: 0, pruned: 0 };
     }
-    const vapid = await getOrCreateVapidKeys();
+    const [vapid, webpush] = await Promise.all([getOrCreateVapidKeys(), getWebPush()]);
     webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
 
     const bodyJson = JSON.stringify({
