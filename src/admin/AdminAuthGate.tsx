@@ -29,6 +29,7 @@ import {
   registerAdminFingerprint,
 } from '../utils/adminAuth';
 import { LanguageToggle } from '../utils/i18n';
+import { PwaInstallButton } from '../components/PwaInstallPrompt';
 
 interface AdminAuthGateProps {
   storeName: string;
@@ -805,8 +806,13 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
             )}
           </div>
 
+          {/* Standalone Admin PWA Install CTA */}
+          <div className="mt-4 flex flex-col items-center gap-1.5">
+            <PwaInstallButton variant="admin" layout="pill" />
+          </div>
+
           {/* Quiet Footer Note */}
-          <p className="text-center text-[11px] text-slate-400 mt-5">
+          <p className="text-center text-[11px] text-slate-400 mt-4">
             {showMobileFingerprint
               ? 'Protected with server-verified encryption & mobile hardware biometric keys.'
               : 'Protected with server-verified scrypt encryption & session auto-lock.'}

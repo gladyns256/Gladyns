@@ -42,7 +42,17 @@ export interface SwNotificationPayload {
 const SEEN_TAGS_STORAGE_KEY = 'gladyns_sw_seen_notification_tags_v1';
 const MAX_SEEN_TAGS = 160;
 
-let swRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+const swRegistrationPromises = new Map<string, Promise<ServiceWorkerRegistration | null>>();
+
+function resolveServiceWorkerConfig(): { scriptUrl: string; scope: string } {
+  if (typeof window !== 'undefined') {
+    const p = window.location.pathname || '/';
+    if (p === '/admin' || p === '/admin.html' || p.startsWith('/admin/')) {
+      return { scriptUrl: '/admin-sw.js', scope: '/admin' };
+    }
+  }
+  return { scriptUrl: '/sw.js', scope: '/' };
+}
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -105,23 +115,29 @@ export function isServiceWorkerNotificationSupported(): boolean {
 }
 
 /**
- * Registers `/sw.js` once per page session and returns the active registration.
+ * Registers the isolated Service Worker once per route scope:
+ * - `/admin-sw.js` (`scope: '/admin'`) on Admin routes
+ * - `/sw.js` (`scope: '/'`) on Storefront routes
  */
 export function registerNotificationServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !window.isSecureContext) {
     return Promise.resolve(null);
   }
-  if (!swRegistrationPromise) {
-    swRegistrationPromise = navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
-      .then((reg) => {
-        // Trigger background check for updated SW without blocking
-        reg.update().catch(() => {});
-        return reg;
-      })
-      .catch(() => null);
-  }
-  return swRegistrationPromise;
+  const { scriptUrl, scope } = resolveServiceWorkerConfig();
+  const existing = swRegistrationPromises.get(scope);
+  if (existing) return existing;
+
+  const registrationPromise = navigator.serviceWorker
+    .register(scriptUrl, { scope })
+    .then((reg) => {
+      // Trigger background check for updated SW without blocking
+      reg.update().catch(() => {});
+      return reg;
+    })
+    .catch(() => null);
+
+  swRegistrationPromises.set(scope, registrationPromise);
+  return registrationPromise;
 }
 
 async function fetchPushPublicKeyAndCounts(): Promise<{

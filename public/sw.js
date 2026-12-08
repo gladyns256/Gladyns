@@ -8,10 +8,13 @@
  *  4. Deep-link routing on tap (`notificationclick`) straight to the product, order, or admin view
  */
 
-const SW_VERSION = 'gladyns-sw-v2';
-const DEFAULT_ICON = '/icon-192.png';
+const SW_VERSION = 'gladyns-sw-v3';
+const IS_ADMIN_SW =
+  typeof self.registration?.scope === 'string' &&
+  /\/admin\/?$/i.test(self.registration.scope);
+const DEFAULT_ICON = IS_ADMIN_SW ? '/admin-icon-192.png' : '/icon-192.png';
 const DEFAULT_BADGE = '/badge-96.png';
-const DEFAULT_URL = '/';
+const DEFAULT_URL = IS_ADMIN_SW ? '/admin' : '/';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -19,6 +22,29 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
+});
+
+// Network-first navigation handler with clean offline fallback so all mobile & desktop
+// browsers recognize both Customer (/) and Admin (/admin) as installable standalone PWAs.
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(
+    fetch(event.request).catch(
+      () =>
+        new Response(
+          `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${
+            IS_ADMIN_SW ? 'Gladyns Admin — Offline' : 'Gladyns Marketplace — Offline'
+          }</title><style>body{font-family:system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;margin:0;align-items:center;justify-content:center;background:${
+            IS_ADMIN_SW ? '#0F172A;color:#F8FAFC' : '#F4F8FF;color:#0F172A'
+          };padding:24px;text-align:center}.card{max-width:360px;padding:28px;border-radius:20px;background:${
+            IS_ADMIN_SW ? '#1E293B' : '#FFFFFF'
+          };box-shadow:0 20px 40px -20px rgba(15,23,42,.35)}button{margin-top:16px;padding:10px 20px;border:0;border-radius:12px;background:#1D4ED8;color:#fff;font-weight:700;cursor:pointer}</style></head><body><div class="card"><h2>You are offline</h2><p>Reconnect to the internet to continue using ${
+            IS_ADMIN_SW ? 'Gladyns Admin' : 'Gladyns Marketplace'
+          }.</p><button onclick="location.reload()">Try Again</button></div></body></html>`,
+          { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        )
+    )
+  );
 });
 
 function urlBase64ToUint8Array(base64String) {

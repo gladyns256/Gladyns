@@ -57,6 +57,7 @@ import { LanguageToggle } from '../utils/i18n';
 import { formatFCFA } from '../utils/marketplaceStorage';
 import { SantaCap } from './SantaCap';
 import { ProfileAvatar } from './ProfileAvatar';
+import { PwaInstallButton } from './PwaInstallPrompt';
 import {
   ABIDJAN_COMMUNE_OPTIONS,
   LOCATION_UPDATED_EVENT,
@@ -1176,6 +1177,13 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
 
                 {/* Utility & Account Actions */}
                 <div className="flex items-center gap-1.5 lg:gap-2">
+                {/* Customer PWA Install Trigger (Gladyns Marketplace — auto-hides inside installed app) */}
+                <PwaInstallButton
+                  variant="storefront"
+                  layout="compact"
+                  darkSurface={isBlackFriday}
+                  className="hidden lg:inline-flex"
+                />
                 {/* Compact Search Icon Button (Non-Homepage Pages Only) */}
                 {!isHomePage && (
                   <button
@@ -2051,6 +2059,13 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                       <span className="text-xs font-bold text-slate-700">Language / Langue</span>
                       <LanguageToggle />
                     </div>
+
+                    {/* STANDALONE CUSTOMER PWA INSTALL CARD */}
+                    <PwaInstallButton
+                      variant="storefront"
+                      layout="sidebar-card"
+                      onActionDone={() => setMobileMenuOpen(false)}
+                    />
 
                     {/* LIVE SHOPPABLE PRODUCTS INSIDE SIDEBAR */}
                     <section className="rounded-2xl bg-[#F4F8FF]/85 border border-blue-100 p-3.5 space-y-3">

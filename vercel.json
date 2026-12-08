@@ -12,7 +12,20 @@
       ]
     },
     {
+      "source": "/admin-sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+        { "key": "Service-Worker-Allowed", "value": "/admin" }
+      ]
+    },
+    {
       "source": "/manifest.webmanifest",
+      "headers": [
+        { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
+      ]
+    },
+    {
+      "source": "/admin-manifest.webmanifest",
       "headers": [
         { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
       ]
@@ -28,7 +41,7 @@
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/admin/(.*)", "destination": "/admin.html" },
     {
-      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|\\.well-known/).*)",
+      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|\\.well-known/).*)",
       "has": [
         {
           "type": "header",
@@ -38,6 +51,6 @@
       ],
       "destination": "/api/index"
     },
-    { "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|\\.well-known/).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|\\.well-known/).*)", "destination": "/index.html" }
   ]
 }

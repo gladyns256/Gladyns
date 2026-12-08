@@ -2270,9 +2270,9 @@ export function createApiApp(): express.Express {
     const bodyJson = JSON.stringify({
       title: payload.title,
       body: payload.body,
-      url: payload.url || '/',
+      url: payload.url || (payload.role === 'admin' ? '/admin' : '/'),
       image: payload.image || undefined,
-      icon: '/icon-192.png',
+      icon: payload.role === 'admin' ? '/admin-icon-192.png' : '/icon-192.png',
       badge: '/badge-96.png',
       tag: payload.tag || `gladyns-${Date.now()}`,
       role: payload.role || 'customer',
@@ -3508,10 +3508,14 @@ export function createApiApp(): express.Express {
       req.path === '/llms-full.txt' ||
       req.path.startsWith('/.well-known/') ||
       req.path === '/sw.js' ||
+      req.path === '/admin-sw.js' ||
       req.path === '/manifest.webmanifest' ||
+      req.path === '/admin-manifest.webmanifest' ||
       req.path === '/gladyns-icon.svg' ||
       req.path === '/icon-192.png' ||
       req.path === '/icon-512.png' ||
+      req.path === '/admin-icon-192.png' ||
+      req.path === '/admin-icon-512.png' ||
       req.path === '/badge-96.png'
     ) {
       next();
@@ -3532,6 +3536,20 @@ export function createApiApp(): express.Express {
 
 async function startServer(): Promise<void> {
   const app = createApiApp();
+
+  // Ensure isolated Admin SW scope & manifest MIME types work identically in local dev & Express
+  app.use((req, res, next) => {
+    if (req.path === '/admin-sw.js') {
+      res.setHeader('Service-Worker-Allowed', '/admin');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    } else if (req.path === '/sw.js') {
+      res.setHeader('Service-Worker-Allowed', '/');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    } else if (req.path === '/manifest.webmanifest' || req.path === '/admin-manifest.webmanifest') {
+      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    }
+    next();
+  });
 
   // ============================================================================
   // FRONTEND SERVING (Vite MPA Middleware in Dev / Static Dist in Production)

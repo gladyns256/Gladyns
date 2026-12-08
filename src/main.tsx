@@ -1,7 +1,13 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { LanguageProvider } from './utils/i18n';
+import { initPwaInstallListener } from './utils/pwaInstall';
+import { registerNotificationServiceWorker } from './utils/pushNotifications';
 import './index.css';
+
+// Capture beforeinstallprompt early & register Customer storefront Service Worker (/sw.js)
+initPwaInstallListener();
+void registerNotificationServiceWorker();
 
 // Tier 1 Google Maps Platform quota & auth failure listener
 (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {

@@ -64,6 +64,7 @@ import {
   SiteSettings,
 } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
+import { PwaInstallButton } from '../components/PwaInstallPrompt';
 import {
   ORDER_STEPS,
   getNextOrderStatus,
@@ -1987,8 +1988,14 @@ export const AdminApp: React.FC = () => {
         </div>
       </nav>
 
-      {/* Sidebar-Only Language Switcher + Bottom Storefront Link */}
+      {/* Sidebar-Only Language Switcher + Admin PWA Install + Bottom Storefront Link */}
       <div className={`border-t border-slate-100 shrink-0 space-y-2 ${isCompact ? 'p-2' : 'p-3'}`}>
+        <div className={isCompact ? 'flex justify-center' : ''}>
+          <PwaInstallButton
+            variant="admin"
+            layout={isCompact ? 'icon-only' : 'sidebar-card'}
+          />
+        </div>
         <div
           className={`flex items-center ${
             isCompact
@@ -2159,8 +2166,11 @@ export const AdminApp: React.FC = () => {
             )}
           </div>
 
-          {/* RIGHT ZONE: Clean 3-Control Executive Bar (Notifications + Settings + Admin Profile Menu) */}
+          {/* RIGHT ZONE: Clean Executive Bar (Install Admin App + Notifications + Settings + Admin Profile Menu) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* 0. Standalone Admin PWA Install Button (auto-hides once opened as installed app) */}
+            <PwaInstallButton variant="admin" layout="compact" />
+
             {/* 1. Admin Notifications Bell Trigger (Opens Full-Height Slide-Over Drawer) */}
             <button
               type="button"

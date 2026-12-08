@@ -21,6 +21,7 @@ import {
   normalizeSocialUrl,
 } from './SocialBrandIcons';
 import { SantaCap } from './SantaCap';
+import { PwaInstallButton } from './PwaInstallPrompt';
 
 interface MarketplaceFooterProps {
   siteSettings?: SiteSettings;
@@ -222,6 +223,10 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
           {tagline && (
             <p className="text-xs text-slate-500 leading-relaxed max-w-xs">{tagline}</p>
           )}
+
+          <div className="pt-1">
+            <PwaInstallButton variant="storefront" layout="pill" />
+          </div>
 
           <div className="space-y-2 pt-1 text-xs text-slate-600">
             {hubSummary && (
