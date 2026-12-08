@@ -2643,9 +2643,23 @@ export function createApiApp(): express.Express {
   //  - /api/ai-catalog.json & /.well-known/ai-store.json (Schema.org + AI Store JSON feed)
   // ============================================================================
   function resolveBaseUrl(req: Request): string {
-    const host = req.get('host') || `localhost:${PORT}`;
-    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
-    return (process.env.APP_URL || `${proto}://${host}`).replace(/\/+$/, '');
+    const rawHost = (req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`)
+      .split(',')[0]
+      .trim();
+    const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'https')
+      .split(',')[0]
+      .trim();
+    const isCustomPublicDomain =
+      rawHost.length > 0 &&
+      !rawHost.startsWith('localhost') &&
+      !rawHost.startsWith('127.0.0.1') &&
+      !rawHost.endsWith('.vercel.app');
+    if (isCustomPublicDomain) {
+      const canonicalHost = rawHost.replace(/^www\./i, '');
+      return `https://${canonicalHost}`.replace(/\/+$/, '');
+    }
+    const envUrl = (process.env.APP_URL || '').trim();
+    return (envUrl || `${rawProto}://${rawHost}`).replace(/\/+$/, '');
   }
 
   function escapeXml(value: string): string {
@@ -3307,9 +3321,7 @@ export function createApiApp(): express.Express {
   }
 
   async function renderSocialOgHtml(req: Request, rawPath: string, rawSearch: string): Promise<string> {
-    const host = req.get('host') || `localhost:${PORT}`;
-    const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
-    const baseUrl = (process.env.APP_URL || `${proto}://${host}`).replace(/\/+$/, '');
+    const baseUrl = resolveBaseUrl(req);
     const cleanPath = (rawPath || '/').replace(/\/+$/, '') || '/';
     const canonicalUrl = `${baseUrl}${cleanPath}${rawSearch ? `?${rawSearch.replace(/^\?/, '')}` : ''}`;
 
