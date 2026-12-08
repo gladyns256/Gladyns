@@ -1201,11 +1201,166 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       >
         {/* LEFT 7 COLS: Clean Structured Form Sections */}
         <div className="lg:col-span-7 space-y-5">
-          {/* Card 1: Core Product Identity & Tagline Dropdown */}
+          {/* Card 1: Product Photos & Upload (Right at the Top for Fast Product Listing) */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+                  1. Product Photos &amp; Upload ({galleryImages.length} / 4 Images)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Upload up to 4 product photos straight to Cloudinary. Tap any slot below, upload from your phone/PC, or paste an image URL.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 px-4 h-10 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-60 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer shrink-0"
+              >
+                <Upload className="w-4 h-4" />
+                <span>
+                  {uploadingImage
+                    ? 'Uploading to Cloudinary...'
+                    : `Upload Image (Slot ${activeSlotIdx + 1})`}
+                </span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadImage}
+                className="hidden"
+              />
+            </div>
+
+            {/* 4 Interactive Image Slots */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map((slotIdx) => {
+                const imgSrc = galleryImages[slotIdx];
+                const isSelected = activeSlotIdx === slotIdx;
+                return (
+                  <div
+                    key={slotIdx}
+                    onClick={() => {
+                      setActiveSlotIdx(slotIdx);
+                      if (imgSrc) setPreviewImgIdx(slotIdx);
+                    }}
+                    className={`relative rounded-xl border p-2 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/15 bg-blue-50/30'
+                        : 'border-slate-200 bg-[#F4F8FF] hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="relative aspect-square rounded-lg overflow-hidden bg-white border border-slate-200/80 flex items-center justify-center">
+                      {imgSrc ? (
+                        <ResilientImage
+                          src={imgSrc}
+                          alt={`Product slot ${slotIdx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="text-center p-2">
+                          <Plus className="w-5 h-5 text-slate-300 mx-auto" />
+                          <span className="text-[10px] font-semibold text-slate-400 block mt-1">
+                            Add Photo {slotIdx + 1}
+                          </span>
+                        </div>
+                      )}
+
+                      {imgSrc && galleryImages.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveImageSlot(slotIdx);
+                          }}
+                          aria-label={`Remove image ${slotIdx + 1}`}
+                          className="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-950/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-1">
+                      <span className="text-[10px] font-bold text-slate-700 truncate">
+                        {slotIdx === 0 ? 'Cover Photo' : `Angle ${slotIdx + 1}`}
+                      </span>
+                      {imgSrc && slotIdx > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSetAsPrimary(slotIdx);
+                          }}
+                          className="text-[9px] font-bold text-[#1D4ED8] hover:underline cursor-pointer shrink-0"
+                        >
+                          Make Cover
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Paste URL into Active Slot */}
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                placeholder={`Paste image URL for Slot ${activeSlotIdx + 1} (https://...)`}
+                className="flex-1 h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+              />
+              <button
+                type="button"
+                onClick={handleAddImageUrl}
+                className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer shrink-0"
+              >
+                Apply URL
+              </button>
+            </div>
+
+            {/* Quick Studio Image Picker */}
+            <div>
+              <p className="text-[11px] font-bold text-slate-500 mb-2 flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                <span>Or pick a studio image for Slot {activeSlotIdx + 1}:</span>
+              </p>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                {CURATED_STUDIO_IMAGES.map((img) => {
+                  const isSlotMatch = galleryImages[activeSlotIdx] === img.src;
+                  return (
+                    <button
+                      key={img.src}
+                      type="button"
+                      onClick={() => setImageAtSlot(activeSlotIdx, img.src)}
+                      title={img.label}
+                      className={`relative aspect-square rounded-lg overflow-hidden bg-slate-100 border transition-all cursor-pointer ${
+                        isSlotMatch
+                          ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]'
+                          : 'border-slate-200 opacity-85 hover:opacity-100'
+                      }`}
+                    >
+                      <ResilientImage
+                        src={img.src}
+                        alt={img.label}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: Core Product Identity & Tagline Dropdown */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-5">
             <div>
               <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
-                1. Product Identity &amp; Tagline
+                2. Product Identity &amp; Tagline
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Choose the product badge, brand, category, and headline tagline.
@@ -1386,7 +1541,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
                     <SlidersHorizontal className="w-4 h-4 text-[#1D4ED8]" />
-                    <span>2. Dynamic Product Details &amp; Properties</span>
+                    <span>3. Dynamic Product Details &amp; Properties</span>
                   </h2>
                   <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200/80 text-[10px] font-bold text-[#1D4ED8]">
                     {manualTemplateOverride ? 'Selected' : 'Auto-Detected'}: {activeSpecTemplate.shortLabel} ({activeSpecTemplate.fields.length} options)
@@ -1731,7 +1886,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
-                  3. Pricing &amp; Stock
+                  4. Pricing &amp; Stock
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Set both Selling Price and Original Compare-At Price to display savings automatically.
@@ -1799,7 +1954,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
-                  4. Barcode &amp; SKU Identifiers
+                  5. Barcode &amp; SKU Identifiers
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Switch between Barcode Number and SKU Number tabs or auto-generate both instantly.
@@ -1937,157 +2092,6 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
               <span>
                 Active SKU: <strong className="font-mono text-slate-800">{prodSku || '—'}</strong>
               </span>
-            </div>
-          </div>
-
-          {/* Card 4: Product Image Gallery (Up to 4 Product Images) */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
-                  5. Product Gallery ({galleryImages.length} / 4 Images)
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Add up to 4 product angles. Select any slot below, then upload a file, pick from
-                  studio presets, or paste an image URL.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border border-slate-200 bg-[#F4F8FF] hover:bg-blue-50 text-xs font-bold text-[#1D4ED8] transition-colors cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Upload to Slot {activeSlotIdx + 1}</span>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleUploadImage}
-                className="hidden"
-              />
-            </div>
-
-            {/* 4 Interactive Image Slots */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[0, 1, 2, 3].map((slotIdx) => {
-                const imgSrc = galleryImages[slotIdx];
-                const isSelected = activeSlotIdx === slotIdx;
-                return (
-                  <div
-                    key={slotIdx}
-                    onClick={() => {
-                      setActiveSlotIdx(slotIdx);
-                      if (imgSrc) setPreviewImgIdx(slotIdx);
-                    }}
-                    className={`relative rounded-xl border p-2 transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]/15 bg-blue-50/30'
-                        : 'border-slate-200 bg-[#F4F8FF] hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="relative aspect-square rounded-lg overflow-hidden bg-white border border-slate-200/80 flex items-center justify-center">
-                      {imgSrc ? (
-                        <ResilientImage
-                          src={imgSrc}
-                          alt={`Product slot ${slotIdx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="text-center p-2">
-                          <Plus className="w-5 h-5 text-slate-300 mx-auto" />
-                          <span className="text-[10px] font-semibold text-slate-400 block mt-1">
-                            Add Photo {slotIdx + 1}
-                          </span>
-                        </div>
-                      )}
-
-                      {imgSrc && galleryImages.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleRemoveImageSlot(slotIdx);
-                          }}
-                          aria-label={`Remove image ${slotIdx + 1}`}
-                          className="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-950/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="mt-2 flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-bold text-slate-700 truncate">
-                        {slotIdx === 0 ? 'Cover Photo' : `Angle ${slotIdx + 1}`}
-                      </span>
-                      {imgSrc && slotIdx > 0 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSetAsPrimary(slotIdx);
-                          }}
-                          className="text-[9px] font-bold text-[#1D4ED8] hover:underline cursor-pointer shrink-0"
-                        >
-                          Make Cover
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Paste URL into Active Slot */}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder={`Paste image URL for Slot ${activeSlotIdx + 1} (https://...)`}
-                className="flex-1 h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
-              />
-              <button
-                type="button"
-                onClick={handleAddImageUrl}
-                className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer shrink-0"
-              >
-                Apply URL
-              </button>
-            </div>
-
-            {/* Quick Studio Image Picker */}
-            <div>
-              <p className="text-[11px] font-bold text-slate-500 mb-2 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                <span>Or pick a studio image for Slot {activeSlotIdx + 1}:</span>
-              </p>
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                {CURATED_STUDIO_IMAGES.map((img) => {
-                  const isSlotMatch = galleryImages[activeSlotIdx] === img.src;
-                  return (
-                    <button
-                      key={img.src}
-                      type="button"
-                      onClick={() => setImageAtSlot(activeSlotIdx, img.src)}
-                      title={img.label}
-                      className={`relative aspect-square rounded-lg overflow-hidden bg-slate-100 border transition-all cursor-pointer ${
-                        isSlotMatch
-                          ? 'border-[#1D4ED8] ring-2 ring-[#1D4ED8]'
-                          : 'border-slate-200 opacity-85 hover:opacity-100'
-                      }`}
-                    >
-                      <ResilientImage
-                        src={img.src}
-                        alt={img.label}
-                        className="w-full h-full object-cover"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           </div>
 
