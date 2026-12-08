@@ -1497,240 +1497,268 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
             </div>
           </header>
 
-          {/* MOBILE HEADER: Homepage has scrolling search-box sticky header; all other pages have sticky main web header with a small Search button */}
+          {/* MOBILE HEADER: Homepage starts with a compact Search button fitted cleanly inside the header, and enlarges into the full sticky Search Bar header on scroll */}
           {!hideMobileHeaderAndSearch && (
             isHomePage ? (
-              <>
-                <div
-                  className={`md:hidden h-[64px] px-4 grid grid-cols-3 items-center no-print transition-colors ${
-                    isBlackFriday ? 'bg-[#09090B] text-white' : 'bg-white'
-                  }`}
-                >
-                  {/* Left: Minimal Hamburger Menu */}
-                  <div className="justify-self-start flex items-center">
-                    <button
-                      type="button"
-                      onClick={() => setMobileMenuOpen(true)}
-                      aria-label="Open navigation menu"
-                      className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        isBlackFriday
-                          ? 'hover:bg-white/10 text-white'
-                          : 'hover:bg-[#F4F8FF] text-slate-900'
-                      }`}
-                    >
-                      <Menu className="w-6 h-6 stroke-[2]" />
-                    </button>
-                  </div>
-
-                  {/* Center: Stacked Editorial Store Masthead */}
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('home')}
-                    aria-label={`${displayStoreName} Home`}
-                    className="justify-self-center flex flex-col items-center justify-center cursor-pointer"
-                  >
-                    <span
-                      className={`relative w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center mb-0.5 shadow-xs ${
-                        isBlackFriday ? 'bg-[#FACC15] text-black' : 'bg-[#1D4ED8] text-white'
-                      }`}
-                    >
-                      {showSantaCap && <SantaCap size="xs" />}
-                      {brandInitial}
-                    </span>
-                    <span
-                      className={`font-display text-[15px] font-extrabold tracking-tight leading-none whitespace-nowrap ${
-                        isBlackFriday ? 'text-white' : 'text-slate-900'
-                      }`}
-                    >
-                      {brandPrimary}
-                      {brandSecondary && (
-                        <>
-                          {' '}
-                          <span className={isBlackFriday ? 'text-[#FACC15]' : 'text-[#1D4ED8]'}>
-                            {brandSecondary}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                    <span className="flex items-center gap-1.5 mt-0.5">
-                      <span
-                        className={`w-2.5 h-px ${isBlackFriday ? 'bg-[#FACC15]/50' : 'bg-slate-300'}`}
-                      />
-                      <span
-                        className={`text-[8px] font-bold tracking-[0.2em] uppercase whitespace-nowrap ${
-                          isBlackFriday ? 'text-[#FACC15]' : 'text-slate-400'
-                        }`}
+              <header
+                className={`md:hidden sticky top-0 z-40 w-full h-[64px] flex items-center no-print transition-all duration-200 ${
+                  isBlackFriday
+                    ? isMobileScrolled
+                      ? 'bg-[#09090B]/95 backdrop-blur-md border-b border-[#FACC15]/20 shadow-lg px-3.5 text-white'
+                      : 'bg-[#09090B] px-3.5 text-white'
+                    : isMobileScrolled
+                      ? 'bg-white/95 backdrop-blur-md shadow-[0_8px_24px_-14px_rgba(15,23,42,0.16)] px-3.5'
+                      : 'bg-white px-3.5'
+                }`}
+              >
+                <div className="w-full relative flex items-center" ref={mobileNotifRef}>
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {!isMobileScrolled ? (
+                      <motion.div
+                        key="mobile-home-compact-header"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                        className="w-full grid grid-cols-3 items-center"
                       >
-                        {isBlackFriday ? 'BLACK FRIDAY' : siteSettings?.city || 'ABIDJAN'}
-                      </span>
-                      <span
-                        className={`w-2.5 h-px ${isBlackFriday ? 'bg-[#FACC15]/50' : 'bg-slate-300'}`}
-                      />
-                    </span>
-                  </button>
+                        {/* Left: Hamburger Menu + Compact Search Button fitted inside header */}
+                        <div className="justify-self-start flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setMobileMenuOpen(true)}
+                            aria-label="Open navigation menu"
+                            className={`w-9 h-9 -ml-1 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                              isBlackFriday
+                                ? 'hover:bg-white/10 text-white'
+                                : 'hover:bg-[#F4F8FF] text-slate-900'
+                            }`}
+                          >
+                            <Menu className="w-[22px] h-[22px] stroke-[2]" />
+                          </button>
 
-                  {/* Right: Clean Airy Bell + Cart Icons with Corner Count Badges */}
-                  <div className="justify-self-end flex items-center gap-1.5" ref={mobileNotifRef}>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen((prev) => !prev)}
-                      aria-label={`Notifications (${unreadCount} unread)`}
-                      className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        isBlackFriday
-                          ? 'hover:bg-white/10 text-white'
-                          : 'hover:bg-[#F4F8FF] text-slate-900'
-                      }`}
-                    >
-                      <Bell className="w-[21px] h-[21px] stroke-[1.9]" />
-                      {unreadCount > 0 && (
-                        <span
-                          className={`absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums ring-2 ${
-                            isBlackFriday
-                              ? 'bg-[#FACC15] text-black ring-[#09090B]'
-                              : 'bg-[#2563EB] text-white ring-white'
-                          }`}
-                        >
-                          {unreadCount}
-                        </span>
-                      )}
-                    </button>
-                    {renderNotificationDropdown(true)}
+                          <motion.button
+                            layoutId="mobile-home-search-morph"
+                            type="button"
+                            onClick={openFullPageSearch}
+                            aria-label="Search products, brands & deals"
+                            className={`relative w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition-colors cursor-pointer ${
+                              isBlackFriday
+                                ? 'bg-zinc-900 hover:bg-zinc-800 ring-1 ring-[#FACC15]/35 text-[#FACC15]'
+                                : 'bg-[#F4F8FF] hover:bg-blue-50 ring-1 ring-slate-200/85 text-[#1D4ED8]'
+                            }`}
+                          >
+                            <Search className="w-4 h-4 stroke-[2.2]" />
+                            {searchQuery && (
+                              <span
+                                className={`absolute top-1 right-1 w-2 h-2 rounded-full ring-2 ${
+                                  isBlackFriday ? 'bg-[#FACC15] ring-[#09090B]' : 'bg-[#1D4ED8] ring-white'
+                                }`}
+                              />
+                            )}
+                          </motion.button>
+                        </div>
 
-                    <button
-                      type="button"
-                      onClick={onOpenCart}
-                      aria-label={`Open cart (${cartCount} items)`}
-                      className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        isBlackFriday
-                          ? 'hover:bg-white/10 text-white'
-                          : 'hover:bg-[#F4F8FF] text-slate-900'
-                      }`}
-                    >
-                      <ShoppingCart className="w-[21px] h-[21px] stroke-[1.9]" />
-                      {cartCount > 0 && (
-                        <span
-                          className={`absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums ring-2 ${
-                            isBlackFriday
-                              ? 'bg-[#FACC15] text-black ring-[#09090B]'
-                              : 'bg-[#1D4ED8] text-white ring-white'
-                          }`}
-                        >
-                          {cartCount}
-                        </span>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* MOBILE STICKY VISUAL SEARCH HEADER (Homepage Only — becomes sticky header when scrolling) */}
-                <header
-                  className={`md:hidden sticky top-0 z-40 transition-all duration-200 no-print ${
-                    isBlackFriday
-                      ? isMobileScrolled
-                        ? 'bg-[#09090B]/95 backdrop-blur-md border-b border-[#FACC15]/20 shadow-lg px-3.5 py-2.5'
-                        : 'bg-[#09090B] px-4 pt-1 pb-3'
-                      : isMobileScrolled
-                        ? 'bg-white/95 backdrop-blur-md shadow-[0_8px_24px_-14px_rgba(15,23,42,0.16)] px-3.5 py-2.5'
-                        : 'bg-white px-4 pt-1 pb-3'
-                  }`}
-                >
-                  <div className="w-full flex items-center gap-2.5">
-                    <AnimatePresence initial={false}>
-                      {isMobileScrolled && (
-                        <motion.button
-                          key="sticky-mobile-sidebar-btn"
+                        {/* Center: Stacked Editorial Store Masthead */}
+                        <button
                           type="button"
-                          initial={{ opacity: 0, width: 0, scale: 0.8 }}
-                          animate={{ opacity: 1, width: 42, scale: 1 }}
-                          exit={{ opacity: 0, width: 0, scale: 0.8 }}
-                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          onClick={() => onNavigate('home')}
+                          aria-label={`${displayStoreName} Home`}
+                          className="justify-self-center flex flex-col items-center justify-center cursor-pointer"
+                        >
+                          <span
+                            className={`relative w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center mb-0.5 shadow-xs ${
+                              isBlackFriday ? 'bg-[#FACC15] text-black' : 'bg-[#1D4ED8] text-white'
+                            }`}
+                          >
+                            {showSantaCap && <SantaCap size="xs" />}
+                            {brandInitial}
+                          </span>
+                          <span
+                            className={`font-display text-[15px] font-extrabold tracking-tight leading-none whitespace-nowrap ${
+                              isBlackFriday ? 'text-white' : 'text-slate-900'
+                            }`}
+                          >
+                            {brandPrimary}
+                            {brandSecondary && (
+                              <>
+                                {' '}
+                                <span className={isBlackFriday ? 'text-[#FACC15]' : 'text-[#1D4ED8]'}>
+                                  {brandSecondary}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                          <span className="flex items-center gap-1.5 mt-0.5">
+                            <span
+                              className={`w-2.5 h-px ${isBlackFriday ? 'bg-[#FACC15]/50' : 'bg-slate-300'}`}
+                            />
+                            <span
+                              className={`text-[8px] font-bold tracking-[0.2em] uppercase whitespace-nowrap ${
+                                isBlackFriday ? 'text-[#FACC15]' : 'text-slate-400'
+                              }`}
+                            >
+                              {isBlackFriday ? 'BLACK FRIDAY' : siteSettings?.city || 'ABIDJAN'}
+                            </span>
+                            <span
+                              className={`w-2.5 h-px ${isBlackFriday ? 'bg-[#FACC15]/50' : 'bg-slate-300'}`}
+                            />
+                          </span>
+                        </button>
+
+                        {/* Right: Clean Airy Bell + Cart Icons with Corner Count Badges */}
+                        <div className="justify-self-end flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setNotifOpen((prev) => !prev)}
+                            aria-label={`Notifications (${unreadCount} unread)`}
+                            className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                              isBlackFriday
+                                ? 'hover:bg-white/10 text-white'
+                                : 'hover:bg-[#F4F8FF] text-slate-900'
+                            }`}
+                          >
+                            <Bell className="w-[21px] h-[21px] stroke-[1.9]" />
+                            {unreadCount > 0 && (
+                              <span
+                                className={`absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums ring-2 ${
+                                  isBlackFriday
+                                    ? 'bg-[#FACC15] text-black ring-[#09090B]'
+                                    : 'bg-[#2563EB] text-white ring-white'
+                                }`}
+                              >
+                                {unreadCount}
+                              </span>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={onOpenCart}
+                            aria-label={`Open cart (${cartCount} items)`}
+                            className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                              isBlackFriday
+                                ? 'hover:bg-white/10 text-white'
+                                : 'hover:bg-[#F4F8FF] text-slate-900'
+                            }`}
+                          >
+                            <ShoppingCart className="w-[21px] h-[21px] stroke-[1.9]" />
+                            {cartCount > 0 && (
+                              <span
+                                className={`absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums ring-2 ${
+                                  isBlackFriday
+                                    ? 'bg-[#FACC15] text-black ring-[#09090B]'
+                                    : 'bg-[#1D4ED8] text-white ring-white'
+                                }`}
+                              >
+                                {cartCount}
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      </motion.div>
+                    ) : (
+                      /* ENLARGED SEARCH HEADER ON SCROLL: The compact search button expands to become the full sticky header */
+                      <motion.div
+                        key="mobile-home-enlarged-search-header"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 6 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="w-full flex items-center gap-2"
+                      >
+                        <button
+                          type="button"
                           onClick={() => setMobileMenuOpen(true)}
                           aria-label="Open navigation sidebar"
-                          className={`h-[42px] rounded-full active:scale-95 flex items-center justify-center shrink-0 overflow-hidden cursor-pointer ${
+                          className={`w-10 h-10 rounded-full active:scale-95 flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                             isBlackFriday
                               ? 'bg-zinc-900 hover:bg-zinc-800 ring-1 ring-[#FACC15]/30 text-[#FACC15]'
                               : 'bg-[#F4F8FF] hover:bg-slate-100 ring-1 ring-slate-200/85 text-slate-900 hover:text-[#1D4ED8]'
                           }`}
                         >
                           <Menu className="w-5 h-5 stroke-[2.1] shrink-0" />
-                        </motion.button>
-                      )}
-                    </AnimatePresence>
-
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={openFullPageSearch}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openFullPageSearch();
-                        }
-                      }}
-                      aria-label="Open full-page visual search"
-                      className={`flex-1 min-w-0 group flex items-center rounded-full h-12 pl-2 pr-2.5 active:scale-[0.99] transition-all cursor-pointer ${
-                        isBlackFriday
-                          ? 'bg-zinc-900 ring-1 ring-[#FACC15]/30 shadow-[0_8px_24px_-10px_rgba(0,0,0,0.8)]'
-                          : 'bg-white shadow-[0_8px_24px_-10px_rgba(29,78,216,0.22)] ring-1 ring-slate-200/90'
-                      }`}
-                    >
-                      <span
-                        className={`w-8 h-8 rounded-full flex items-center justify-center mr-2.5 shrink-0 ${
-                          isBlackFriday
-                            ? 'bg-[#FACC15] text-black shadow-[0_6px_14px_-4px_rgba(250,204,21,0.5)]'
-                            : 'bg-gradient-to-tr from-[#1D4ED8] to-[#2563EB] text-white shadow-[0_6px_14px_-4px_rgba(29,78,216,0.55)]'
-                        }`}
-                      >
-                        <Search className="w-4 h-4" />
-                      </span>
-                      <span
-                        className={`flex-1 min-w-0 truncate text-left text-[13px] ${
-                          isBlackFriday
-                            ? searchQuery
-                              ? 'font-semibold text-white'
-                              : 'text-zinc-400'
-                            : searchQuery
-                              ? 'font-semibold text-slate-900'
-                              : 'text-slate-400'
-                        }`}
-                      >
-                        {searchQuery ||
-                          (isBlackFriday
-                            ? 'Search Black Friday deals & brands...'
-                            : 'Search products, brands & deals...')}
-                      </span>
-                      {searchQuery ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSearchChange('');
-                          }}
-                          aria-label="Clear search"
-                          className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
-                            isBlackFriday
-                              ? 'bg-zinc-800 text-zinc-300 hover:text-white'
-                              : 'bg-slate-100 text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          <X className="w-3.5 h-3.5" />
                         </button>
-                      ) : (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[10px] font-bold shrink-0 ${
+
+                        <motion.div
+                          layoutId="mobile-home-search-morph"
+                          role="button"
+                          tabIndex={0}
+                          onClick={openFullPageSearch}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openFullPageSearch();
+                            }
+                          }}
+                          aria-label="Open full-page visual search"
+                          className={`flex-1 min-w-0 group flex items-center rounded-full h-11 pl-1.5 pr-2.5 active:scale-[0.99] transition-all cursor-pointer ${
                             isBlackFriday
-                              ? 'bg-[#FACC15]/15 text-[#FACC15]'
-                              : 'bg-[#1D4ED8]/8 text-[#1D4ED8]'
+                              ? 'bg-zinc-900 ring-1 ring-[#FACC15]/35 shadow-[0_8px_22px_-10px_rgba(0,0,0,0.85)]'
+                              : 'bg-white shadow-[0_8px_22px_-10px_rgba(29,78,216,0.24)] ring-1 ring-slate-200/90'
                           }`}
                         >
-                          <Sparkles className="w-3 h-3" />
-                          <span>{isBlackFriday ? 'BF Deals' : 'Explore'}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </header>
-              </>
+                          <span
+                            className={`w-8 h-8 rounded-full flex items-center justify-center mr-2.5 shrink-0 ${
+                              isBlackFriday
+                                ? 'bg-[#FACC15] text-black shadow-[0_6px_14px_-4px_rgba(250,204,21,0.5)]'
+                                : 'bg-gradient-to-tr from-[#1D4ED8] to-[#2563EB] text-white shadow-[0_6px_14px_-4px_rgba(29,78,216,0.55)]'
+                            }`}
+                          >
+                            <Search className="w-4 h-4" />
+                          </span>
+                          <span
+                            className={`flex-1 min-w-0 truncate text-left text-[13px] ${
+                              isBlackFriday
+                                ? searchQuery
+                                  ? 'font-semibold text-white'
+                                  : 'text-zinc-400'
+                                : searchQuery
+                                  ? 'font-semibold text-slate-900'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            {searchQuery ||
+                              (isBlackFriday
+                                ? 'Search Black Friday deals & brands...'
+                                : 'Search products, brands & deals...')}
+                          </span>
+                          {searchQuery ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSearchChange('');
+                              }}
+                              aria-label="Clear search"
+                              className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
+                                isBlackFriday
+                                  ? 'bg-zinc-800 text-zinc-300 hover:text-white'
+                                  : 'bg-slate-100 text-slate-500 hover:text-slate-800'
+                              }`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[10px] font-bold shrink-0 ${
+                                isBlackFriday
+                                  ? 'bg-[#FACC15]/15 text-[#FACC15]'
+                                  : 'bg-[#1D4ED8]/8 text-[#1D4ED8]'
+                              }`}
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              <span>{isBlackFriday ? 'BF Deals' : 'Explore'}</span>
+                            </span>
+                          )}
+                        </motion.div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {renderNotificationDropdown(true)}
+                </div>
+              </header>
             ) : (
               /* STICKY MOBILE MAIN WEB HEADER FOR ALL NON-HOME PAGES (Category, Brands, Product, Deals, etc.) WITH SMALL SEARCH BUTTON */
               <header

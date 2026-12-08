@@ -1663,9 +1663,21 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         </div>
       </section>
 
-      {/* SECTION B — Official Brand Stores (Pure white gallery showcase with hairline framing) */}
-      <section className="bg-white border-t border-slate-100 py-14">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6">
+      {/* SECTION B — Official Brand Stores (Subtle editorial photography backdrop with frosted glass depth) */}
+      <section className="relative overflow-hidden border-t border-slate-100 py-14 bg-[#F4F8FF]">
+        {/* Slight atmospheric background photo + soft frosted readability veil */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+          <ResilientImage
+            src="/src/assets/images/hero_keyboard_mouse_1794782506971.jpg"
+            alt=""
+            className="w-full h-full object-cover object-center opacity-[0.16] scale-105"
+          />
+          <div className="absolute inset-0 bg-gradient-to-br from-white/86 via-[#F4F8FF]/78 to-[#EFF6FF]/86 backdrop-blur-[1px]" />
+          <div className="absolute -top-24 right-1/4 w-80 h-80 rounded-full bg-[#1D4ED8]/[0.06] blur-3xl" />
+          <div className="absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-[#60A5FA]/[0.08] blur-3xl" />
+        </div>
+
+        <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between gap-4 mb-7">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
               Official Brand Stores
@@ -1689,11 +1701,26 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             onBlur={() => setIsBrandsPaused(false)}
             className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4"
           >
-            {(brandPages[brandPageIndex] || liveBrands.slice(0, 6)).map((brand, slotIdx) => (
+            {(brandPages[brandPageIndex] || liveBrands.slice(0, 6)).map((brand, slotIdx) => {
+              const leadProductImg = availableProducts.find(
+                (p) => p.brand.toLowerCase() === brand.name.toLowerCase()
+              )?.image;
+              return (
               <div
                 key={`brand-slot-${slotIdx}`}
-                className="group relative h-[116px] rounded-2xl overflow-hidden bg-white ring-1 ring-slate-200/75 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.08)] hover:ring-[#1D4ED8]/35 hover:shadow-[0_18px_36px_-16px_rgba(29,78,216,0.16)] hover:-translate-y-1 transition-all duration-300"
+                className="group relative h-[116px] rounded-2xl overflow-hidden bg-white/92 backdrop-blur-sm ring-1 ring-slate-200/80 shadow-[0_10px_28px_-16px_rgba(15,23,42,0.12)] hover:ring-[#1D4ED8]/40 hover:shadow-[0_18px_36px_-16px_rgba(29,78,216,0.2)] hover:-translate-y-1 transition-all duration-300"
               >
+                {/* Slight brand product silhouette tint inside card */}
+                {leadProductImg && (
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <ResilientImage
+                      src={leadProductImg}
+                      alt=""
+                      className="w-full h-full object-cover opacity-[0.07] group-hover:opacity-[0.14] group-hover:scale-105 transition-all duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-white/90 via-white/75 to-white/65" />
+                  </div>
+                )}
                 {/* Subtle stainless specular light sheen on hover */}
                 <span
                   aria-hidden="true"
@@ -1702,7 +1729,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                 {/* Soft radial ambient glow on hover */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_50%_0%,rgba(29,78,216,0.05),transparent_70%)]"
+                  className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_50%_0%,rgba(29,78,216,0.06),transparent_70%)]"
                 />
 
                 <AnimatePresence mode="wait" initial={false}>
@@ -1754,7 +1781,8 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   </motion.button>
                 </AnimatePresence>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Calm interactive showcase controls & slow progress bar */}
