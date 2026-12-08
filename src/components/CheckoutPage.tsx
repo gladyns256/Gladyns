@@ -30,7 +30,7 @@ import { PRODUCTS } from '../data/marketplace';
 import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
 import { ResilientImage } from './ResilientImage';
 import { CatalogProductCard } from './MarketplaceCard';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { OrderTimelineStepper } from './OrderTimelineStepper';
 import {
   ABIDJAN_COMMUNE_OPTIONS,
@@ -510,6 +510,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   }
 
   const cartProductIds = new Set(items.map((i) => i.product.id));
+  const checkoutHeroImages = buildLiveProductHeroSlides(catalogProducts, {
+    maxSlides: 6,
+    preferredFilter: (p) => cartProductIds.has(p.id),
+    fallbackSlides: CHECKOUT_HERO_IMAGES,
+  });
   const recommendedCheckoutProducts = [
     ...catalogProducts.filter((p) => !cartProductIds.has(p.id) && p.inStock && p.stockCount > 0),
     ...catalogProducts.filter((p) => !cartProductIds.has(p.id) && (!p.inStock || p.stockCount <= 0)),
@@ -521,7 +526,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         {/* FULL-BLEED EDGE-TO-EDGE CHECKOUT HERO BANNER (Diamond-Expand transition) */}
         <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
           <HeroBackdropSlider
-            images={CHECKOUT_HERO_IMAGES}
+            images={checkoutHeroImages}
             transitionStyle="diamond-expand"
             intervalMs={4900}
             scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"
@@ -594,7 +599,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       {/* FULL-BLEED EDGE-TO-EDGE CHECKOUT HERO BANNER (Diamond-Expand transition) */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={CHECKOUT_HERO_IMAGES}
+          images={checkoutHeroImages}
           transitionStyle="diamond-expand"
           intervalMs={4900}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"

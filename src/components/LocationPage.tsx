@@ -33,9 +33,9 @@ import {
   Loader2,
   ShieldCheck,
 } from 'lucide-react';
-import { AppView, SiteSettings } from '../types/marketplace';
+import { AppView, Product, SiteSettings } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { ShareLinkButton } from './ShareLinkButton';
 import { CustomSelect } from './CustomSelect';
 import { updateAccurateLocationFromCoords } from '../utils/activityTracker';
@@ -70,6 +70,7 @@ const LOCATION_HERO_IMAGES: HeroSlideImage[] = [
 
 interface LocationPageProps {
   siteSettings?: SiteSettings;
+  products?: Product[];
   onNavigate: (view: AppView) => void;
   onBackHome: () => void;
   onShowToast?: (message: string) => void;
@@ -401,10 +402,19 @@ const HubAdvancedMarker: React.FC<{
 
 export const LocationPage: React.FC<LocationPageProps> = ({
   siteSettings,
+  products,
   onNavigate,
   onBackHome,
   onShowToast,
 }) => {
+  const locationHeroImages = React.useMemo(
+    () =>
+      buildLiveProductHeroSlides(products, {
+        maxSlides: 6,
+        fallbackSlides: LOCATION_HERO_IMAGES,
+      }),
+    [products]
+  );
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
   const storeName = (siteSettings?.storeName || 'Gladyns Marketplace').trim() || 'Gladyns Marketplace';
   const cityLabel = siteSettings?.city || 'Abidjan';
@@ -578,7 +588,7 @@ export const LocationPage: React.FC<LocationPageProps> = ({
       {/* FULL-BLEED EDGE-TO-EDGE ROYAL-BLUE EDITORIAL HERO (Vertical-Blinds shutter transition) */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={LOCATION_HERO_IMAGES}
+          images={locationHeroImages}
           transitionStyle="vertical-blinds"
           intervalMs={4900}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"

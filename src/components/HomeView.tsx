@@ -25,7 +25,7 @@ import {
 } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { BrandMark } from './BrandMark';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { formatFCFA } from '../utils/marketplaceStorage';
 import { CustomSelect } from './CustomSelect';
 import {
@@ -623,32 +623,13 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
     return groups;
   }, [liveBrands]);
 
-  const brandBackdropImages = useMemo<HeroSlideImage[]>(() => {
-    const fallbackSlides: HeroSlideImage[] = [
-      { src: '/src/assets/images/hero_keyboard_mouse_1794782506971.jpg', alt: 'Official brand workspace' },
-      { src: '/src/assets/images/hero_studio_audio_1794782508381.jpg', alt: 'Official studio audio' },
-      { src: '/src/assets/images/cat_laptops_bento_1794953196110.jpg', alt: 'Official flagship laptops' },
-      { src: '/src/assets/images/cat_home_bento_1794953199806.jpg', alt: 'Official smart home collection' },
-      { src: '/src/assets/images/hero_cinema_drone_1794782508093.jpg', alt: 'Official creator hardware' },
-    ];
-    const seen = new Set<string>();
-    const slides: HeroSlideImage[] = [];
-    for (const p of availableProducts) {
-      if (p.image && !seen.has(p.image)) {
-        seen.add(p.image);
-        slides.push({ src: p.image, alt: `${p.brand} ${p.name}` });
-      }
-      if (slides.length >= 6) break;
-    }
-    for (const fb of fallbackSlides) {
-      if (slides.length >= 6) break;
-      if (!seen.has(fb.src)) {
-        seen.add(fb.src);
-        slides.push(fb);
-      }
-    }
-    return slides;
-  }, [availableProducts]);
+  const brandBackdropImages = useMemo<HeroSlideImage[]>(
+    () =>
+      buildLiveProductHeroSlides(availableProducts, {
+        maxSlides: 6,
+      }),
+    [availableProducts]
+  );
 
   const safeHeroIndex = heroPlaylist.length > 0 ? heroIndex % heroPlaylist.length : 0;
   const currentHeroItem = heroPlaylist[safeHeroIndex] || heroPlaylist[0];
@@ -711,25 +692,15 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
     [availableProducts]
   );
 
-  // Full-bleed background images for Today's Deals banner (unrestricted across ALL Hot Deals, slides once every 1 minute)
-  const dealsBannerImages = useMemo<HeroSlideImage[]>(() => {
-    const dealImgs = hotDeals.map((p) => ({
-      src: p.image,
-      alt: `${p.brand} ${p.name} flash deal spotlight`,
-    }));
-    return dealImgs.length >= 2
-      ? dealImgs
-      : [
-          {
-            src: '/src/assets/images/hero_studio_audio_1794782508381.jpg',
-            alt: 'Today’s Deal Audio Spotlight',
-          },
-          {
-            src: '/src/assets/images/hero_cinema_drone_1794782508093.jpg',
-            alt: 'Today’s Deal Tech Spotlight',
-          },
-        ];
-  }, [hotDeals]);
+  // Full-bleed background images for Today's Deals banner (uses live Hot Deals & live store products only)
+  const dealsBannerImages = useMemo<HeroSlideImage[]>(
+    () =>
+      buildLiveProductHeroSlides(availableProducts, {
+        maxSlides: 8,
+        preferredFilter: (p) => p.allocation === 'hot_deal' && p.isHotDeal,
+      }),
+    [availableProducts]
+  );
 
   // Recently searched or clicked products (hides completely if empty; always shows at least 4 when active)
   const recentDisplayProducts = useMemo(() => {
@@ -1692,15 +1663,15 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
 
       {/* SECTION B — Official Brand Stores (Auto-sliding photography backdrop with frosted glass depth) */}
       <section className="relative overflow-hidden border-t border-slate-100 py-14 bg-[#F4F8FF]">
-        {/* Smooth sliding product & editorial background images + soft frosted readability veil */}
+        {/* Smooth sliding product & editorial background images — clear & unblurred behind frosted brand cards */}
         <HeroBackdropSlider
           images={brandBackdropImages}
           transitionStyle="slide-left"
           intervalMs={4600}
           paused={isBrandsPaused}
           showDots={false}
-          imageClassName="opacity-[0.24] scale-105"
-          scrimClassName="bg-gradient-to-br from-white/82 via-[#F4F8FF]/74 to-[#EFF6FF]/84 backdrop-blur-[1px]"
+          imageClassName="opacity-[0.52] scale-[1.02]"
+          scrimClassName="bg-gradient-to-br from-white/55 via-[#F4F8FF]/42 to-white/58"
           secondaryScrimClassName=""
         />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">

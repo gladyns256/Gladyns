@@ -42,7 +42,7 @@ import { PRODUCTS } from '../data/marketplace';
 import { formatFCFA } from '../utils/marketplaceStorage';
 import { CatalogProductCard } from './MarketplaceCard';
 import { ResilientImage } from './ResilientImage';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { getOrderStatusMeta } from './OrderTimelineStepper';
 import { evaluatePasswordStrength } from '../utils/customerAuth';
 import { useLanguage } from '../utils/i18n';
@@ -390,12 +390,21 @@ export const ProfileHubPage: React.FC<ProfileHubPageProps> = ({
     setShowAddrForm(false);
   };
 
+  const profileHeroImages = useMemo(
+    () =>
+      buildLiveProductHeroSlides(catalogProducts, {
+        maxSlides: 6,
+        fallbackSlides: PROFILE_HERO_IMAGES,
+      }),
+    [catalogProducts]
+  );
+
   return (
     <div className="w-full bg-white">
       {/* FULL-BLEED EDGE-TO-EDGE PROFILE HERO BANNER (Ken-Burns-Crossfade transition) */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={PROFILE_HERO_IMAGES}
+          images={profileHeroImages}
           transitionStyle="ken-burns-crossfade"
           intervalMs={5400}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/30 to-transparent"

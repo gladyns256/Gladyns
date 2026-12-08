@@ -35,8 +35,6 @@ import {
   UserPlus,
   Settings,
   Zap,
-  Crosshair,
-  Loader2,
 } from 'lucide-react';
 import { CATEGORIES } from '../data/marketplace';
 import {
@@ -151,30 +149,6 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
   const [isDownHeaderVisible, setIsDownHeaderVisible] = useState(true);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [visitorEnv, setVisitorEnv] = useState(() => detectClientEnvironment());
-  const [detectingAreaGps, setDetectingAreaGps] = useState(false);
-  const [areaGpsFeedback, setAreaGpsFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    const syncLoc = () => setVisitorEnv(detectClientEnvironment());
-    window.addEventListener(LOCATION_UPDATED_EVENT, syncLoc);
-    return () => window.removeEventListener(LOCATION_UPDATED_EVENT, syncLoc);
-  }, []);
-
-  const handleSidebarDetectGps = async () => {
-    setDetectingAreaGps(true);
-    setAreaGpsFeedback(null);
-    const result = await requestGpsLocation();
-    setDetectingAreaGps(false);
-    if (result.ok && result.location) {
-      setVisitorEnv(detectClientEnvironment());
-      setAreaGpsFeedback(
-        `GPS locked: ${result.location.commune ? `${result.location.commune}, ` : ''}${result.location.city}`
-      );
-    } else if (result.error) {
-      setAreaGpsFeedback(result.error);
-    }
-  };
 
   const notifRef = useRef<HTMLDivElement>(null);
   const mobileNotifRef = useRef<HTMLDivElement>(null);

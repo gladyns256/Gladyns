@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from '../data/marketplace';
 import { CategoryInfo, CategorySlug, Product } from '../types/marketplace';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { ShareLinkButton } from './ShareLinkButton';
 import { ResilientImage } from './ResilientImage';
 import { CatalogProductCard } from './MarketplaceCard';
@@ -83,13 +83,15 @@ export const UnavailablePage: React.FC<UnavailablePageProps> = ({
     });
   }, [unavailableProducts, catFilter, filterQuery]);
 
-  const heroImages = useMemo<HeroSlideImage[]>(() => {
-    const imgs = unavailableProducts.slice(0, 5).map((p) => ({
-      src: p.image,
-      alt: `${p.brand} ${p.name} — Sold Out`,
-    }));
-    return imgs.length >= 2 ? imgs : UNAVAILABLE_HERO_FALLBACKS;
-  }, [unavailableProducts]);
+  const heroImages = useMemo<HeroSlideImage[]>(
+    () =>
+      buildLiveProductHeroSlides(products, {
+        maxSlides: 6,
+        preferredFilter: (p) => !p.inStock || p.stockCount <= 0,
+        fallbackSlides: UNAVAILABLE_HERO_FALLBACKS,
+      }),
+    [products]
+  );
 
   const activeAlertCount = unavailableProducts.filter((p) =>
     restockAlertIds.includes(p.id)

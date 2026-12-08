@@ -1946,6 +1946,7 @@ export default function App() {
         {currentView === 'location' && (
           <LocationPage
             siteSettings={siteSettings}
+            products={allProducts}
             onNavigate={(view) => {
               if (view === 'categories') setSelectedCategory('all');
               navigateTo(view);
@@ -1958,6 +1959,7 @@ export default function App() {
         {currentView === 'terms' && (
           <TermsPage
             siteSettings={siteSettings}
+            products={allProducts}
             onNavigate={(view) => {
               if (view === 'categories') setSelectedCategory('all');
               navigateTo(view);
@@ -1970,6 +1972,7 @@ export default function App() {
         {currentView === 'refund-policy' && (
           <RefundPolicyPage
             siteSettings={siteSettings}
+            products={allProducts}
             orders={customerOrders}
             onNavigate={(view) => {
               if (view === 'categories') setSelectedCategory('all');

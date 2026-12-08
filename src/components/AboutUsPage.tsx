@@ -17,7 +17,7 @@ import { BRANDS, CATEGORIES, PRODUCTS } from '../data/marketplace';
 import { AppView, BrandInfo, BrandName, CategoryInfo, Product, SiteSettings } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { BrandMark } from './BrandMark';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { ShareLinkButton } from './ShareLinkButton';
 
 const ABOUT_HERO_IMAGES: HeroSlideImage[] = [
@@ -93,6 +93,14 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
   const liveBrands = brands && brands.length > 0 ? brands : BRANDS;
   const liveCategories = categories && categories.length > 0 ? categories : CATEGORIES;
   const liveProducts = products && products.length > 0 ? products : PRODUCTS;
+  const aboutHeroImages = React.useMemo(
+    () =>
+      buildLiveProductHeroSlides(liveProducts, {
+        maxSlides: 6,
+        fallbackSlides: ABOUT_HERO_IMAGES,
+      }),
+    [liveProducts]
+  );
   const storeName = siteSettings?.storeName || 'Gladyns Marketplace';
   const aboutHeadline =
     siteSettings !== undefined
@@ -116,7 +124,7 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
       {/* FULL-BLEED EDGE-TO-EDGE EDITORIAL HERO BANNER (Iris-Circle reveal transition) */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={ABOUT_HERO_IMAGES}
+          images={aboutHeroImages}
           transitionStyle="iris-circle"
           intervalMs={5000}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"
@@ -268,27 +276,27 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
             </div>
           </div>
 
-          {/* Borderless Asymmetrical Photo Collage */}
+          {/* Borderless Asymmetrical Photo Collage (Uses live store products) */}
           <div className="lg:col-span-6 grid grid-cols-12 gap-4">
             <div className="col-span-7 h-[260px] sm:h-[340px] rounded-3xl overflow-hidden bg-[#F4F8FF]">
               <ResilientImage
-                src="/src/assets/images/hero_studio_audio_1794782508381.jpg"
-                alt={`${storeName} studio audio collection`}
+                src={aboutHeroImages[0]?.src || '/src/assets/images/hero_studio_audio_1794782508381.jpg'}
+                alt={aboutHeroImages[0]?.alt || `${storeName} flagship collection`}
                 className="w-full h-full object-cover"
               />
             </div>
             <div className="col-span-5 flex flex-col gap-4">
               <div className="h-[122px] sm:h-[162px] rounded-3xl overflow-hidden bg-[#F4F8FF]">
                 <ResilientImage
-                  src="/src/assets/images/cat_laptops_bento_1794953196110.jpg"
-                  alt="Flagship workstations and laptops"
+                  src={aboutHeroImages[1]?.src || aboutHeroImages[0]?.src || '/src/assets/images/cat_laptops_bento_1794953196110.jpg'}
+                  alt={aboutHeroImages[1]?.alt || `${storeName} featured product`}
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="h-[122px] sm:h-[162px] rounded-3xl overflow-hidden bg-[#F4F8FF]">
                 <ResilientImage
-                  src="/src/assets/images/cat_home_bento_1794953199806.jpg"
-                  alt="Modern home and living essentials"
+                  src={aboutHeroImages[2]?.src || aboutHeroImages[0]?.src || '/src/assets/images/cat_home_bento_1794953199806.jpg'}
+                  alt={aboutHeroImages[2]?.alt || `${storeName} latest release`}
                   className="w-full h-full object-cover"
                 />
               </div>

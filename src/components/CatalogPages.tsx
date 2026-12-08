@@ -27,7 +27,7 @@ import {
 import { BrandMark, VerifiedBadge } from './BrandMark';
 import { CatalogProductCard, HotDealCard, NewArrivalCard } from './MarketplaceCard';
 import { ResilientImage } from './ResilientImage';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { CustomSelect } from './CustomSelect';
 import { copyTextToClipboard, getShareableStorefrontUrl } from '../utils/urlRouting';
 import { ShareLinkButton } from './ShareLinkButton';
@@ -282,15 +282,15 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
       : liveCategories.find((c) => c.slug === selectedCategory) || null;
 
   const categoryHeroImages = useMemo<HeroSlideImage[]>(() => {
-    if (activeCategoryInfo) {
-      const catProds = catalogProducts.filter((p) => p.category === activeCategoryInfo.slug);
-      const imgs: HeroSlideImage[] = [
-        { src: activeCategoryInfo.image, alt: activeCategoryInfo.name },
-        ...catProds.map((p) => ({ src: p.image, alt: p.name })),
-      ];
-      return imgs.filter((item, idx, arr) => arr.findIndex((x) => x.src === item.src) === idx);
-    }
-    return liveCategories.map((c) => ({ src: c.image, alt: c.name }));
+    return buildLiveProductHeroSlides(catalogProducts, {
+      maxSlides: 6,
+      preferredFilter: activeCategoryInfo
+        ? (p) => p.category === activeCategoryInfo.slug
+        : undefined,
+      fallbackSlides: activeCategoryInfo
+        ? [{ src: activeCategoryInfo.image, alt: activeCategoryInfo.name }]
+        : liveCategories.map((c) => ({ src: c.image, alt: c.name })),
+    });
   }, [activeCategoryInfo, catalogProducts, liveCategories]);
 
   return (
@@ -911,15 +911,11 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
   };
 
   const brandsHeroImages = useMemo<HeroSlideImage[]>(
-    () => [
-      { src: '/src/assets/images/hero_studio_audio_1794782508381.jpg', alt: 'Official Audio Brands' },
-      { src: '/src/assets/images/prod_laptop_silver_1794953195870.jpg', alt: 'Official Computing Brands' },
-      { src: '/src/assets/images/prod_phone_titanium_1794953198308.jpg', alt: 'Official Mobile Brands' },
-      { src: '/src/assets/images/prod_oled_monitor_1794782509161.jpg', alt: 'Official Display Brands' },
-      { src: '/src/assets/images/hero_cinema_drone_1794782508093.jpg', alt: 'Official Creator Brands' },
-      { src: '/src/assets/images/prod_smartwatch_titan_1794953199342.jpg', alt: 'Official Wearable Brands' },
-    ],
-    []
+    () =>
+      buildLiveProductHeroSlides(catalogProducts, {
+        maxSlides: 6,
+      }),
+    [catalogProducts]
   );
 
   return (
@@ -1288,21 +1284,14 @@ export const BrandStorefrontPage: React.FC<BrandStorefrontProps> = ({
     return [...inStock, ...rest].slice(0, 24);
   }, [brand.name, catalogProducts]);
 
-  const brandStoreHeroImages = useMemo<HeroSlideImage[]>(() => {
-    const owned = catalogProducts.filter((p) => p.brand === brand.name).map((p) => ({
-      src: p.image,
-      alt: `${brand.name} ${p.name}`,
-    }));
-    const fallbacks: HeroSlideImage[] = [
-      { src: '/src/assets/images/hero_keyboard_mouse_1794782506971.jpg', alt: `${brand.name} studio` },
-      { src: '/src/assets/images/hero_studio_audio_1794782508381.jpg', alt: `${brand.name} flagship` },
-      { src: '/src/assets/images/cat_laptops_bento_1794953196110.jpg', alt: `${brand.name} collection` },
-    ];
-    const combined = [...owned, ...fallbacks].filter(
-      (item, idx, arr) => arr.findIndex((x) => x.src === item.src) === idx
-    );
-    return combined.slice(0, 5);
-  }, [brand.name, catalogProducts]);
+  const brandStoreHeroImages = useMemo<HeroSlideImage[]>(
+    () =>
+      buildLiveProductHeroSlides(catalogProducts, {
+        maxSlides: 6,
+        preferredFilter: (p) => p.brand.toLowerCase() === brand.name.toLowerCase(),
+      }),
+    [brand.name, catalogProducts]
+  );
 
   const [brandLinkCopied, setBrandLinkCopied] = useState(false);
 
@@ -1509,9 +1498,10 @@ export const HotDealsPage: React.FC<HotDealsPageProps> = ({
 
   const hotDealsHeroImages = useMemo<HeroSlideImage[]>(
     () =>
-      catalogProducts
-        .filter((p) => p.allocation === 'hot_deal' && p.isHotDeal)
-        .map((p) => ({ src: p.image, alt: `${p.brand} ${p.name} Hot Deal` })),
+      buildLiveProductHeroSlides(catalogProducts, {
+        maxSlides: 8,
+        preferredFilter: (p) => p.allocation === 'hot_deal' && p.isHotDeal,
+      }),
     [catalogProducts]
   );
 

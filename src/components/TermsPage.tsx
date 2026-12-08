@@ -16,8 +16,8 @@ import {
   MessageCircle,
   CheckCircle2,
 } from 'lucide-react';
-import { AppView, SiteSettings } from '../types/marketplace';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { AppView, Product, SiteSettings } from '../types/marketplace';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
 
 const TERMS_HERO_IMAGES: HeroSlideImage[] = [
@@ -29,6 +29,7 @@ const TERMS_HERO_IMAGES: HeroSlideImage[] = [
 
 interface TermsPageProps {
   siteSettings?: SiteSettings;
+  products?: Product[];
   onNavigate: (view: AppView) => void;
   onOpenTrackOrder: () => void;
   onBackHome: () => void;
@@ -45,10 +46,19 @@ interface TermsSection {
 
 export const TermsPage: React.FC<TermsPageProps> = ({
   siteSettings,
+  products,
   onNavigate,
   onOpenTrackOrder,
   onBackHome,
 }) => {
+  const termsHeroImages = useMemo(
+    () =>
+      buildLiveProductHeroSlides(products, {
+        maxSlides: 6,
+        fallbackSlides: TERMS_HERO_IMAGES,
+      }),
+    [products]
+  );
   const storeName = (siteSettings?.storeName || 'Gladyns Marketplace').trim() || 'Gladyns Marketplace';
   const supportEmail = siteSettings !== undefined ? siteSettings.supportEmail : 'gladyns256@gmail.com';
   const supportPhone = siteSettings !== undefined ? siteSettings.supportPhone : '+2250500619923';
@@ -276,7 +286,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
       {/* FULL-BLEED EDGE-TO-EDGE ROYAL-BLUE EDITORIAL HERO */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={TERMS_HERO_IMAGES}
+          images={termsHeroImages}
           transitionStyle="split-reveal"
           intervalMs={5200}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"

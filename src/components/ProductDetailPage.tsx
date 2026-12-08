@@ -639,9 +639,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
       {/* PRODUCT DETAILS & PURCHASE WORKSPACE */}
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* Left Column: Product Overview + Highlights + Specs & Customer Reviews */}
-          <div className="lg:col-span-7">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-y-6 gap-x-8 lg:gap-y-8 lg:gap-x-12 items-start">
+          {/* Block 1 (Order 1): Product Identity + Description */}
+          <div className="lg:col-span-7 order-1">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <button
                 type="button"
@@ -723,10 +723,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               )}
             </div>
 
-            <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed mb-7">
+            <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed">
               {product.shortDesc}
             </p>
+          </div>
 
+          {/* Block 3 (Order 3 on mobile — right after Buy Box; Left Col Row 2 on desktop): Quick Highlights + Specs & Reviews */}
+          <div className="lg:col-span-7 order-3 lg:order-2">
             {/* Quick Highlights Bar (Clean Architectural Spec Grid) */}
             {highlightSpecs.length > 0 && (
               <div className="mb-8">
@@ -904,8 +907,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </div>
           </div>
 
-          {/* Right Column: Elevated Royal Blue & Pure White Sticky Purchase Card */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-24">
+          {/* Block 2 (Order 2 on mobile — right after Product Description; Sticky Right Column on desktop): Purchase Card */}
+          <aside className="order-2 lg:order-3 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-24">
             <div className="bg-white rounded-3xl border border-blue-100/90 shadow-[0_20px_50px_-20px_rgba(29,78,216,0.16)] overflow-hidden">
               {/* Soft Royal Sapphire Pricing Header */}
               <div className="bg-gradient-to-br from-[#F4F8FF] via-[#EFF6FF]/75 to-white border-b border-blue-100/80 px-5 py-5 sm:px-7 sm:py-6">

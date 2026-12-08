@@ -11,7 +11,7 @@ import { PRODUCTS } from '../data/marketplace';
 import { CategorySlug, Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { CatalogProductCard } from './MarketplaceCard';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { formatFCFA } from '../utils/marketplaceStorage';
 
 const WISHLIST_HERO_IMAGES: HeroSlideImage[] = [
@@ -87,12 +87,22 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
     return notSaved.slice(0, 24);
   }, [catalogProducts, wishlistIds, discoveryTab]);
 
+  const wishlistHeroImages = useMemo(
+    () =>
+      buildLiveProductHeroSlides(catalogProducts, {
+        maxSlides: 6,
+        preferredFilter: (p) => wishlistIds.includes(p.id),
+        fallbackSlides: WISHLIST_HERO_IMAGES,
+      }),
+    [catalogProducts, wishlistIds]
+  );
+
   return (
     <div className="w-full bg-white">
       {/* FULL-BLEED EDGE-TO-EDGE WISHLIST HERO BANNER (Skew-Glide transition) */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={WISHLIST_HERO_IMAGES}
+          images={wishlistHeroImages}
           transitionStyle="skew-glide"
           intervalMs={4600}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"

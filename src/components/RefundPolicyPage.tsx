@@ -17,8 +17,8 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
-import { AppView, OrderRecord, SiteSettings } from '../types/marketplace';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { AppView, OrderRecord, Product, SiteSettings } from '../types/marketplace';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { CustomSelect } from './CustomSelect';
 
 const REFUND_HERO_IMAGES: HeroSlideImage[] = [
@@ -30,6 +30,7 @@ const REFUND_HERO_IMAGES: HeroSlideImage[] = [
 
 interface RefundPolicyPageProps {
   siteSettings?: SiteSettings;
+  products?: Product[];
   orders: OrderRecord[];
   onNavigate: (view: AppView) => void;
   onOpenTrackOrder: () => void;
@@ -170,12 +171,21 @@ const ELIGIBILITY_ITEMS: {
 
 export const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({
   siteSettings,
+  products,
   orders,
   onNavigate,
   onOpenTrackOrder,
   onBackHome,
   onShowToast,
 }) => {
+  const refundHeroImages = React.useMemo(
+    () =>
+      buildLiveProductHeroSlides(products, {
+        maxSlides: 6,
+        fallbackSlides: REFUND_HERO_IMAGES,
+      }),
+    [products]
+  );
   const storeName = (siteSettings?.storeName || 'Gladyns Marketplace').trim() || 'Gladyns Marketplace';
   const refundDays = siteSettings?.refundPolicyDays ?? 14;
   const warrantyMonths = siteSettings?.warrantyMonths ?? 12;
@@ -242,7 +252,7 @@ export const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({
       {/* FULL-BLEED EDGE-TO-EDGE ROYAL-BLUE EDITORIAL HERO (Drop-Bounce spring transition) */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={REFUND_HERO_IMAGES}
+          images={refundHeroImages}
           transitionStyle="drop-bounce"
           intervalMs={5000}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"

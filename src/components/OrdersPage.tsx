@@ -10,7 +10,7 @@ import {
 import { PRODUCTS } from '../data/marketplace';
 import { OrderRecord, OrderStatus, Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
-import { HeroBackdropSlider, HeroSlideImage } from './HeroBackdropSlider';
+import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { ShareLinkButton } from './ShareLinkButton';
 import {
   ORDER_STEPS,
@@ -93,12 +93,21 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     });
   }, [orders, statusFilter, query]);
 
+  const ordersHeroImages = useMemo(
+    () =>
+      buildLiveProductHeroSlides(catalogProducts, {
+        maxSlides: 6,
+        fallbackSlides: ORDERS_HERO_IMAGES,
+      }),
+    [catalogProducts]
+  );
+
   return (
     <div className="w-full bg-white">
       {/* FULL-BLEED EDGE-TO-EDGE ORDERS HERO BANNER (Rotate-Bloom transition) */}
       <section className="relative w-full overflow-hidden bg-[#1E40AF] text-white">
         <HeroBackdropSlider
-          images={ORDERS_HERO_IMAGES}
+          images={ordersHeroImages}
           transitionStyle="rotate-bloom"
           intervalMs={4800}
           scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"
