@@ -2063,7 +2063,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
           {/* Mobile Sticky Explore All Products Header (Replaces the top quick-category strip when scrolled here) */}
           <div
             id="home-explore-sticky-bar"
-            className="md:hidden sticky top-[60px] z-30 -mx-4 px-4 pt-2 pb-2.5 mb-5 bg-white/95 backdrop-blur-md shadow-[0_8px_20px_-14px_rgba(15,23,42,0.14)] space-y-2"
+            className="md:hidden sticky top-[56px] z-30 -mx-4 px-4 pt-2 pb-2.5 mb-5 bg-white/95 backdrop-blur-md shadow-[0_8px_20px_-14px_rgba(15,23,42,0.14)] space-y-2"
           >
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <button

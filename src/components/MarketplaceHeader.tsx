@@ -59,7 +59,6 @@ import { LanguageToggle } from '../utils/i18n';
 import { formatFCFA } from '../utils/marketplaceStorage';
 import { SantaCap } from './SantaCap';
 import { ProfileAvatar } from './ProfileAvatar';
-import { PushNotificationBanner } from './PushNotificationBanner';
 import {
   ABIDJAN_COMMUNE_OPTIONS,
   LOCATION_UPDATED_EVENT,
@@ -519,13 +518,6 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
               </div>
             </div>
           </div>
-
-          {/* Service Worker Push Notifications Control */}
-          <PushNotificationBanner
-            role="customer"
-            customerId={isAuthenticated ? customerId : undefined}
-            compact={!isMobile}
-          />
 
           {/* Clean Segmented Filter Strip */}
           <div
@@ -1696,13 +1688,13 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                             type="button"
                             onClick={() => setMobileMenuOpen(true)}
                             aria-label="Open navigation sidebar"
-                            className={`w-10 h-10 rounded-full active:scale-95 flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                            className={`w-9 h-9 -ml-1 rounded-full active:scale-95 flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                               isBlackFriday
-                                ? 'bg-zinc-900 hover:bg-zinc-800 ring-1 ring-[#FACC15]/30 text-[#FACC15]'
-                                : 'bg-[#F4F8FF] hover:bg-slate-100 ring-1 ring-slate-200/85 text-slate-900 hover:text-[#1D4ED8]'
+                                ? 'hover:bg-white/10 text-[#FACC15]'
+                                : 'hover:bg-[#F4F8FF] text-slate-800 hover:text-[#1D4ED8]'
                             }`}
                           >
-                            <Menu className="w-5 h-5 stroke-[2.1] shrink-0" />
+                            <Menu className="w-[21px] h-[21px] stroke-[2] shrink-0" />
                           </button>
 
                           <motion.div
@@ -1717,21 +1709,12 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                               }
                             }}
                             aria-label="Open full-page visual search"
-                            className={`flex-1 min-w-0 group flex items-center rounded-full h-11 pl-1.5 pr-2.5 active:scale-[0.99] transition-all cursor-pointer ${
+                            className={`flex-1 min-w-0 group flex items-center rounded-full h-10 pl-4 pr-1 active:scale-[0.99] transition-all cursor-pointer ${
                               isBlackFriday
-                                ? 'bg-zinc-900 ring-1 ring-[#FACC15]/35 shadow-[0_8px_22px_-10px_rgba(0,0,0,0.85)]'
-                                : 'bg-white shadow-[0_8px_22px_-10px_rgba(29,78,216,0.24)] ring-1 ring-slate-200/90'
+                                ? 'bg-zinc-900 ring-1 ring-zinc-700/90 hover:ring-[#FACC15]/50'
+                                : 'bg-[#F4F8FF]/90 ring-1 ring-slate-200/90 hover:bg-white hover:ring-[#1D4ED8]/40'
                             }`}
                           >
-                            <span
-                              className={`w-8 h-8 rounded-full flex items-center justify-center mr-2.5 shrink-0 ${
-                                isBlackFriday
-                                  ? 'bg-[#FACC15] text-black shadow-[0_6px_14px_-4px_rgba(250,204,21,0.5)]'
-                                  : 'bg-gradient-to-tr from-[#1D4ED8] to-[#2563EB] text-white shadow-[0_6px_14px_-4px_rgba(29,78,216,0.55)]'
-                              }`}
-                            >
-                              <Search className="w-4 h-4" />
-                            </span>
                             <span
                               className={`flex-1 min-w-0 truncate text-left text-[13px] ${
                                 isBlackFriday
@@ -1744,11 +1727,10 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                               }`}
                             >
                               {searchQuery ||
-                                (isBlackFriday
-                                  ? 'Search Black Friday deals & brands...'
-                                  : 'Search products, brands & deals...')}
+                                (isBlackFriday ? 'Search Black Friday deals...' : 'Search Gladyns...')}
                             </span>
-                            {searchQuery ? (
+
+                            {searchQuery && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1756,26 +1738,25 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                                   onSearchChange('');
                                 }}
                                 aria-label="Clear search"
-                                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
+                                className={`w-7 h-7 mr-1 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
                                   isBlackFriday
                                     ? 'bg-zinc-800 text-zinc-300 hover:text-white'
-                                    : 'bg-slate-100 text-slate-500 hover:text-slate-800'
+                                    : 'bg-slate-200/70 text-slate-500 hover:text-slate-800'
                                 }`}
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
-                            ) : (
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[10px] font-bold shrink-0 ${
-                                  isBlackFriday
-                                    ? 'bg-[#FACC15]/15 text-[#FACC15]'
-                                    : 'bg-[#1D4ED8]/8 text-[#1D4ED8]'
-                                }`}
-                              >
-                                <Sparkles className="w-3 h-3" />
-                                <span>{isBlackFriday ? 'BF Deals' : 'Explore'}</span>
-                              </span>
                             )}
+
+                            <span
+                              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform group-hover:scale-[1.03] ${
+                                isBlackFriday
+                                  ? 'bg-[#FACC15] text-black'
+                                  : 'bg-[#1D4ED8] text-white shadow-[0_4px_12px_-3px_rgba(29,78,216,0.5)]'
+                              }`}
+                            >
+                              <Search className="w-4 h-4 stroke-[2.2]" />
+                            </span>
                           </motion.div>
                         </div>
 
@@ -2095,61 +2076,6 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                     <div className="px-3.5 py-2.5 rounded-2xl bg-[#F4F8FF] border border-blue-100 flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-700">Language / Langue</span>
                       <LanguageToggle />
-                    </div>
-
-                    {/* Delivery Area & Exact GPS / Abidjan Commune Selector */}
-                    <div className="p-3.5 rounded-2xl bg-[#F4F8FF] border border-blue-100 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <MapPin className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
-                          <span className="text-xs font-bold text-slate-800 truncate">
-                            {visitorEnv.commune
-                              ? `${visitorEnv.commune}, Abidjan`
-                              : `${visitorEnv.location}, ${visitorEnv.countryCode}`}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={detectingAreaGps}
-                          onClick={handleSidebarDetectGps}
-                          className="h-7 px-2.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-60 text-white text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                        >
-                          {detectingAreaGps ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Crosshair className="w-3 h-3" />
-                          )}
-                          <span>{detectingAreaGps ? 'Locating...' : 'Use GPS'}</span>
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {ABIDJAN_COMMUNE_OPTIONS.slice(0, 8).map((c) => {
-                          const selected = visitorEnv.commune === c.name;
-                          return (
-                            <button
-                              key={c.name}
-                              type="button"
-                              onClick={() => {
-                                setManualCommuneLocation(c.name);
-                                setVisitorEnv(detectClientEnvironment());
-                                setAreaGpsFeedback(`Delivery area set to ${c.name} (${c.etaLabel})`);
-                              }}
-                              className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                                selected
-                                  ? 'bg-[#1D4ED8] text-white'
-                                  : 'bg-white text-slate-600 hover:bg-blue-50 hover:text-[#1D4ED8] ring-1 ring-blue-100'
-                              }`}
-                            >
-                              {c.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {areaGpsFeedback && (
-                        <p className="text-[10.5px] font-medium text-[#1D4ED8]">
-                          {areaGpsFeedback}
-                        </p>
-                      )}
                     </div>
 
                     {/* LIVE SHOPPABLE PRODUCTS INSIDE SIDEBAR */}

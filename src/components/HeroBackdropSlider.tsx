@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 
 export type PageHeroTransitionStyle =
@@ -21,6 +22,73 @@ export type PageHeroTransitionStyle =
 export interface HeroSlideImage {
   src: string;
   alt: string;
+}
+
+/**
+ * Builds hero banner slides strictly from the store's live catalog products
+ * (prioritizing newly added Admin products & in-stock items) so every page
+ * showcases real products you actually sell instead of old/deleted stock images.
+ */
+export function buildLiveProductHeroSlides(
+  liveProducts?: Product[],
+  options?: {
+    maxSlides?: number;
+    preferredFilter?: (product: Product) => boolean;
+    fallbackSlides?: HeroSlideImage[];
+  }
+): HeroSlideImage[] {
+  const maxSlides = options?.maxSlides ?? 6;
+  const pool = Array.isArray(liveProducts) ? liveProducts : [];
+  const inStock = pool.filter((p) => p && p.image && p.inStock && p.stockCount > 0);
+  const basePool = inStock.length > 0 ? inStock : pool.filter((p) => p && p.image);
+
+  const ordered: Product[] = [];
+  const seenProdIds = new Set<string>();
+  const pushUnique = (list: Product[]) => {
+    for (const p of list) {
+      if (!seenProdIds.has(p.id)) {
+        seenProdIds.add(p.id);
+        ordered.push(p);
+      }
+    }
+  };
+
+  if (options?.preferredFilter) {
+    pushUnique(basePool.filter(options.preferredFilter));
+  }
+  // Newly added Admin custom products first, then remaining live products
+  pushUnique(basePool.filter((p) => p.id.startsWith('custom-')));
+  pushUnique(basePool);
+
+  const slides: HeroSlideImage[] = [];
+  const seenUrls = new Set<string>();
+
+  for (const p of ordered) {
+    if (slides.length >= maxSlides) break;
+    const primary = (p.image || '').trim();
+    if (primary && !seenUrls.has(primary)) {
+      seenUrls.add(primary);
+      slides.push({ src: primary, alt: `${p.brand} ${p.name}` });
+    }
+  }
+
+  // If the store has only a few products, use their extra gallery angles before any fallback
+  if (slides.length < Math.min(3, maxSlides)) {
+    for (const p of ordered) {
+      if (slides.length >= maxSlides) break;
+      for (const g of p.gallery || []) {
+        if (slides.length >= maxSlides) break;
+        const img = (g || '').trim();
+        if (img && !seenUrls.has(img)) {
+          seenUrls.add(img);
+          slides.push({ src: img, alt: `${p.brand} ${p.name}` });
+        }
+      }
+    }
+  }
+
+  if (slides.length > 0) return slides;
+  return options?.fallbackSlides ?? [];
 }
 
 interface HeroBackdropSliderProps {
