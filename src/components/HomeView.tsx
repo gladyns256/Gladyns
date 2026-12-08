@@ -623,6 +623,33 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
     return groups;
   }, [liveBrands]);
 
+  const brandBackdropImages = useMemo<HeroSlideImage[]>(() => {
+    const fallbackSlides: HeroSlideImage[] = [
+      { src: '/src/assets/images/hero_keyboard_mouse_1794782506971.jpg', alt: 'Official brand workspace' },
+      { src: '/src/assets/images/hero_studio_audio_1794782508381.jpg', alt: 'Official studio audio' },
+      { src: '/src/assets/images/cat_laptops_bento_1794953196110.jpg', alt: 'Official flagship laptops' },
+      { src: '/src/assets/images/cat_home_bento_1794953199806.jpg', alt: 'Official smart home collection' },
+      { src: '/src/assets/images/hero_cinema_drone_1794782508093.jpg', alt: 'Official creator hardware' },
+    ];
+    const seen = new Set<string>();
+    const slides: HeroSlideImage[] = [];
+    for (const p of availableProducts) {
+      if (p.image && !seen.has(p.image)) {
+        seen.add(p.image);
+        slides.push({ src: p.image, alt: `${p.brand} ${p.name}` });
+      }
+      if (slides.length >= 6) break;
+    }
+    for (const fb of fallbackSlides) {
+      if (slides.length >= 6) break;
+      if (!seen.has(fb.src)) {
+        seen.add(fb.src);
+        slides.push(fb);
+      }
+    }
+    return slides;
+  }, [availableProducts]);
+
   const safeHeroIndex = heroPlaylist.length > 0 ? heroIndex % heroPlaylist.length : 0;
   const currentHeroItem = heroPlaylist[safeHeroIndex] || heroPlaylist[0];
 
@@ -1663,16 +1690,20 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         </div>
       </section>
 
-      {/* SECTION B — Official Brand Stores (Subtle editorial photography backdrop with frosted glass depth) */}
+      {/* SECTION B — Official Brand Stores (Auto-sliding photography backdrop with frosted glass depth) */}
       <section className="relative overflow-hidden border-t border-slate-100 py-14 bg-[#F4F8FF]">
-        {/* Slight atmospheric background photo + soft frosted readability veil */}
+        {/* Smooth sliding product & editorial background images + soft frosted readability veil */}
+        <HeroBackdropSlider
+          images={brandBackdropImages}
+          transitionStyle="slide-left"
+          intervalMs={4600}
+          paused={isBrandsPaused}
+          showDots={false}
+          imageClassName="opacity-[0.24] scale-105"
+          scrimClassName="bg-gradient-to-br from-white/82 via-[#F4F8FF]/74 to-[#EFF6FF]/84 backdrop-blur-[1px]"
+          secondaryScrimClassName=""
+        />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
-          <ResilientImage
-            src="/src/assets/images/hero_keyboard_mouse_1794782506971.jpg"
-            alt=""
-            className="w-full h-full object-cover object-center opacity-[0.16] scale-105"
-          />
-          <div className="absolute inset-0 bg-gradient-to-br from-white/86 via-[#F4F8FF]/78 to-[#EFF6FF]/86 backdrop-blur-[1px]" />
           <div className="absolute -top-24 right-1/4 w-80 h-80 rounded-full bg-[#1D4ED8]/[0.06] blur-3xl" />
           <div className="absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-[#60A5FA]/[0.08] blur-3xl" />
         </div>
