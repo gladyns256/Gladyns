@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Gladyns Marketplace">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#0B1F4D" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)" />
+  <circle cx="390" cy="122" r="34" fill="#60A5FA" opacity="0.35" />
+  <text
+    x="256"
+    y="330"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-family="Plus Jakarta Sans, Inter, system-ui, -apple-system, sans-serif"
+    font-size="270"
+    font-weight="800"
+    letter-spacing="-10"
+  >G</text>
+</svg>

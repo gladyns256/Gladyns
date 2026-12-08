@@ -58,6 +58,7 @@ import { LanguageToggle } from '../utils/i18n';
 import { formatFCFA } from '../utils/marketplaceStorage';
 import { SantaCap } from './SantaCap';
 import { ProfileAvatar } from './ProfileAvatar';
+import { PushNotificationBanner } from './PushNotificationBanner';
 import {
   ABIDJAN_COMMUNE_OPTIONS,
   LOCATION_UPDATED_EVENT,
@@ -498,6 +499,13 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Service Worker Push Notifications Control */}
+          <PushNotificationBanner
+            role="customer"
+            customerId={isAuthenticated ? customerId : undefined}
+            compact={!isMobile}
+          />
 
           {/* Clean Segmented Filter Strip */}
           <div

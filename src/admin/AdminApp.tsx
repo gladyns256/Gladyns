@@ -129,6 +129,14 @@ import { AdminReviewsWorkspace } from './AdminReviewsWorkspace';
 import { AdminActivityWorkspace } from './AdminActivityWorkspace';
 import { AdminBrandSectionsWorkspace } from './AdminBrandSectionsWorkspace';
 import { AdminInsightsWorkspace } from './AdminInsightsWorkspace';
+import { PushNotificationBanner, PushOptInPrompt } from '../components/PushNotificationBanner';
+import {
+  registerNotificationServiceWorker,
+  seedSeenNotificationTags,
+  sendAdminPushNotification,
+  syncExistingPushSubscription,
+  triggerServiceWorkerNotification,
+} from '../utils/pushNotifications';
 import { LanguageToggle } from '../utils/i18n';
 import {
   ANALYTICS_UPDATED_EVENT,
@@ -544,6 +552,41 @@ export const AdminApp: React.FC = () => {
     };
   }, []);
 
+  // Register Notification Service Worker (/sw.js) & fire live OS alerts for incoming orders
+  const swSeededOrdersRef = useRef(false);
+  useEffect(() => {
+    void registerNotificationServiceWorker();
+  }, []);
+
+  useEffect(() => {
+    if (!adminSession?.token) return;
+    void syncExistingPushSubscription({
+      role: 'admin',
+      adminToken: adminSession.token,
+    });
+  }, [adminSession?.token]);
+
+  useEffect(() => {
+    if (!swSeededOrdersRef.current) {
+      swSeededOrdersRef.current = true;
+      seedSeenNotificationTags(orders.map((o) => `admin-order-${o.id}`));
+      return;
+    }
+    const newestPending = orders.find((o) => o.status === 'Order Placed');
+    if (!newestPending) return;
+    void triggerServiceWorkerNotification({
+      title: `New Order #${newestPending.id} · ${formatFCFA(newestPending.total, siteSettings.fcfaRate)}`,
+      body: `${newestPending.customerName} placed an order (${newestPending.items
+        .map((i) => `${i.quantity}× ${i.name}`)
+        .join(', ')}). Tap to review.`,
+      image: newestPending.items[0]?.image,
+      url: `/admin/orders/${encodeURIComponent(newestPending.id)}`,
+      tag: `admin-order-${newestPending.id}`,
+      role: 'admin',
+      requireInteraction: true,
+    });
+  }, [orders, siteSettings.fcfaRate]);
+
   // Persist mutations to shared localStorage keys
   useEffect(() => writeStorage(STORAGE_KEYS.orders, orders), [orders]);
   useEffect(() => writeStorage(STORAGE_KEYS.notifications, notifications), [notifications]);
@@ -826,6 +869,15 @@ export const AdminApp: React.FC = () => {
         },
         ...prev,
       ]);
+      void sendAdminPushNotification(adminSession?.token, {
+        audience: 'customer',
+        customerId: target.customerId,
+        title: copy.title,
+        body: copy.message,
+        url: `/orders/${encodeURIComponent(target.id)}`,
+        image: target.items[0]?.image,
+        tag: `order-${target.id}-${nextStatus}`,
+      });
     }
 
     recordActivity({
@@ -899,6 +951,14 @@ export const AdminApp: React.FC = () => {
     }));
 
     setNotifications((prev) => [...newNotifications, ...prev]);
+    void sendAdminPushNotification(adminSession?.token, {
+      audience: 'customers',
+      title: badgeHeadline,
+      body: badgeMessage,
+      url: `/product/${encodeURIComponent(newProduct.id)}`,
+      image: newProduct.image,
+      tag: `product-${newProduct.id}`,
+    });
     recordActivity({
       source: 'admin',
       category: 'product',
@@ -1003,6 +1063,18 @@ export const AdminApp: React.FC = () => {
       }));
 
       setNotifications((prev) => [...restockNotifications, ...prev]);
+      void sendAdminPushNotification(adminSession?.token, {
+        audience: 'customers_list',
+        customerIds: subscribedCustomerIds,
+        title: `Back in Stock: ${product.name}`,
+        body: `Good news! ${product.brand} ${product.name} is back in stock now for ${formatFCFA(
+          product.price,
+          siteSettings.fcfaRate
+        )}.`,
+        url: `/product/${encodeURIComponent(product.id)}`,
+        image: product.image,
+        tag: `restock-${product.id}-${nowMs}`,
+      });
       setRestockAlertsByCustomer((prev) => {
         const updated: Record<string, string[]> = { ...prev };
         for (const cid of subscribedCustomerIds) {
@@ -3295,6 +3367,15 @@ export const AdminApp: React.FC = () => {
                 </button>
               </div>
 
+              {/* Admin Device Push Alerts & Broadcast Composer */}
+              <div className="shrink-0">
+                <PushNotificationBanner
+                  role="admin"
+                  adminToken={adminSession?.token}
+                  onStatusMessage={showToast}
+                />
+              </div>
+
               {/* Filter Tabs + Mark All Read */}
               <div className="px-5 py-3 border-b border-slate-100 bg-[#F8FAFF] flex items-center justify-between gap-3 shrink-0">
                 <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200/80">
@@ -3489,6 +3570,15 @@ export const AdminApp: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Admin Background Push Notification Opt-In Prompt */}
+      {adminSession?.token && (
+        <PushOptInPrompt
+          role="admin"
+          adminToken={adminSession.token}
+          onEnabled={showToast}
+        />
+      )}
 
       {/* Floating Admin Toast */}
       {toastMsg && (

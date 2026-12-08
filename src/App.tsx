@@ -65,6 +65,7 @@ import {
   SeasonalEffects,
   triggerSeasonalBurst,
 } from './components/ChristmasEffects';
+import { PushOptInPrompt } from './components/PushNotificationBanner';
 import {
   getSeasonalBannerText,
   resolveActiveSeasonalEvent,
@@ -109,6 +110,13 @@ import {
   hydrateStoreFromSupabase,
   startSupabaseRealtimeSync,
 } from './utils/supabaseSync';
+import {
+  notifyAdminsOfNewOrder,
+  registerNotificationServiceWorker,
+  seedSeenNotificationTags,
+  syncExistingPushSubscription,
+  triggerServiceWorkerNotification,
+} from './utils/pushNotifications';
 
 const EMPTY_CART: CartItem[] = [];
 const EMPTY_STRING_LIST: string[] = [];
@@ -623,6 +631,49 @@ export default function App() {
       window.removeEventListener(CLOUD_SYNC_UPDATED_EVENT, handleCloudSync);
     };
   }, []);
+
+  // Register Notification Service Worker (/sw.js) & keep browser PushSubscription linked to active customer
+  const swSeededNotifRef = useRef(false);
+  useEffect(() => {
+    void registerNotificationServiceWorker();
+  }, []);
+
+  useEffect(() => {
+    void syncExistingPushSubscription({
+      role: 'customer',
+      customerId: isAuthenticated ? resolvedCustomerId : undefined,
+    });
+  }, [isAuthenticated, resolvedCustomerId]);
+
+  useEffect(() => {
+    const relevant = isAuthenticated
+      ? notifications.filter((n) => n.customerId === resolvedCustomerId)
+      : notifications.filter((n) => n.type === 'product' || n.type === 'promo');
+
+    if (!swSeededNotifRef.current) {
+      swSeededNotifRef.current = true;
+      seedSeenNotificationTags(relevant.map((n) => `notif-${n.id}`));
+      return;
+    }
+
+    const latestUnread = relevant.find((n) => !n.read);
+    if (!latestUnread) return;
+    const url = latestUnread.productId
+      ? `/product/${encodeURIComponent(latestUnread.productId)}`
+      : latestUnread.orderId
+        ? `/orders/${encodeURIComponent(latestUnread.orderId)}`
+        : latestUnread.type === 'promo'
+          ? '/hot-deals'
+          : '/';
+    void triggerServiceWorkerNotification({
+      title: latestUnread.title,
+      body: latestUnread.message,
+      image: latestUnread.productImage,
+      url,
+      tag: `notif-${latestUnread.id}`,
+      role: 'customer',
+    });
+  }, [notifications, isAuthenticated, resolvedCustomerId]);
 
   // Normalize canonical URL on initial load without wiping deep-link paths or query params
   useEffect(() => {
@@ -1407,6 +1458,13 @@ export default function App() {
       `Placed Order #${created.id}`,
       `${itemsSummary} · Total ${formatFCFA(created.total, siteSettings.fcfaRate)} · Delivery to ${created.city}`
     );
+    void notifyAdminsOfNewOrder({
+      orderId: created.id,
+      customerName: created.customerName || userProfile.fullName || 'Customer',
+      totalFormatted: formatFCFA(created.total, siteSettings.fcfaRate),
+      itemSummary: itemsSummary,
+      image: created.items[0]?.image,
+    });
     if (activeSeasonalEventId) {
       triggerSeasonalBurst();
     }
@@ -1989,6 +2047,13 @@ export default function App() {
             syncStorefrontHistory({ view: 'orders' }, 'replace');
           }
         }}
+      />
+
+      {/* Background Push Notification Opt-In Prompt */}
+      <PushOptInPrompt
+        role="customer"
+        customerId={isAuthenticated ? resolvedCustomerId : undefined}
+        onEnabled={showToast}
       />
 
       {/* Instant Toast Notification */}

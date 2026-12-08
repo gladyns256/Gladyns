@@ -3,6 +3,21 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/robots.txt", "destination": "/api/index" },
@@ -10,7 +25,7 @@
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/admin/(.*)", "destination": "/admin.html" },
     {
-      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico).*)",
+      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|badge-96\\.png).*)",
       "has": [
         {
           "type": "header",
@@ -20,6 +35,6 @@
       ],
       "destination": "/api/index"
     },
-    { "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|badge-96\\.png).*)", "destination": "/index.html" }
   ]
 }

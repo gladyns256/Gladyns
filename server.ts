@@ -1,10 +1,15 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { NextFunction, Request, Response } from 'express';
+import type webpushType from 'web-push';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push') as typeof webpushType;
 import {
   BRANDS,
   CATEGORIES,
@@ -2052,6 +2057,519 @@ export function createApiApp(): express.Express {
   });
 
   // ============================================================================
+  // WEB PUSH NOTIFICATION SERVICE (VAPID + Supabase Cloud Subscription Store)
+  // Powers background Service Worker push notifications on desktop, Android & iOS
+  // across both localhost and Vercel using one shared Supabase-backed VAPID key.
+  // ============================================================================
+  const PUSH_VAPID_CLOUD_KEY = 'gladyns_push_vapid_keys';
+  const PUSH_SUBS_CLOUD_KEY = 'gladyns_push_subscriptions';
+  const PUSH_VAPID_LOCAL_FILE = path.resolve(DATA_DIR, 'push-vapid.json');
+  const PUSH_SUBS_LOCAL_FILE = path.resolve(DATA_DIR, 'push-subscriptions.json');
+
+  interface StoredVapidKeys {
+    publicKey: string;
+    privateKey: string;
+    subject: string;
+    createdAt: number;
+  }
+
+  interface StoredPushSubscription {
+    endpoint: string;
+    keys: {
+      p256dh: string;
+      auth: string;
+    };
+    role: 'customer' | 'admin';
+    customerId?: string;
+    userAgent?: string;
+    updatedAt: number;
+  }
+
+  let cachedVapidKeys: StoredVapidKeys | null = null;
+  const orderPushRateLimitByIp = new Map<string, { count: number; resetAt: number }>();
+
+  async function readCloudStateKey<T>(key: string): Promise<{ found: boolean; value: T | null; reachable: boolean }> {
+    const cfg = getServerSupabaseRestConfig();
+    if (!cfg) return { found: false, value: null, reachable: false };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const resp = await fetch(
+        `${cfg.url}/rest/v1/gladyns_store_state?select=value&key=eq.${encodeURIComponent(key)}&limit=1`,
+        {
+          headers: { apikey: cfg.key },
+          signal: controller.signal,
+        }
+      );
+      if (!resp.ok) return { found: false, value: null, reachable: false };
+      const rows = (await resp.json()) as Array<{ value?: unknown }>;
+      if (rows.length > 0 && rows[0]?.value !== undefined && rows[0]?.value !== null) {
+        return { found: true, value: rows[0].value as T, reachable: true };
+      }
+      return { found: false, value: null, reachable: true };
+    } catch {
+      return { found: false, value: null, reachable: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function writeCloudStateKey(key: string, value: unknown): Promise<boolean> {
+    const cfg = getServerSupabaseRestConfig();
+    if (!cfg) return false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const resp = await fetch(`${cfg.url}/rest/v1/gladyns_store_state?on_conflict=key`, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.key,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify([
+          {
+            key,
+            value,
+            updated_at: new Date().toISOString(),
+          },
+        ]),
+        signal: controller.signal,
+      });
+      return resp.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function readLocalJsonFile<T>(filePath: string): T | null {
+    try {
+      if (!fs.existsSync(filePath)) return null;
+      return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeLocalJsonFile(filePath: string, data: unknown): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+    } catch {
+      // Ignore read-only filesystem errors on serverless hosts
+    }
+  }
+
+  async function getOrCreateVapidKeys(): Promise<StoredVapidKeys> {
+    const envPublic = (process.env.VAPID_PUBLIC_KEY || '').trim();
+    const envPrivate = (process.env.VAPID_PRIVATE_KEY || '').trim();
+    const envSubject = (process.env.VAPID_SUBJECT || 'mailto:gladyns256@gmail.com').trim();
+    if (envPublic && envPrivate) {
+      cachedVapidKeys = {
+        publicKey: envPublic,
+        privateKey: envPrivate,
+        subject: envSubject,
+        createdAt: Date.now(),
+      };
+      return cachedVapidKeys;
+    }
+
+    if (cachedVapidKeys) return cachedVapidKeys;
+
+    const cloud = await readCloudStateKey<StoredVapidKeys>(PUSH_VAPID_CLOUD_KEY);
+    if (cloud.found && cloud.value?.publicKey && cloud.value?.privateKey) {
+      cachedVapidKeys = {
+        publicKey: cloud.value.publicKey,
+        privateKey: cloud.value.privateKey,
+        subject: cloud.value.subject || envSubject,
+        createdAt: cloud.value.createdAt || Date.now(),
+      };
+      writeLocalJsonFile(PUSH_VAPID_LOCAL_FILE, cachedVapidKeys);
+      return cachedVapidKeys;
+    }
+
+    const local = readLocalJsonFile<StoredVapidKeys>(PUSH_VAPID_LOCAL_FILE);
+    if (local?.publicKey && local?.privateKey) {
+      cachedVapidKeys = {
+        publicKey: local.publicKey,
+        privateKey: local.privateKey,
+        subject: local.subject || envSubject,
+        createdAt: local.createdAt || Date.now(),
+      };
+      if (cloud.reachable) {
+        await writeCloudStateKey(PUSH_VAPID_CLOUD_KEY, cachedVapidKeys);
+      }
+      return cachedVapidKeys;
+    }
+
+    const generated = webpush.generateVAPIDKeys();
+    const fresh: StoredVapidKeys = {
+      publicKey: generated.publicKey,
+      privateKey: generated.privateKey,
+      subject: envSubject,
+      createdAt: Date.now(),
+    };
+    cachedVapidKeys = fresh;
+    await writeCloudStateKey(PUSH_VAPID_CLOUD_KEY, fresh);
+    writeLocalJsonFile(PUSH_VAPID_LOCAL_FILE, fresh);
+    return fresh;
+  }
+
+  async function readPushSubscriptions(): Promise<StoredPushSubscription[]> {
+    const cloud = await readCloudStateKey<StoredPushSubscription[]>(PUSH_SUBS_CLOUD_KEY);
+    if (cloud.found && Array.isArray(cloud.value)) {
+      const cleaned = cloud.value.filter(
+        (s) => s && typeof s.endpoint === 'string' && s.keys?.p256dh && s.keys?.auth
+      );
+      writeLocalJsonFile(PUSH_SUBS_LOCAL_FILE, cleaned);
+      return cleaned;
+    }
+    const local = readLocalJsonFile<StoredPushSubscription[]>(PUSH_SUBS_LOCAL_FILE);
+    return Array.isArray(local)
+      ? local.filter((s) => s && typeof s.endpoint === 'string' && s.keys?.p256dh && s.keys?.auth)
+      : [];
+  }
+
+  async function writePushSubscriptions(subs: StoredPushSubscription[]): Promise<void> {
+    await writeCloudStateKey(PUSH_SUBS_CLOUD_KEY, subs);
+    writeLocalJsonFile(PUSH_SUBS_LOCAL_FILE, subs);
+  }
+
+  async function dispatchWebPushNotifications(
+    targets: StoredPushSubscription[],
+    payload: {
+      title: string;
+      body: string;
+      url?: string;
+      image?: string;
+      tag?: string;
+      role?: 'customer' | 'admin';
+      requireInteraction?: boolean;
+    }
+  ): Promise<{ sent: number; failed: number; pruned: number }> {
+    if (targets.length === 0) {
+      return { sent: 0, failed: 0, pruned: 0 };
+    }
+    const vapid = await getOrCreateVapidKeys();
+    webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+
+    const bodyJson = JSON.stringify({
+      title: payload.title,
+      body: payload.body,
+      url: payload.url || '/',
+      image: payload.image || undefined,
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: payload.tag || `gladyns-${Date.now()}`,
+      role: payload.role || 'customer',
+      requireInteraction: Boolean(payload.requireInteraction),
+      timestamp: Date.now(),
+    });
+
+    const expiredEndpoints = new Set<string>();
+    let sent = 0;
+    let failed = 0;
+
+    await Promise.all(
+      targets.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+            },
+            bodyJson,
+            {
+              TTL: 60 * 60 * 24,
+              urgency: 'high',
+            }
+          );
+          sent += 1;
+        } catch (err: unknown) {
+          failed += 1;
+          const statusCode =
+            typeof err === 'object' && err !== null && 'statusCode' in err
+              ? Number((err as { statusCode?: number }).statusCode)
+              : 0;
+          if (statusCode === 404 || statusCode === 410) {
+            expiredEndpoints.add(sub.endpoint);
+          }
+        }
+      })
+    );
+
+    if (expiredEndpoints.size > 0) {
+      const allSubs = await readPushSubscriptions();
+      const remaining = allSubs.filter((s) => !expiredEndpoints.has(s.endpoint));
+      await writePushSubscriptions(remaining);
+    }
+
+    return { sent, failed, pruned: expiredEndpoints.size };
+  }
+
+  app.get('/api/push/public-key', async (_req, res) => {
+    try {
+      const [vapid, subs] = await Promise.all([getOrCreateVapidKeys(), readPushSubscriptions()]);
+      const admins = subs.filter((s) => s.role === 'admin').length;
+      const customers = subs.filter((s) => s.role === 'customer').length;
+      res.json({
+        ok: true,
+        publicKey: vapid.publicKey,
+        counts: {
+          total: subs.length,
+          customers,
+          admins,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to initialize Web Push keys.',
+      });
+    }
+  });
+
+  app.post('/api/push/subscribe', async (req, res) => {
+    try {
+      const body = req.body as {
+        subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+        role?: 'customer' | 'admin';
+        customerId?: string;
+      };
+      const endpoint = typeof body?.subscription?.endpoint === 'string' ? body.subscription.endpoint.trim() : '';
+      const p256dh = typeof body?.subscription?.keys?.p256dh === 'string' ? body.subscription.keys.p256dh.trim() : '';
+      const auth = typeof body?.subscription?.keys?.auth === 'string' ? body.subscription.keys.auth.trim() : '';
+      if (!endpoint || !p256dh || !auth) {
+        res.status(400).json({ ok: false, error: 'Invalid PushSubscription payload.' });
+        return;
+      }
+
+      let role: 'customer' | 'admin' = body.role === 'admin' ? 'admin' : 'customer';
+      if (role === 'admin') {
+        const session = await getValidSessionAsync(req);
+        if (!session) {
+          res.status(401).json({ ok: false, error: 'Admin authentication required for admin push alerts.' });
+          return;
+        }
+      }
+
+      const customerId =
+        role === 'customer' && typeof body.customerId === 'string' && body.customerId.trim()
+          ? body.customerId.trim()
+          : undefined;
+      const userAgent = String(req.headers['user-agent'] || '').slice(0, 180);
+
+      const subs = await readPushSubscriptions();
+      const filtered = subs.filter((s) => s.endpoint !== endpoint);
+      const nextSub: StoredPushSubscription = {
+        endpoint,
+        keys: { p256dh, auth },
+        role,
+        customerId,
+        userAgent,
+        updatedAt: Date.now(),
+      };
+      const updated = [nextSub, ...filtered].slice(0, 500);
+      await writePushSubscriptions(updated);
+
+      res.json({
+        ok: true,
+        role,
+        counts: {
+          total: updated.length,
+          customers: updated.filter((s) => s.role === 'customer').length,
+          admins: updated.filter((s) => s.role === 'admin').length,
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to save push subscription.',
+      });
+    }
+  });
+
+  app.post('/api/push/unsubscribe', async (req, res) => {
+    try {
+      const endpoint =
+        typeof (req.body as { endpoint?: string })?.endpoint === 'string'
+          ? (req.body as { endpoint: string }).endpoint.trim()
+          : '';
+      if (!endpoint) {
+        res.status(400).json({ ok: false, error: 'Subscription endpoint is required.' });
+        return;
+      }
+      const subs = await readPushSubscriptions();
+      const remaining = subs.filter((s) => s.endpoint !== endpoint);
+      await writePushSubscriptions(remaining);
+      res.json({ ok: true, removed: subs.length - remaining.length });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to remove push subscription.',
+      });
+    }
+  });
+
+  app.post('/api/push/test', async (req, res) => {
+    try {
+      const body = req.body as {
+        endpoint?: string;
+        role?: 'customer' | 'admin';
+        delaySec?: number;
+      };
+      const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : '';
+      if (!endpoint) {
+        res.status(400).json({ ok: false, error: 'Active push subscription endpoint is required.' });
+        return;
+      }
+      const subs = await readPushSubscriptions();
+      const target = subs.find((s) => s.endpoint === endpoint);
+      if (!target) {
+        res.status(404).json({ ok: false, error: 'Subscription not registered on server yet.' });
+        return;
+      }
+      const delaySec = Math.max(0, Math.min(8, Math.round(Number(body.delaySec) || 0)));
+      if (delaySec > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delaySec * 1000));
+      }
+      const isAdmin = target.role === 'admin' || body.role === 'admin';
+      const result = await dispatchWebPushNotifications([target], {
+        title: isAdmin ? 'Gladyns Admin Background Alert' : 'Gladyns Background Alert Ready',
+        body: isAdmin
+          ? 'Background push works! Your device will pop up new customer orders even when closed.'
+          : 'Background push works! You will get order updates, restocks & hot deals even when closed.',
+        url: isAdmin ? '/admin/orders' : '/hot-deals',
+        tag: `gladyns-test-${Date.now()}`,
+        role: isAdmin ? 'admin' : 'customer',
+        requireInteraction: delaySec > 0,
+      });
+      res.json({ ok: result.sent > 0, ...result });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to send test notification.',
+      });
+    }
+  });
+
+  app.post('/api/push/notify-order', async (req, res) => {
+    try {
+      const ip = getClientIp(req);
+      const now = Date.now();
+      const rate = orderPushRateLimitByIp.get(ip);
+      if (rate && rate.resetAt > now && rate.count >= 20) {
+        res.status(429).json({ ok: false, error: 'Too many order notifications from this device.' });
+        return;
+      }
+      if (!rate || rate.resetAt <= now) {
+        orderPushRateLimitByIp.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
+      } else {
+        rate.count += 1;
+      }
+
+      const body = req.body as {
+        orderId?: string;
+        customerName?: string;
+        totalFormatted?: string;
+        itemSummary?: string;
+        image?: string;
+      };
+      const orderId = String(body.orderId || '').trim().slice(0, 40);
+      const customerName = String(body.customerName || 'Customer').trim().slice(0, 80);
+      const totalFormatted = String(body.totalFormatted || '').trim().slice(0, 40);
+      const itemSummary = String(body.itemSummary || '').trim().slice(0, 140);
+      if (!orderId) {
+        res.status(400).json({ ok: false, error: 'orderId is required.' });
+        return;
+      }
+
+      const subs = await readPushSubscriptions();
+      const adminSubs = subs.filter((s) => s.role === 'admin');
+      const result = await dispatchWebPushNotifications(adminSubs, {
+        title: `New Order ${orderId} · ${totalFormatted || 'Pending Confirmation'}`,
+        body: `${customerName} placed an order${itemSummary ? `: ${itemSummary}` : ''}. Tap to review and confirm.`,
+        url: `/admin/orders/${encodeURIComponent(orderId)}`,
+        image: typeof body.image === 'string' ? body.image : undefined,
+        tag: `admin-order-${orderId}`,
+        role: 'admin',
+        requireInteraction: true,
+      });
+      res.json({ ok: true, totalTargets: adminSubs.length, ...result });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to send admin order alert.',
+      });
+    }
+  });
+
+  app.post('/api/push/send', requireAdminAuth, async (req, res) => {
+    try {
+      const body = req.body as {
+        audience?: 'all' | 'customers' | 'admins' | 'customer' | 'customers_list';
+        customerId?: string;
+        customerIds?: string[];
+        title?: string;
+        body?: string;
+        url?: string;
+        image?: string;
+        tag?: string;
+      };
+      const title = String(body.title || '').trim().slice(0, 120);
+      const messageBody = String(body.body || '').trim().slice(0, 320);
+      if (!title || !messageBody) {
+        res.status(400).json({ ok: false, error: 'Notification title and body are required.' });
+        return;
+      }
+
+      const subs = await readPushSubscriptions();
+      const audience = body.audience || 'customers';
+      let targets: StoredPushSubscription[] = [];
+      if (audience === 'all') {
+        targets = subs;
+      } else if (audience === 'admins') {
+        targets = subs.filter((s) => s.role === 'admin');
+      } else if (audience === 'customer' && body.customerId) {
+        targets = subs.filter(
+          (s) => s.role === 'customer' && s.customerId === body.customerId
+        );
+      } else if (audience === 'customers_list' && Array.isArray(body.customerIds)) {
+        const set = new Set(body.customerIds);
+        targets = subs.filter(
+          (s) => s.role === 'customer' && s.customerId && set.has(s.customerId)
+        );
+      } else {
+        targets = subs.filter((s) => s.role === 'customer');
+      }
+
+      const result = await dispatchWebPushNotifications(targets, {
+        title,
+        body: messageBody,
+        url: typeof body.url === 'string' && body.url.trim() ? body.url.trim() : '/',
+        image: typeof body.image === 'string' ? body.image : undefined,
+        tag: typeof body.tag === 'string' ? body.tag : undefined,
+        role: audience === 'admins' ? 'admin' : 'customer',
+      });
+
+      res.json({
+        ok: true,
+        totalTargets: targets.length,
+        ...result,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to dispatch push notifications.',
+      });
+    }
+  });
+
+  // ============================================================================
   // SUPABASE STATUS ENDPOINT (Reports project reachability & schema readiness)
   // ============================================================================
   app.get('/api/supabase/status', async (_req, res) => {
@@ -2465,7 +2983,13 @@ export function createApiApp(): express.Express {
       req.path === '/admin.html' ||
       req.path.startsWith('/admin/') ||
       req.path === '/robots.txt' ||
-      req.path === '/sitemap.xml'
+      req.path === '/sitemap.xml' ||
+      req.path === '/sw.js' ||
+      req.path === '/manifest.webmanifest' ||
+      req.path === '/gladyns-icon.svg' ||
+      req.path === '/icon-192.png' ||
+      req.path === '/icon-512.png' ||
+      req.path === '/badge-96.png'
     ) {
       next();
       return;
