@@ -398,13 +398,15 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
           </div>
         </div>
 
-        {/* COLORFUL SLIDING CATEGORY STRIP */}
+        {/* REFINED EDITORIAL CATEGORY STRIP */}
         <div
           ref={sliderRef}
-          className="flex gap-3.5 overflow-x-auto pb-3 mb-7 snap-x snap-mandatory scroll-smooth"
+          className="flex gap-3 overflow-x-auto py-1.5 px-0.5 mb-7 snap-x snap-mandatory scroll-smooth no-scrollbar"
         >
           {slideCategories.map((item) => {
             const isActive = selectedCategory === item.slug;
+            const countLabel =
+              item.count === 1 ? '1 item' : `${item.count} items`;
             return (
               <button
                 key={item.slug}
@@ -414,33 +416,50 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                   onCategoryChange?.(item.slug);
                   setActiveLetter(null);
                 }}
-                className={`group relative shrink-0 w-[205px] sm:w-[230px] h-[112px] rounded-2xl overflow-hidden text-left p-4 flex flex-col justify-between bg-gradient-to-br ${
-                  CATEGORY_COLORS[item.slug] || 'from-[#1D4ED8] via-blue-700 to-indigo-700'
-                } text-white snap-start transition-all duration-200 cursor-pointer ${
-                  isActive ? 'ring-3 ring-[#1D4ED8] ring-offset-2' : 'opacity-90 hover:opacity-100'
+                className={`group shrink-0 w-[176px] sm:w-[196px] rounded-2xl p-2 text-left snap-start transition-all duration-200 cursor-pointer flex flex-col justify-between ${
+                  isActive
+                    ? 'bg-[#EFF6FF] ring-2 ring-[#1D4ED8] shadow-[0_12px_26px_-14px_rgba(29,78,216,0.4)]'
+                    : 'bg-white ring-1 ring-slate-200/85 hover:ring-[#1D4ED8]/45 hover:-translate-y-0.5 shadow-[0_6px_18px_-14px_rgba(15,23,42,0.14)]'
                 }`}
               >
-                {item.image && (
-                  <ResilientImage
-                    src={item.image}
-                    alt={item.name}
-                    darkFallback
-                    className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-35 transition-transform duration-500 group-hover:scale-105"
-                  />
-                )}
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-white/85 tabular-nums">
-                    {item.count} items
+                <div className="relative h-[74px] w-full rounded-xl overflow-hidden bg-[#F4F8FF] mb-2.5">
+                  {item.image ? (
+                    <ResilientImage
+                      src={item.image}
+                      alt={item.name}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-[#1D4ED8] to-[#0B1F4D] flex items-center justify-center">
+                      <span className="font-display text-xs font-extrabold uppercase tracking-wider text-white/90">
+                        All
+                      </span>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent" />
+                  <span className="absolute bottom-1.5 left-2 px-2 py-0.5 rounded-full bg-white/92 backdrop-blur-xs text-[10px] font-bold text-slate-800 tabular-nums shadow-2xs">
+                    {countLabel}
                   </span>
                   {isActive && (
-                    <span className="w-5 h-5 rounded-full bg-white text-[#1D4ED8] flex items-center justify-center">
+                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center shadow-xs">
                       <Check className="w-3 h-3 stroke-[3]" />
                     </span>
                   )}
                 </div>
-                <span className="relative z-10 font-display text-base font-bold leading-snug text-white">
-                  {item.name}
-                </span>
+                <div className="px-1 pb-0.5 flex items-center justify-between gap-1.5">
+                  <span
+                    className={`font-display text-xs sm:text-[13px] font-bold leading-snug truncate ${
+                      isActive ? 'text-[#1D4ED8]' : 'text-slate-900 group-hover:text-[#1D4ED8]'
+                    }`}
+                  >
+                    {item.name}
+                  </span>
+                  <ArrowRight
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                      isActive ? 'text-[#1D4ED8]' : 'text-slate-400 group-hover:text-[#1D4ED8]'
+                    }`}
+                  />
+                </div>
               </button>
             );
           })}
@@ -660,146 +679,121 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
           </button>
         </div>
       ) : sortBy === 'alpha' && selectedCategory === 'all' ? (
-        /* CONTINUOUS A–Z CATEGORY DIRECTORY (All letters A → Z always flow sequentially) */
-        <div className="space-y-14">
+        /* CLEAN EDITORIAL CATEGORY DIRECTORY (All categories flow cleanly with A–Z jump anchors, zero clunky letter boxes) */
+        <div className="space-y-12">
           {categoryLetterGroups.map(([letter, entries], idx) => (
             <section
               key={letter}
               id={`cat-letter-${letter}`}
-              className={`space-y-7 scroll-mt-24 ${idx > 0 ? 'pt-6' : ''}`}
+              className={`space-y-12 scroll-mt-24 ${idx > 0 ? 'pt-2' : ''}`}
             >
-              {/* Named Letter Header */}
-              <div className="flex items-center gap-3">
-                <span className="w-11 h-11 rounded-2xl bg-[#1D4ED8] text-white font-display text-xl font-extrabold flex items-center justify-center shrink-0">
-                  {letter}
-                </span>
-                <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900">
-                    {entries.map((e) => e.category.name).join(' · ')}
-                  </h2>
-                  <p className="text-xs text-slate-400 tabular-nums">
-                    {entries.reduce((sum, e) => sum + e.products.length, 0)} official items
-                  </p>
-                </div>
-              </div>
-
-              {/* Each Category sub-header bar + products grid */}
-              <div className="space-y-8">
-                {entries.map(({ category, products }) => (
-                  <div key={category.slug} className="space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F4F8FF] rounded-2xl px-4 sm:px-5 py-3.5">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-200 shrink-0">
-                          <ResilientImage
-                            src={category.image}
-                            alt={category.name}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
-                            {category.name}
-                          </p>
-                          <p className="text-xs text-slate-500 truncate">{category.subtitle}</p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedCategory(category.slug);
-                          setActiveLetter(null);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>Explore {category.name.split(' ')[0]}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                      {products.map((product) => (
-                        <CatalogProductCard
-                          key={product.id}
-                          product={product}
-                          isWishlisted={wishlistIds.includes(product.id)}
-                          justAdded={justAddedId === product.id}
-                          onAddToCart={onAddToCart}
-                          onToggleWishlist={onToggleWishlist}
-                          onOpenProduct={onOpenProduct}
+              {entries.map(({ category, products }) => (
+                <div key={category.slug} className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl overflow-hidden bg-[#F4F8FF] ring-1 ring-slate-200/80 shrink-0 shadow-2xs">
+                        <ResilientImage
+                          src={category.image}
+                          alt={category.name}
+                          className="w-full h-full object-cover"
                         />
-                      ))}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="font-display text-base sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">
+                            {category.name}
+                          </h2>
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold tabular-nums shrink-0">
+                            {products.length} {products.length === 1 ? 'item' : 'items'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 truncate mt-0.5">{category.subtitle}</p>
+                      </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(category.slug);
+                        onCategoryChange?.(category.slug);
+                        setActiveLetter(null);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#F4F8FF] hover:bg-[#1D4ED8] text-[#1D4ED8] hover:text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Explore {category.name.split(' ')[0]}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                ))}
-              </div>
+
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+                    {products.map((product) => (
+                      <CatalogProductCard
+                        key={product.id}
+                        product={product}
+                        isWishlisted={wishlistIds.includes(product.id)}
+                        justAdded={justAddedId === product.id}
+                        onAddToCart={onAddToCart}
+                        onToggleWishlist={onToggleWishlist}
+                        onOpenProduct={onOpenProduct}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
             </section>
           ))}
         </div>
       ) : sortBy === 'alpha' ? (
-        /* FOCUSED CATEGORY VIEW: CONTINUOUS A–Z BY BRAND */
-        <div className="space-y-14">
+        /* FOCUSED CATEGORY VIEW: CLEAN EDITORIAL BRAND SECTIONS (No bulky letter boxes) */
+        <div className="space-y-12">
           {focusedBrandLetterGroups.map(([letter, entries], idx) => (
             <section
               key={letter}
               id={`cat-brand-letter-${letter}`}
-              className={`space-y-7 scroll-mt-24 ${idx > 0 ? 'pt-6' : ''}`}
+              className={`space-y-12 scroll-mt-24 ${idx > 0 ? 'pt-2' : ''}`}
             >
-              <div className="flex items-center gap-3">
-                <span className="w-11 h-11 rounded-2xl bg-[#1D4ED8] text-white font-display text-xl font-extrabold flex items-center justify-center shrink-0">
-                  {letter}
-                </span>
-                <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900">
-                    {entries.map((e) => e.brand.name).join(' · ')}
-                  </h2>
-                  <p className="text-xs text-slate-400 tabular-nums">
-                    {entries.reduce((sum, e) => sum + e.products.length, 0)} official items
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-8">
-                {entries.map(({ brand, products }) => (
-                  <div key={brand.name} className="space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F4F8FF] rounded-2xl px-4 sm:px-5 py-3.5">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <BrandMark brand={brand.name} className="text-lg text-slate-900" />
-                        <VerifiedBadge />
-                        <span className="hidden sm:inline text-xs text-slate-500">
-                          {brand.tagline}
-                        </span>
-                      </div>
-
-                      {onSelectBrand && (
-                        <button
-                          type="button"
-                          onClick={() => onSelectBrand(brand.name)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <span>Visit {brand.name} Store</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+              {entries.map(({ brand, products }) => (
+                <div key={brand.name} className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
+                      <BrandMark brand={brand.name} className="text-lg sm:text-xl text-slate-900" />
+                      <VerifiedBadge />
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold tabular-nums">
+                        {products.length} {products.length === 1 ? 'item' : 'items'}
+                      </span>
+                      <span className="hidden md:inline text-xs text-slate-500 truncate">
+                        {brand.tagline}
+                      </span>
                     </div>
 
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                      {products.map((product) => (
-                        <CatalogProductCard
-                          key={product.id}
-                          product={product}
-                          isWishlisted={wishlistIds.includes(product.id)}
-                          justAdded={justAddedId === product.id}
-                          onAddToCart={onAddToCart}
-                          onToggleWishlist={onToggleWishlist}
-                          onOpenProduct={onOpenProduct}
-                        />
-                      ))}
-                    </div>
+                    {onSelectBrand && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectBrand(brand.name)}
+                        className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#F4F8FF] hover:bg-[#1D4ED8] text-[#1D4ED8] hover:text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <span>Visit Store</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                ))}
-              </div>
+
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+                    {products.map((product) => (
+                      <CatalogProductCard
+                        key={product.id}
+                        product={product}
+                        isWishlisted={wishlistIds.includes(product.id)}
+                        justAdded={justAddedId === product.id}
+                        onAddToCart={onAddToCart}
+                        onToggleWishlist={onToggleWishlist}
+                        onOpenProduct={onOpenProduct}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
             </section>
           ))}
         </div>
@@ -951,7 +945,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
               : 'Official Brand Stores'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-200 max-w-xl leading-relaxed">
-            Shop factory-sealed gear directly from 12 authorized global tech, audio, display, and lifestyle brands with full official warranty.
+            Shop factory-sealed gear directly from {liveBrands.length} authorized global tech, audio, display, and lifestyle brands with full official warranty.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-blue-100/90 tabular-nums">
             <span>{liveBrands.length} Verified Brands</span>
@@ -990,10 +984,10 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
           </div>
         </div>
 
-      {/* COLORFUL SLIDING BRAND STRIP */}
+      {/* REFINED COHESIVE BRAND STRIP (Clean studio tiles, zero garish rainbow clash or clipped rings) */}
       <div
         ref={brandSliderRef}
-        className="flex gap-3.5 overflow-x-auto pb-3 mb-7 snap-x snap-mandatory scroll-smooth"
+        className="flex gap-3 overflow-x-auto py-1.5 px-0.5 mb-7 snap-x snap-mandatory scroll-smooth no-scrollbar"
       >
         <button
           type="button"
@@ -1001,21 +995,36 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
             setSelectedBrandFilter('all');
             setActiveLetter(null);
           }}
-          className={`shrink-0 w-[195px] sm:w-[215px] h-[108px] rounded-2xl p-4 text-left flex flex-col justify-between bg-gradient-to-br ${
-            BRAND_COLORS.all
-          } text-white snap-start transition-all cursor-pointer ${
-            selectedBrandFilter === 'all' ? 'ring-3 ring-[#1D4ED8] ring-offset-2' : 'opacity-90 hover:opacity-100'
+          className={`shrink-0 w-[166px] sm:w-[184px] h-[86px] rounded-2xl px-4 py-3 text-left flex flex-col justify-between snap-start transition-all duration-200 cursor-pointer ${
+            selectedBrandFilter === 'all'
+              ? 'bg-gradient-to-br from-[#1D4ED8] to-[#0B1F4D] text-white shadow-[0_14px_28px_-12px_rgba(29,78,216,0.5)]'
+              : 'bg-white text-slate-900 ring-1 ring-slate-200/85 hover:ring-[#1D4ED8]/45 hover:-translate-y-0.5 shadow-[0_6px_18px_-14px_rgba(15,23,42,0.14)]'
           }`}
         >
-          <span className="text-[11px] font-bold uppercase tracking-wider text-white/80 tabular-nums">
-            {liveBrands.length} Brands
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`text-[10px] font-bold uppercase tracking-wider tabular-nums ${
+                selectedBrandFilter === 'all' ? 'text-blue-100' : 'text-slate-400'
+              }`}
+            >
+              {liveBrands.length} Official Brands
+            </span>
+            {selectedBrandFilter === 'all' && (
+              <span className="w-4 h-4 rounded-full bg-white text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <Check className="w-2.5 h-2.5 stroke-[3]" />
+              </span>
+            )}
+          </div>
+          <span className="font-display text-sm sm:text-[15px] font-extrabold tracking-tight">
+            All Brands
           </span>
-          <span className="font-display text-lg font-extrabold">All Official Brands</span>
         </button>
 
         {alphaBrands.map((brand) => {
           const isActive = selectedBrandFilter === brand.name;
           const count = catalogProducts.filter((p) => p.brand === brand.name).length;
+          const countLabel =
+            count === 0 ? 'Official Store' : count === 1 ? '1 item' : `${count} items`;
           return (
             <button
               key={brand.name}
@@ -1024,23 +1033,32 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
                 setSelectedBrandFilter(isActive ? 'all' : brand.name);
                 setActiveLetter(null);
               }}
-              className={`shrink-0 w-[195px] sm:w-[215px] h-[108px] rounded-2xl p-4 text-left flex flex-col justify-between bg-gradient-to-br ${
-                BRAND_COLORS[brand.name] || brand.heroGradient || 'from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB]'
-              } text-white snap-start transition-all cursor-pointer ${
-                isActive ? 'ring-3 ring-[#1D4ED8] ring-offset-2' : 'opacity-90 hover:opacity-100'
+              className={`group shrink-0 w-[166px] sm:w-[184px] h-[86px] rounded-2xl px-4 py-3 text-left flex flex-col justify-between snap-start transition-all duration-200 cursor-pointer ${
+                isActive
+                  ? 'bg-gradient-to-br from-[#1D4ED8] to-[#0B1F4D] text-white shadow-[0_14px_28px_-12px_rgba(29,78,216,0.5)]'
+                  : 'bg-white text-slate-900 ring-1 ring-slate-200/85 hover:ring-[#1D4ED8]/45 hover:-translate-y-0.5 shadow-[0_6px_18px_-14px_rgba(15,23,42,0.14)]'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-white/80 tabular-nums">
-                  {count} Items
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`text-[10px] font-semibold tabular-nums ${
+                    isActive ? 'text-blue-100' : 'text-slate-400'
+                  }`}
+                >
+                  {countLabel}
                 </span>
                 {isActive && (
-                  <span className="w-5 h-5 rounded-full bg-white text-[#1D4ED8] flex items-center justify-center">
-                    <Check className="w-3 h-3 stroke-[3]" />
+                  <span className="w-4 h-4 rounded-full bg-white text-[#1D4ED8] flex items-center justify-center shrink-0">
+                    <Check className="w-2.5 h-2.5 stroke-[3]" />
                   </span>
                 )}
               </div>
-              <BrandMark brand={brand.name} className="text-lg text-white" />
+              <BrandMark
+                brand={brand.name}
+                className={`text-base sm:text-[17px] transition-colors ${
+                  isActive ? 'text-white' : 'text-slate-900 group-hover:text-[#1D4ED8]'
+                }`}
+              />
             </button>
           );
         })}
@@ -1122,7 +1140,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
         )}
       </div>
 
-      {/* CONTINUOUS A–Z LETTER HEADERS → BRANDS → ALL PRODUCTS INSIDE EACH BRAND */}
+      {/* CLEAN EDITORIAL BRAND SHOWCASE SHELVES (A–Z jump anchors preserved, zero clunky letter boxes) */}
       <div id="brands-directory-top" className="scroll-mt-24" />
       {letterBrandGroups.length === 0 ? (
         <div className="bg-[#F4F8FF] rounded-3xl p-12 text-center">
@@ -1143,51 +1161,42 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
           </button>
         </div>
       ) : (
-        <div className="space-y-14">
+        <div className="space-y-12">
           {letterBrandGroups.map(([letter, entries], idx) => (
             <section
               key={letter}
               id={`brand-letter-${letter}`}
-              className={`space-y-8 scroll-mt-24 ${idx > 0 ? 'pt-6' : ''}`}
+              className={`space-y-12 scroll-mt-24 ${idx > 0 ? 'pt-2' : ''}`}
             >
-              {/* Letter Header */}
-              <div className="flex items-center gap-3">
-                <span className="w-11 h-11 rounded-2xl bg-[#1D4ED8] text-white font-display text-xl font-extrabold flex items-center justify-center shrink-0">
-                  {letter}
-                </span>
-                <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900">
-                    {entries.map((e) => e.brand.name).join(' · ')}
-                  </h2>
-                  <p className="text-xs text-slate-400 tabular-nums">
-                    {entries.reduce((sum, e) => sum + e.products.length, 0)} official items
-                  </p>
-                </div>
-              </div>
-
-              {/* Each Brand under this letter + its products */}
-              <div className="space-y-8">
-                {entries.map(({ brand, products }) => (
-                  <div key={brand.name} className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F4F8FF] rounded-2xl px-5 py-3.5">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <BrandMark brand={brand.name} className="text-lg text-slate-900" />
-                        <VerifiedBadge />
-                        <span className="hidden sm:inline text-xs text-slate-500">
-                          {brand.tagline}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onSelectBrand(brand.name)}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] hover:underline cursor-pointer"
-                      >
-                        <span>Visit {brand.name} Store</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+              {entries.map(({ brand, products }) => (
+                <div key={brand.name} className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
+                      <BrandMark brand={brand.name} className="text-lg sm:text-xl text-slate-900" />
+                      <VerifiedBadge />
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold tabular-nums">
+                        {products.length === 0
+                          ? 'New Store'
+                          : products.length === 1
+                            ? '1 item'
+                            : `${products.length} items`}
+                      </span>
+                      <span className="hidden md:inline text-xs text-slate-500 truncate">
+                        {brand.tagline}
+                      </span>
                     </div>
 
+                    <button
+                      type="button"
+                      onClick={() => onSelectBrand(brand.name)}
+                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#F4F8FF] hover:bg-[#1D4ED8] text-[#1D4ED8] hover:text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Visit Store</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {products.length > 0 ? (
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
                       {products.map((product) => (
                         <CatalogProductCard
@@ -1201,9 +1210,22 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
                         />
                       ))}
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ) : (
+                    <div className="rounded-2xl bg-[#F8FAFF] border border-slate-100 px-5 py-6 flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs text-slate-500">
+                        Official <strong className="text-slate-800">{brand.name}</strong> storefront is live — new arrivals coming soon.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onSelectBrand(brand.name)}
+                        className="text-xs font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                      >
+                        Open Brand Page
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
             </section>
           ))}
         </div>
