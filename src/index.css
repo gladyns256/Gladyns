@@ -24,6 +24,15 @@
   }
 }
 
+/* Hide horizontal scrollbars cleanly on mobile pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Official FCFA Receipt Print Styling */
 @media print {
   @page {

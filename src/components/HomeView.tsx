@@ -1996,16 +1996,17 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
           />
         ))}
 
-      {/* SECTION E — Explore All Products (Pure white canvas, crisp hairline divider, borderless grid) */}
-      <section className="bg-white border-t border-slate-100 py-14">
+      {/* SECTION E — Explore All Products (Pure white canvas, sticky mobile filter header right beneath Search Bar) */}
+      <section id="home-explore-all-products" className="bg-white border-t border-slate-100 py-14">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3 md:mb-7">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
               Explore All Products
             </h2>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            {/* Desktop inline controls (on mobile, the sticky bar directly below takes over seamlessly) */}
+            <div className="hidden md:flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <button
                   type="button"
                   onClick={() => {
@@ -2055,6 +2056,69 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   { value: 'rating', label: 'Top Rated', description: 'Highest verified customer reviews' },
                 ]}
                 className="h-9 px-3.5 rounded-xl bg-white ring-1 ring-slate-200/85 hover:ring-slate-300 text-xs font-semibold text-slate-700 shrink-0"
+              />
+            </div>
+          </div>
+
+          {/* Mobile Sticky Explore All Products Header (Replaces the top quick-category strip when scrolled here) */}
+          <div
+            id="home-explore-sticky-bar"
+            className="md:hidden sticky top-[60px] z-30 -mx-4 px-4 pt-2 pb-2.5 mb-5 bg-white/95 backdrop-blur-md shadow-[0_8px_20px_-14px_rgba(15,23,42,0.14)] space-y-2"
+          >
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => {
+                  setMasterCategory('all');
+                  setVisibleCount(8);
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  masterCategory === 'all'
+                    ? 'bg-[#1D4ED8] text-white shadow-xs'
+                    : 'bg-[#F4F8FF] text-slate-700 hover:text-[#1D4ED8]'
+                }`}
+              >
+                All
+              </button>
+              {liveCategories.map((cat) => (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => {
+                    setMasterCategory(cat.slug);
+                    setVisibleCount(8);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                    masterCategory === cat.slug
+                      ? 'bg-[#1D4ED8] text-white shadow-xs'
+                      : 'bg-[#F4F8FF] text-slate-700 hover:text-[#1D4ED8]'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                {masterCatalog.length} {masterCatalog.length === 1 ? 'product' : 'products'}
+              </span>
+              <CustomSelect
+                ariaLabel="Sort all products"
+                sheetKicker="Catalog Order"
+                sheetTitle="Sort Products"
+                icon={<ArrowUpDown className="w-3.5 h-3.5" />}
+                value={masterSort}
+                onChange={(val) =>
+                  setMasterSort(val as 'featured' | 'price-asc' | 'price-desc' | 'rating')
+                }
+                options={[
+                  { value: 'featured', label: 'Sort: Featured', description: 'Curated Gladyns bestsellers & picks' },
+                  { value: 'price-asc', label: 'Price: Low to High', description: 'Most affordable options first' },
+                  { value: 'price-desc', label: 'Price: High to Low', description: 'Flagship premium gear first' },
+                  { value: 'rating', label: 'Top Rated', description: 'Highest verified customer reviews' },
+                ]}
+                className="h-8 px-3 rounded-full bg-white ring-1 ring-slate-200/85 hover:ring-slate-300 text-[11px] font-semibold text-slate-700 shrink-0"
               />
             </div>
           </div>

@@ -148,6 +148,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
   const [sidebarProductTab, setSidebarProductTab] = useState<'deals' | 'new' | 'featured'>('deals');
   const [sidebarAddedId, setSidebarAddedId] = useState<string | null>(null);
   const [isMobileScrolled, setIsMobileScrolled] = useState(false);
+  const [isAtExploreProducts, setIsAtExploreProducts] = useState(false);
   const [isDownHeaderVisible, setIsDownHeaderVisible] = useState(true);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -292,10 +293,27 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
       scheduleIdleHide();
     };
 
+    const checkExploreProductsPosition = () => {
+      if (currentView !== 'home') {
+        setIsAtExploreProducts(false);
+        return;
+      }
+      const target =
+        document.getElementById('home-explore-sticky-bar') ||
+        document.getElementById('home-explore-all-products');
+      if (!target) {
+        setIsAtExploreProducts(false);
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      setIsAtExploreProducts(rect.top <= 115);
+    };
+
     const handleScroll = () => {
       const currentY = window.scrollY;
       const scrolled = currentY >= 60;
       setIsMobileScrolled(scrolled);
+      checkExploreProductsPosition();
       setShowBackToTop(currentY > 240);
       if (scrolled) {
         setNotifOpen(false);
@@ -311,6 +329,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
 
     lastScrollYRef.current = window.scrollY;
     setIsMobileScrolled(window.scrollY >= 60);
+    checkExploreProductsPosition();
     setShowBackToTop(window.scrollY > 240);
     setIsDownHeaderVisible(true);
     scheduleIdleHide();
@@ -1505,10 +1524,14 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                 className={`md:hidden sticky top-0 z-40 w-full flex items-center no-print transition-all duration-200 ${
                   isBlackFriday
                     ? isMobileScrolled
-                      ? 'bg-[#09090B]/95 backdrop-blur-md shadow-lg px-3.5 py-2 text-white'
+                      ? isAtExploreProducts
+                        ? 'bg-[#09090B]/95 backdrop-blur-md px-3.5 py-2 text-white'
+                        : 'bg-[#09090B]/95 backdrop-blur-md shadow-lg px-3.5 py-2 text-white'
                       : 'bg-[#09090B] h-[64px] px-3.5 text-white'
                     : isMobileScrolled
-                      ? 'bg-white/95 backdrop-blur-md shadow-[0_8px_24px_-14px_rgba(15,23,42,0.16)] px-3.5 py-2'
+                      ? isAtExploreProducts
+                        ? 'bg-white/95 backdrop-blur-md px-3.5 py-2'
+                        : 'bg-white/95 backdrop-blur-md shadow-[0_8px_24px_-14px_rgba(15,23,42,0.16)] px-3.5 py-2'
                       : 'bg-white h-[64px] px-3.5'
                 }`}
               >
@@ -1666,7 +1689,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 6 }}
                         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className="w-full flex flex-col gap-2"
+                        className="w-full flex flex-col"
                       >
                         <div className="w-full flex items-center gap-2">
                           <button
@@ -1756,37 +1779,39 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                           </motion.div>
                         </div>
 
-                        {/* Horizontal scrollable category pills directly under the enlarged search header */}
-                        <nav
-                          aria-label="Quick categories"
-                          className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onNavigate('categories')}
-                            className={`shrink-0 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
-                              isBlackFriday
-                                ? 'bg-zinc-800 text-white'
-                                : 'bg-[#EFF6FF] text-[#1D4ED8]'
-                            }`}
+                        {/* Horizontal scrollable category pills directly under the enlarged search header (auto-hides once Explore All Products sticky bar takes over) */}
+                        {!isAtExploreProducts && (
+                          <nav
+                            aria-label="Quick categories"
+                            className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 pb-0.5"
                           >
-                            All
-                          </button>
-                          {(categories && categories.length > 0 ? categories : CATEGORIES).map((cat) => (
                             <button
-                              key={cat.slug}
                               type="button"
-                              onClick={() => onSelectCategory(cat.slug)}
-                              className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                              onClick={() => onNavigate('categories')}
+                              className={`shrink-0 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                                 isBlackFriday
-                                  ? 'text-zinc-200 hover:bg-zinc-800 hover:text-white'
-                                  : 'text-slate-700 hover:bg-[#F4F8FF] hover:text-[#1D4ED8]'
+                                  ? 'bg-zinc-800 text-white'
+                                  : 'bg-[#EFF6FF] text-[#1D4ED8]'
                               }`}
                             >
-                              {cat.name}
+                              All
                             </button>
-                          ))}
-                        </nav>
+                            {(categories && categories.length > 0 ? categories : CATEGORIES).map((cat) => (
+                              <button
+                                key={cat.slug}
+                                type="button"
+                                onClick={() => onSelectCategory(cat.slug)}
+                                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                                  isBlackFriday
+                                    ? 'text-zinc-200 hover:bg-zinc-800 hover:text-white'
+                                    : 'text-slate-700 hover:bg-[#F4F8FF] hover:text-[#1D4ED8]'
+                                }`}
+                              >
+                                {cat.name}
+                              </button>
+                            ))}
+                          </nav>
+                        )}
                       </motion.div>
                     )}
                   </AnimatePresence>
