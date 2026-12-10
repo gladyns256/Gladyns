@@ -3489,7 +3489,29 @@ export function createApiApp(): express.Express {
     return `${rounded < 0 ? '-' : ''}${formatted} FCFA`;
   }
 
-  function toWhatsAppOgImageUrl(rawImage: string, baseUrl: string): string {
+  function encodeCloudinaryOverlayText(raw: string): string {
+    const safe = raw
+      .replace(/[^\p{L}\p{N}\s.\-+%·&]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 36);
+    // Double-encode % , / so Cloudinary text overlay never fails with 400
+    return encodeURIComponent(safe)
+      .replace(/%25/g, '%2525')
+      .replace(/%2C/gi, '%252C')
+      .replace(/%2F/gi, '%252F');
+  }
+
+  function toWhatsAppOgImageUrl(
+    rawImage: string,
+    baseUrl: string,
+    cardMeta?: {
+      storeName?: string;
+      priceLabel?: string;
+      badgeLabel?: string;
+      badgeColorHex?: string;
+    }
+  ): string {
     const defaultHero = resolveCloudinaryAsset('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg');
     const resolved = resolveCloudinaryAsset(rawImage) || defaultHero;
     let absolute = resolved;
@@ -3500,13 +3522,42 @@ export function createApiApp(): express.Express {
         absolute = `${baseUrl}${absolute.startsWith('/') ? '' : '/'}${absolute}`;
       }
     }
-    // Transform Cloudinary URLs into WhatsApp-friendly 1200x630 padded JPEGs (never crops the product)
+    // Transform Cloudinary URLs into full-bleed 1200x630 editorial social share cards
+    // with smart subject framing (zero ugly white sidebars) + crisp branded price & store badges
     if (absolute.includes('res.cloudinary.com/') && absolute.includes('/image/upload/')) {
       const cleaned = absolute.replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/');
-      return cleaned.replace(
-        '/image/upload/',
-        '/image/upload/w_1200,h_630,c_pad,b_rgb:f8fafc,f_jpg,q_auto/'
+      const transforms: string[] = ['w_1200,h_630,c_fill,g_auto,e_sharpen:40'];
+
+      const storeBadge = encodeCloudinaryOverlayText(
+        (cardMeta?.storeName || 'GLADYNS MARKETPLACE').toUpperCase()
       );
+      if (storeBadge) {
+        transforms.push(
+          `co_rgb:ffffff,b_rgb:0B1F4D,bo_10px_solid_rgb:0B1F4D,l_text:Arial_22_bold:${storeBadge}/fl_layer_apply,g_north_west,x_40,y_38`
+        );
+      }
+
+      if (cardMeta?.badgeLabel) {
+        const badgeText = encodeCloudinaryOverlayText(cardMeta.badgeLabel.toUpperCase());
+        const badgeBg = (cardMeta.badgeColorHex || 'E11D48').replace(/[^0-9A-Fa-f]/g, '') || 'E11D48';
+        if (badgeText) {
+          transforms.push(
+            `co_rgb:ffffff,b_rgb:${badgeBg},bo_10px_solid_rgb:${badgeBg},l_text:Arial_26_bold:${badgeText}/fl_layer_apply,g_north_east,x_40,y_38`
+          );
+        }
+      }
+
+      if (cardMeta?.priceLabel) {
+        const priceText = encodeCloudinaryOverlayText(cardMeta.priceLabel);
+        if (priceText) {
+          transforms.push(
+            `co_rgb:ffffff,b_rgb:1D4ED8,bo_14px_solid_rgb:1D4ED8,l_text:Arial_40_bold:${priceText}/fl_layer_apply,g_south_west,x_40,y_40`
+          );
+        }
+      }
+
+      transforms.push('f_jpg,q_auto:good');
+      return cleaned.replace('/image/upload/', `/image/upload/${transforms.join('/')}/`);
     }
     return absolute;
   }
@@ -3631,7 +3682,9 @@ export function createApiApp(): express.Express {
 
     let title = `${storeName} — Multi-Category Tech, Home & Lifestyle in ${city}`;
     let description = `Shop verified official brand stores across laptops, studio audio, smartphones, smart home living, watches, and storage gear on ${storeName} in ${city}.`;
-    let image = toWhatsAppOgImageUrl('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg', baseUrl);
+    let image = toWhatsAppOgImageUrl('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg', baseUrl, {
+      storeName,
+    });
     let ogType = 'website';
     let priceAmountXof: number | null = null;
 
@@ -3685,14 +3738,39 @@ export function createApiApp(): express.Express {
         const prodName = String(prod.name || 'Product');
         const prodBrand = String(prod.brand || '');
         const prodPrice = Number(prod.price) || 0;
+        const prodOriginalPrice = Number(prod.originalPrice) || 0;
+        const prodDiscount =
+          Number(prod.discountPercent) ||
+          (prodOriginalPrice > prodPrice && prodPrice > 0
+            ? Math.round(((prodOriginalPrice - prodPrice) / prodOriginalPrice) * 100)
+            : 0);
+        const prodAllocation = String(prod.allocation || '');
         const prodDesc = String(prod.shortDesc || prod.keySpec || '');
         const prodImage = String(prod.image || '');
         const fcfaStr = formatServerFcfa(prodPrice, fcfaRate);
         priceAmountXof = Math.round(prodPrice * fcfaRate);
 
+        const badgeLabel =
+          prodDiscount > 0
+            ? `-${prodDiscount}% OFF`
+            : prodAllocation === 'hot_deal' || prod.isHotDeal
+              ? 'HOT DEAL'
+              : prodAllocation === 'new_arrival' || prod.isNewArrival
+                ? 'NEW ARRIVAL'
+                : prodBrand || undefined;
+        const badgeColorHex =
+          prodDiscount > 0 || prodAllocation === 'hot_deal' || prod.isHotDeal
+            ? 'E11D48'
+            : '1D4ED8';
+
         title = `${prodName} (${fcfaStr}) — ${storeName}`;
         description = `${prodBrand ? `${prodBrand} ` : ''}${prodName} · ${fcfaStr}. ${prodDesc} Official warranty & fast delivery in ${city}.`.trim();
-        image = toWhatsAppOgImageUrl(prodImage, baseUrl);
+        image = toWhatsAppOgImageUrl(prodImage, baseUrl, {
+          storeName,
+          priceLabel: fcfaStr,
+          badgeLabel,
+          badgeColorHex,
+        });
         ogType = 'product';
       }
     } else if (requestedBrand) {
@@ -3706,7 +3784,11 @@ export function createApiApp(): express.Express {
         (brandInfo?.description ? String(brandInfo.description) : '') ||
         `Shop verified factory-sealed ${brandTitle} products with official warranty on ${storeName} in ${city}.`;
       if (brandProd && typeof brandProd.image === 'string') {
-        image = toWhatsAppOgImageUrl(brandProd.image, baseUrl);
+        image = toWhatsAppOgImageUrl(brandProd.image, baseUrl, {
+          storeName,
+          badgeLabel: `${brandTitle} Official`,
+          badgeColorHex: '1D4ED8',
+        });
       }
     } else if (requestedCategory) {
       const lower = requestedCategory.toLowerCase();
@@ -3725,7 +3807,11 @@ export function createApiApp(): express.Express {
         title = `${catName} — ${storeName}`;
         description = `${catSub}. Explore verified ${catName} deals on ${storeName} in ${city}.`;
         if (catImg) {
-          image = toWhatsAppOgImageUrl(catImg, baseUrl);
+          image = toWhatsAppOgImageUrl(catImg, baseUrl, {
+            storeName,
+            badgeLabel: catName,
+            badgeColorHex: '1D4ED8',
+          });
         }
       }
     } else if (first === 'hot-deals' || params.get('view') === 'hot-deals') {
@@ -3763,7 +3849,8 @@ export function createApiApp(): express.Express {
     <meta property="og:image:secure_url" content="${escapeHtmlAttr(image)}" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />${extraProductTags}
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${escapeHtmlAttr(title)}" />${extraProductTags}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />
     <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
