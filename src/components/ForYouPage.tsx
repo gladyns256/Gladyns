@@ -58,6 +58,7 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
   const liveCategories = categories && categories.length > 0 ? categories : CATEGORIES;
 
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>('all');
+  const [selectedSubCategory, setSelectedSubCategory] = useState<'all' | string>('all');
   const [selectedBrand, setSelectedBrand] = useState<'all' | BrandName>('all');
   const [filterMode, setFilterMode] = useState<ForYouFilterMode>('all');
   const [sortBy, setSortBy] = useState<ForYouSortMode>('featured');
@@ -124,17 +125,32 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
     }));
   }, [catalogProducts, liveBrands]);
 
+  const activeForYouCategoryObj = useMemo(
+    () =>
+      selectedCategory !== 'all'
+        ? liveCategories.find((c) => c.slug === selectedCategory) || null
+        : null,
+    [liveCategories, selectedCategory]
+  );
+
   // Filtered + Sorted complete catalog (ALL products in the web displayed here with zero cap)
   const displayedProducts = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
     const list = catalogProducts.filter((p) => {
       if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
+      if (
+        selectedCategory !== 'all' &&
+        selectedSubCategory !== 'all' &&
+        (p.subCategory || '') !== selectedSubCategory
+      ) {
+        return false;
+      }
       if (selectedBrand !== 'all' && p.brand !== selectedBrand) return false;
       if (filterMode === 'in-stock' && (!p.inStock || p.stockCount <= 0)) return false;
       if (filterMode === 'hot-deals' && !p.isHotDeal) return false;
       if (filterMode === 'new-arrivals' && !p.isNewArrival) return false;
       if (q) {
-        const haystack = `${p.name} ${p.brand} ${p.categoryName} ${p.keySpec} ${p.shortDesc}`.toLowerCase();
+        const haystack = `${p.name} ${p.brand} ${p.categoryName} ${p.subCategoryName || ''} ${p.keySpec} ${p.shortDesc}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -153,16 +169,26 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
       return [...list].sort((a, b) => Number(b.isNewArrival) - Number(a.isNewArrival));
     }
     return list;
-  }, [catalogProducts, selectedCategory, selectedBrand, filterMode, sortBy, localQuery]);
+  }, [
+    catalogProducts,
+    selectedCategory,
+    selectedSubCategory,
+    selectedBrand,
+    filterMode,
+    sortBy,
+    localQuery,
+  ]);
 
   const hasActiveFilters =
     selectedCategory !== 'all' ||
+    selectedSubCategory !== 'all' ||
     selectedBrand !== 'all' ||
     filterMode !== 'all' ||
     localQuery.trim().length > 0;
 
   const resetAllFilters = () => {
     setSelectedCategory('all');
+    setSelectedSubCategory('all');
     setSelectedBrand('all');
     setFilterMode('all');
     setLocalQuery('');
@@ -260,7 +286,10 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
           {selectedCategory !== 'all' && (
             <button
               type="button"
-              onClick={() => setSelectedCategory('all')}
+              onClick={() => {
+                setSelectedCategory('all');
+                setSelectedSubCategory('all');
+              }}
               className="text-xs font-semibold text-[#1D4ED8] hover:underline cursor-pointer"
             >
               Show All Categories
@@ -271,7 +300,10 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
         <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
           <button
             type="button"
-            onClick={() => setSelectedCategory('all')}
+            onClick={() => {
+              setSelectedCategory('all');
+              setSelectedSubCategory('all');
+            }}
             className={`shrink-0 snap-start w-[152px] sm:w-[168px] rounded-2xl border p-3 text-left transition-all cursor-pointer flex flex-col justify-between ${
               selectedCategory === 'all'
                 ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
@@ -297,7 +329,10 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
               <button
                 key={cat.slug}
                 type="button"
-                onClick={() => setSelectedCategory(cat.slug)}
+                onClick={() => {
+                  setSelectedCategory(cat.slug);
+                  setSelectedSubCategory('all');
+                }}
                 className={`group shrink-0 snap-start w-[166px] sm:w-[184px] rounded-2xl border overflow-hidden text-left transition-all cursor-pointer bg-white ${
                   active
                     ? 'border-[#1D4ED8] ring-1 ring-[#1D4ED8]'
@@ -327,6 +362,43 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
             );
           })}
         </div>
+
+        {activeForYouCategoryObj &&
+          activeForYouCategoryObj.subCategories &&
+          activeForYouCategoryObj.subCategories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pt-3 pb-1 no-scrollbar">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 shrink-0">
+                {activeForYouCategoryObj.name}:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedSubCategory('all')}
+                className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  selectedSubCategory === 'all'
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'bg-[#F4F8FF] text-slate-700 hover:text-[#1D4ED8]'
+                }`}
+              >
+                All
+              </button>
+              {activeForYouCategoryObj.subCategories.map((sub) => (
+                <button
+                  key={sub.slug}
+                  type="button"
+                  onClick={() =>
+                    setSelectedSubCategory((prev) => (prev === sub.slug ? 'all' : sub.slug))
+                  }
+                  className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                    selectedSubCategory === sub.slug
+                      ? 'bg-[#1D4ED8] text-white font-bold'
+                      : 'bg-[#F4F8FF] text-slate-700 hover:text-[#1D4ED8]'
+                  }`}
+                >
+                  {sub.name}
+                </button>
+              ))}
+            </div>
+          )}
       </section>
 
       {/* 3. OFFICIAL BRANDS FILTER STRIP */}
@@ -391,6 +463,43 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
             );
           })}
         </div>
+
+        {activeForYouCategoryObj &&
+          activeForYouCategoryObj.subCategories &&
+          activeForYouCategoryObj.subCategories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pt-3 pb-1 no-scrollbar">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 shrink-0">
+                {activeForYouCategoryObj.name}:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedSubCategory('all')}
+                className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  selectedSubCategory === 'all'
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'bg-[#F4F8FF] text-slate-700 hover:text-[#1D4ED8]'
+                }`}
+              >
+                All
+              </button>
+              {activeForYouCategoryObj.subCategories.map((sub) => (
+                <button
+                  key={sub.slug}
+                  type="button"
+                  onClick={() =>
+                    setSelectedSubCategory((prev) => (prev === sub.slug ? 'all' : sub.slug))
+                  }
+                  className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                    selectedSubCategory === sub.slug
+                      ? 'bg-[#1D4ED8] text-white font-bold'
+                      : 'bg-[#F4F8FF] text-slate-700 hover:text-[#1D4ED8]'
+                  }`}
+                >
+                  {sub.name}
+                </button>
+              ))}
+            </div>
+          )}
       </section>
 
       {/* 4. COLLECTION TOOLBAR & VIEW STYLE SWITCHER */}

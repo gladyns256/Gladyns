@@ -202,6 +202,18 @@ export default function App() {
     ]
   );
 
+  // Capture Google OAuth callback query params synchronously BEFORE syncStorefrontHistory strips them
+  const initialGoogleParams = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      ticket: params.get('google_ticket')?.trim() || null,
+      error: params.get('google_error')?.trim() || null,
+    };
+  }, []);
+  const pendingGoogleTicketRef = useRef<string | null>(initialGoogleParams.ticket);
+  const [googleAuthBusy, setGoogleAuthBusy] = useState<boolean>(Boolean(initialGoogleParams.ticket));
+  const [googleAuthError, setGoogleAuthError] = useState<string | null>(initialGoogleParams.error);
+
   // Track whether the customer is currently signed in (defaults to Guest — signed out until the customer signs in or creates an account)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => readInitialAuthState());
 
@@ -228,6 +240,9 @@ export default function App() {
   );
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>(
     initialRoute.category ?? 'all'
+  );
+  const [selectedSubCategory, setSelectedSubCategory] = useState<'all' | string>(
+    initialRoute.subCategory ?? 'all'
   );
   const [selectedBrand, setSelectedBrand] = useState<BrandName>(initialRoute.brand ?? 'Apple');
   const [selectedProduct, setSelectedProduct] = useState<Product>(() => {
@@ -681,6 +696,12 @@ export default function App() {
       {
         view: currentView,
         category: selectedCategory,
+        subCategory:
+          currentView === 'categories' &&
+          selectedCategory !== 'all' &&
+          selectedSubCategory !== 'all'
+            ? selectedSubCategory
+            : undefined,
         brand: selectedBrand,
         productId: pendingDeepLinkProductId || resolvedSelectedProduct.id,
         profileTab,
@@ -706,6 +727,7 @@ export default function App() {
       }
       if (parsed.category) setSelectedCategory(parsed.category);
       else if (parsed.view === 'categories') setSelectedCategory('all');
+      setSelectedSubCategory(parsed.subCategory ?? 'all');
       if (parsed.brand) setSelectedBrand(parsed.brand);
       if (parsed.productId) {
         const found = allProducts.find((p) => p.id === parsed.productId);
@@ -903,6 +925,8 @@ export default function App() {
           p.brand,
           p.categoryName,
           p.category,
+          p.subCategoryName || '',
+          p.subCategory || '',
           p.keySpec,
           p.shortDesc,
           ...p.specs.map((s) => `${s.label} ${s.value}`),
@@ -975,16 +999,37 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navigateToCategory = (slug: 'all' | CategorySlug) => {
+  const navigateToCategory = (slug: 'all' | CategorySlug, subSlug?: string) => {
+    const cleanSub = slug === 'all' ? 'all' : subSlug || 'all';
     setSelectedCategory(slug);
+    setSelectedSubCategory(cleanSub);
     setCurrentView('categories');
-    syncStorefrontHistory({ view: 'categories', category: slug }, 'push');
+    syncStorefrontHistory(
+      {
+        view: 'categories',
+        category: slug,
+        subCategory: cleanSub !== 'all' ? cleanSub : undefined,
+      },
+      'push'
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleCategoryExplorerChange = (slug: 'all' | CategorySlug) => {
+  const handleCategoryExplorerChange = (
+    slug: 'all' | CategorySlug,
+    subSlug: 'all' | string = 'all'
+  ) => {
+    const cleanSub = slug === 'all' ? 'all' : subSlug || 'all';
     setSelectedCategory(slug);
-    syncStorefrontHistory({ view: 'categories', category: slug }, 'push');
+    setSelectedSubCategory(cleanSub);
+    syncStorefrontHistory(
+      {
+        view: 'categories',
+        category: slug,
+        subCategory: cleanSub !== 'all' ? cleanSub : undefined,
+      },
+      'push'
+    );
   };
 
   const navigateToBrand = (brand: BrandName) => {
@@ -1270,6 +1315,169 @@ export default function App() {
       showToast(`Welcome, ${created.fullName}! Your Customer ID is ${newId}`);
     }
   };
+
+  const handleStartGoogleAuth = (authMode: 'login' | 'register') => {
+    setGoogleAuthError(null);
+    setGoogleAuthBusy(true);
+    const shouldReturnCheckout =
+      pendingCheckoutRedirect || (currentView === 'checkout' && !isAuthenticated);
+    const params = new URLSearchParams({
+      mode: authMode,
+      checkout: shouldReturnCheckout ? '1' : '0',
+    });
+    window.location.assign(`/api/auth/google/start?${params.toString()}`);
+  };
+
+  // Complete verified Google OAuth callback (hydrate Supabase first so existing accounts never duplicate)
+  useEffect(() => {
+    const ticket = pendingGoogleTicketRef.current;
+    if (!ticket) return;
+    pendingGoogleTicketRef.current = null;
+
+    let cancelled = false;
+    const finishGoogleAuth = async () => {
+      setGoogleAuthBusy(true);
+      setGoogleAuthError(null);
+      try {
+        const [resp] = await Promise.all([
+          fetch('/api/auth/google/verify-ticket', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket }),
+          }),
+          hydrateStoreFromSupabase().catch(() => undefined),
+        ]);
+
+        const data = (await resp.json()) as {
+          ok?: boolean;
+          error?: string;
+          checkout?: boolean;
+          profile?: {
+            googleId: string;
+            email: string;
+            fullName: string;
+            avatarUrl?: string;
+            emailVerified?: boolean;
+          };
+        };
+
+        if (cancelled) return;
+
+        if (!resp.ok || !data.ok || !data.profile) {
+          setGoogleAuthError(
+            data.error || 'Could not verify your Google account. Please try again.'
+          );
+          return;
+        }
+
+        const { googleId, email, fullName, avatarUrl } = data.profile;
+        const cleanEmail = email.trim().toLowerCase();
+        const latestCustomers = loadNormalizedCustomers();
+        const existing = latestCustomers.find(
+          (c) =>
+            (c.googleId && c.googleId === googleId) ||
+            c.email.trim().toLowerCase() === cleanEmail
+        );
+
+        let targetCustomer: CustomerAccount;
+        let isNewAccount = false;
+
+        if (existing) {
+          targetCustomer = {
+            ...existing,
+            googleId,
+            avatar: existing.avatar || avatarUrl || undefined,
+            authProvider:
+              existing.passwordHash && existing.passwordSalt ? 'both' : 'google',
+          };
+          const updatedList = latestCustomers.map((c) =>
+            c.id === existing.id ? targetCustomer : c
+          );
+          setCustomers(updatedList);
+          mergeGuestCartIntoCustomer(existing.id);
+        } else {
+          isNewAccount = true;
+          const newId = generateUniqueCustomerId(latestCustomers);
+          targetCustomer = {
+            id: newId,
+            fullName: fullName.trim() || cleanEmail.split('@')[0] || 'Gladyns Customer',
+            email: cleanEmail,
+            phone: '',
+            avatar: avatarUrl || undefined,
+            createdAt: new Date().toISOString().slice(0, 10),
+            googleId,
+            authProvider: 'google',
+          };
+          const guestItems = cartByCustomer[GUEST_BUCKET_ID] ?? [];
+          const guestPromo = promoByCustomer[GUEST_BUCKET_ID] ?? '';
+          setCustomers([...latestCustomers, targetCustomer]);
+          setCartByCustomer((prev) => ({
+            ...prev,
+            [newId]: guestItems,
+            [GUEST_BUCKET_ID]: [],
+          }));
+          setPromoByCustomer((prev) => ({
+            ...prev,
+            [newId]: guestPromo,
+            [GUEST_BUCKET_ID]: '',
+          }));
+          setWishlistByCustomer((prev) => ({ ...prev, [newId]: prev[GUEST_BUCKET_ID] ?? [] }));
+          setAddressesByCustomer((prev) => ({ ...prev, [newId]: [] }));
+          setRecentByCustomer((prev) => ({ ...prev, [newId]: prev[GUEST_BUCKET_ID] ?? [] }));
+        }
+
+        setActiveCustomerId(targetCustomer.id);
+        setIsAuthenticated(true);
+        writeStorage(STORAGE_KEYS.isAuthenticated, true);
+        setCartDrawerOpen(false);
+        setTrackOrderOpen(false);
+
+        logStorefrontEvent(
+          'auth',
+          isNewAccount ? 'New Customer Registered via Google' : 'Customer Signed In via Google',
+          `${targetCustomer.fullName} (${targetCustomer.email}) authenticated with Google OAuth`,
+          { name: targetCustomer.fullName, id: targetCustomer.id }
+        );
+
+        const returnToCheckout = Boolean(data.checkout) || pendingCheckoutRedirect;
+        if (returnToCheckout) {
+          setPendingCheckoutRedirect(false);
+          navigateTo('checkout', true);
+          showToast(
+            isNewAccount
+              ? `Welcome, ${targetCustomer.fullName}! Your cart is ready for checkout.`
+              : `Welcome back, ${targetCustomer.fullName}! Returning you to checkout.`
+          );
+        } else {
+          navigateToProfile('info', true);
+          showToast(
+            isNewAccount
+              ? `Welcome, ${targetCustomer.fullName}! Signed up with Google (${targetCustomer.id})`
+              : `Welcome back, ${targetCustomer.fullName}!`
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setGoogleAuthError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to reach Google sign-in verification service.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setGoogleAuthBusy(false);
+        }
+      }
+    };
+
+    void finishGoogleAuth();
+    return () => {
+      cancelled = true;
+    };
+    // Run once when a Google OAuth callback ticket is captured on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSignOut = () => {
     logStorefrontEvent(
@@ -1575,7 +1783,10 @@ export default function App() {
         onSearchChange={setSearchQuery}
         onSearchSubmit={recordSearchMatches}
         onNavigate={(view) => {
-          if (view === 'categories') setSelectedCategory('all');
+          if (view === 'categories') {
+            setSelectedCategory('all');
+            setSelectedSubCategory('all');
+          }
           navigateTo(view);
         }}
         onNavigateBrand={navigateToBrand}
@@ -1642,7 +1853,10 @@ export default function App() {
               onOpenProduct={navigateToProduct}
               onQuickView={handleOpenQuickView}
               onNavigate={(view) => {
-                if (view === 'categories') setSelectedCategory('all');
+                if (view === 'categories') {
+                  setSelectedCategory('all');
+                  setSelectedSubCategory('all');
+                }
                 navigateTo(view);
               }}
               onSelectCategoryPage={navigateToCategory}
@@ -1678,6 +1892,7 @@ export default function App() {
               brands={managedBrands}
               categories={managedCategories}
               initialCategory={selectedCategory}
+              initialSubCategory={selectedSubCategory}
               onCategoryChange={handleCategoryExplorerChange}
               searchQuery={searchQuery}
               onClearSearch={() => setSearchQuery('')}
@@ -1817,6 +2032,10 @@ export default function App() {
               pendingCheckoutRedirect || (currentView === 'checkout' && !isAuthenticated)
             }
             cartCount={totalCartCount}
+            googleBusy={googleAuthBusy}
+            googleError={googleAuthError}
+            onStartGoogleAuth={handleStartGoogleAuth}
+            onClearGoogleError={() => setGoogleAuthError(null)}
             onSwitchMode={(nextMode) => navigateTo(nextMode)}
             onLoginSuccess={handleLoginSuccess}
             onSetLegacyPasswordAndLogin={handleSetLegacyPasswordAndLogin}

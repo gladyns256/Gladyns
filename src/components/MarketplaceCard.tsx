@@ -56,8 +56,8 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
       </div>
 
       <div className="px-1">
-        <p className="text-[11px] font-medium text-slate-400">
-          {product.brand} · {product.categoryName}
+        <p className="text-[11px] font-medium text-slate-400 truncate">
+          {product.brand} · {product.subCategoryName || product.categoryName}
         </p>
         <button
           type="button"
@@ -254,8 +254,8 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
       </div>
 
       <div className="px-1">
-        <p className="text-[11px] font-medium text-slate-400">
-          {product.brand} · {product.categoryName}
+        <p className="text-[11px] font-medium text-slate-400 truncate">
+          {product.brand} · {product.subCategoryName || product.categoryName}
         </p>
 
         <button

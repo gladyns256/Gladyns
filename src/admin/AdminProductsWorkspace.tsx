@@ -149,6 +149,35 @@ const BADGE_OPTIONS: {
   },
 ];
 
+export interface ProductFormDraft {
+  editingProductId: string | null;
+  prodName: string;
+  prodBrand: BrandName;
+  prodCategory: CategorySlug;
+  prodSubCategory: string;
+  prodBadge: ProductAllocation;
+  prodTagline: string;
+  prodPrice: string;
+  prodOriginalPrice: string;
+  prodStockCount: string;
+  prodInStock: boolean;
+  prodKeySpec: string;
+  prodDesc: string;
+  specTemplateId: ProductSpecTemplateId;
+  templateGroupFilter: 'All' | TemplateGroup;
+  showExtraFields: boolean;
+  manualTemplateOverride: boolean;
+  templateValues: Record<string, string>;
+  customSpecs: { id: string; label: string; value: string }[];
+  identifierTab: 'barcode' | 'sku';
+  prodBarcode: string;
+  prodSku: string;
+  galleryImages: string[];
+  activeSlotIdx: number;
+  previewImgIdx: number;
+  returnBannerMessage?: string;
+}
+
 interface AdminProductsWorkspaceProps {
   allProducts: Product[];
   customProductIds: Set<string>;
@@ -158,9 +187,13 @@ interface AdminProductsWorkspaceProps {
   initialMode?: 'list' | 'create';
   initialProductName?: string;
   initialSearchQuery?: string;
+  initialDraft?: ProductFormDraft | null;
   onCreateProduct: (product: Product) => void;
   onUpdateProduct: (productId: string, updated: Product) => void;
   onDeleteCustomProduct: (productId: string) => void;
+  onQuickAddBrand?: (draft: ProductFormDraft) => void;
+  onQuickAddCategory?: (draft: ProductFormDraft) => void;
+  onQuickAddSubCategory?: (draft: ProductFormDraft, categorySlug: CategorySlug) => void;
 }
 
 /** Crisp SVG Visual Barcode Preview generated deterministically from any barcode string */
@@ -208,62 +241,114 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   initialMode = 'list',
   initialProductName = '',
   initialSearchQuery = '',
+  initialDraft = null,
   onCreateProduct,
   onUpdateProduct,
   onDeleteCustomProduct,
+  onQuickAddBrand,
+  onQuickAddCategory,
+  onQuickAddSubCategory,
 }) => {
-  const [mode, setMode] = useState<'list' | 'form'>(initialMode === 'create' ? 'form' : 'list');
-  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [mode, setMode] = useState<'list' | 'form'>(
+    initialDraft || initialMode === 'create' ? 'form' : 'list'
+  );
+  const [editingProductId, setEditingProductId] = useState<string | null>(
+    initialDraft ? initialDraft.editingProductId : null
+  );
 
   // Directory Filter State
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [badgeFilter, setBadgeFilter] = useState<'all' | ProductAllocation>('all');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'sold_out'>('all');
 
   // Form State
-  const [prodName, setProdName] = useState(initialProductName);
-  const [prodBrand, setProdBrand] = useState<BrandName>(brands[0]?.name || 'Apple');
-  const [prodCategory, setProdCategory] = useState<CategorySlug>(
-    categories[0]?.slug || 'laptops-computers'
+  const [prodName, setProdName] = useState(
+    initialDraft ? initialDraft.prodName : initialProductName
   );
-  const [prodBadge, setProdBadge] = useState<ProductAllocation>('new_arrival');
-  const [prodTagline, setProdTagline] = useState<string>(PRODUCT_TAGLINE_OPTIONS[0]);
-  const [prodPrice, setProdPrice] = useState('299000');
-  const [prodOriginalPrice, setProdOriginalPrice] = useState('389000');
-  const [prodStockCount, setProdStockCount] = useState('18');
-  const [prodInStock, setProdInStock] = useState(true);
-  const [prodKeySpec, setProdKeySpec] = useState('');
-  const [prodDesc, setProdDesc] = useState('');
+  const [prodBrand, setProdBrand] = useState<BrandName>(
+    initialDraft ? initialDraft.prodBrand : brands[0]?.name || 'Apple'
+  );
+  const [prodCategory, setProdCategory] = useState<CategorySlug>(
+    initialDraft ? initialDraft.prodCategory : categories[0]?.slug || 'laptops-computers'
+  );
+  const [prodSubCategory, setProdSubCategory] = useState<string>(
+    initialDraft ? initialDraft.prodSubCategory : ''
+  );
+  const [prodBadge, setProdBadge] = useState<ProductAllocation>(
+    initialDraft ? initialDraft.prodBadge : 'new_arrival'
+  );
+  const [prodTagline, setProdTagline] = useState<string>(
+    initialDraft ? initialDraft.prodTagline : PRODUCT_TAGLINE_OPTIONS[0]
+  );
+  const [prodPrice, setProdPrice] = useState(initialDraft ? initialDraft.prodPrice : '299000');
+  const [prodOriginalPrice, setProdOriginalPrice] = useState(
+    initialDraft ? initialDraft.prodOriginalPrice : '389000'
+  );
+  const [prodStockCount, setProdStockCount] = useState(
+    initialDraft ? initialDraft.prodStockCount : '18'
+  );
+  const [prodInStock, setProdInStock] = useState(
+    initialDraft ? initialDraft.prodInStock : true
+  );
+  const [prodKeySpec, setProdKeySpec] = useState(initialDraft ? initialDraft.prodKeySpec : '');
+  const [prodDesc, setProdDesc] = useState(initialDraft ? initialDraft.prodDesc : '');
 
   // Facebook Marketplace-style Dynamic Product Specifications State
   const [specTemplateId, setSpecTemplateId] = useState<ProductSpecTemplateId>(() =>
-    detectProductSpecTemplate('', categories[0]?.slug || 'laptops-computers')
+    initialDraft
+      ? initialDraft.specTemplateId
+      : detectProductSpecTemplate('', categories[0]?.slug || 'laptops-computers')
   );
-  const [templateGroupFilter, setTemplateGroupFilter] = useState<'All' | TemplateGroup>('All');
-  const [showExtraFields, setShowExtraFields] = useState(false);
-  const [manualTemplateOverride, setManualTemplateOverride] = useState(false);
-  const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
+  const [templateGroupFilter, setTemplateGroupFilter] = useState<'All' | TemplateGroup>(
+    initialDraft ? initialDraft.templateGroupFilter : 'All'
+  );
+  const [showExtraFields, setShowExtraFields] = useState(
+    initialDraft ? initialDraft.showExtraFields : false
+  );
+  const [manualTemplateOverride, setManualTemplateOverride] = useState(
+    initialDraft ? initialDraft.manualTemplateOverride : false
+  );
+  const [templateValues, setTemplateValues] = useState<Record<string, string>>(
+    initialDraft ? initialDraft.templateValues : {}
+  );
   const [customSpecs, setCustomSpecs] = useState<{ id: string; label: string; value: string }[]>(
-    []
+    initialDraft ? initialDraft.customSpecs : []
   );
   const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
 
   // Barcode & SKU Tabs State
-  const [identifierTab, setIdentifierTab] = useState<'barcode' | 'sku'>('barcode');
-  const [prodBarcode, setProdBarcode] = useState(() => generateEAN13Barcode());
+  const [identifierTab, setIdentifierTab] = useState<'barcode' | 'sku'>(
+    initialDraft ? initialDraft.identifierTab : 'barcode'
+  );
+  const [prodBarcode, setProdBarcode] = useState(() =>
+    initialDraft ? initialDraft.prodBarcode : generateEAN13Barcode()
+  );
   const [prodSku, setProdSku] = useState(() =>
-    generateStructuredSKU(brands[0]?.name || 'Apple', categories[0]?.slug || 'laptops-computers')
+    initialDraft
+      ? initialDraft.prodSku
+      : generateStructuredSKU(brands[0]?.name || 'Apple', categories[0]?.slug || 'laptops-computers')
   );
   const [copiedIdType, setCopiedIdType] = useState<'barcode' | 'sku' | null>(null);
 
   // Up to 4 Product Images Gallery State
-  const [galleryImages, setGalleryImages] = useState<string[]>([CURATED_STUDIO_IMAGES[0].src]);
-  const [activeSlotIdx, setActiveSlotIdx] = useState<number>(0);
+  const [galleryImages, setGalleryImages] = useState<string[]>(
+    initialDraft && initialDraft.galleryImages.length > 0
+      ? initialDraft.galleryImages
+      : [CURATED_STUDIO_IMAGES[0].src]
+  );
+  const [activeSlotIdx, setActiveSlotIdx] = useState<number>(
+    initialDraft ? initialDraft.activeSlotIdx : 0
+  );
   const [urlInput, setUrlInput] = useState('');
-  const [previewImgIdx, setPreviewImgIdx] = useState<number>(0);
-  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [previewImgIdx, setPreviewImgIdx] = useState<number>(
+    initialDraft ? initialDraft.previewImgIdx : 0
+  );
+  const [statusBanner, setStatusBanner] = useState<string | null>(
+    initialDraft?.returnBannerMessage || null
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -321,7 +406,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setProdName(nextName);
     const nextTplId = manualTemplateOverride
       ? specTemplateId
-      : detectProductSpecTemplate(nextName, prodCategory);
+      : detectProductSpecTemplate(nextName, prodCategory, prodSubCategory);
     if (!manualTemplateOverride) {
       setSpecTemplateId(nextTplId);
     }
@@ -338,7 +423,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   const handleAutoFillFromTitle = () => {
     const nextTplId = manualTemplateOverride
       ? specTemplateId
-      : detectProductSpecTemplate(prodName, prodCategory);
+      : detectProductSpecTemplate(prodName, prodCategory, prodSubCategory);
     if (!manualTemplateOverride) setSpecTemplateId(nextTplId);
     const parsed = parseSpecsFromTitle(prodName, nextTplId);
     const entries = Object.entries(parsed);
@@ -386,10 +471,49 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
   const handleProductCategoryChange = (nextCat: CategorySlug) => {
     setProdCategory(nextCat);
+    const nextCatObj = categories.find((c) => c.slug === nextCat);
+    const validSubs = nextCatObj?.subCategories || [];
+    const nextSub = validSubs.some((s) => s.slug === prodSubCategory) ? prodSubCategory : '';
+    setProdSubCategory(nextSub);
     if (!manualTemplateOverride) {
-      setSpecTemplateId(detectProductSpecTemplate(prodName, nextCat));
+      setSpecTemplateId(detectProductSpecTemplate(prodName, nextCat, nextSub));
     }
   };
+
+  const handleProductSubCategoryChange = (nextSub: string) => {
+    setProdSubCategory(nextSub);
+    if (!manualTemplateOverride) {
+      setSpecTemplateId(detectProductSpecTemplate(prodName, prodCategory, nextSub));
+    }
+  };
+
+  const buildCurrentDraft = (): ProductFormDraft => ({
+    editingProductId,
+    prodName,
+    prodBrand,
+    prodCategory,
+    prodSubCategory,
+    prodBadge,
+    prodTagline,
+    prodPrice,
+    prodOriginalPrice,
+    prodStockCount,
+    prodInStock,
+    prodKeySpec,
+    prodDesc,
+    specTemplateId,
+    templateGroupFilter,
+    showExtraFields,
+    manualTemplateOverride,
+    templateValues,
+    customSpecs,
+    identifierTab,
+    prodBarcode,
+    prodSku,
+    galleryImages,
+    activeSlotIdx,
+    previewImgIdx,
+  });
 
   const handleSelectSpecTemplate = (id: ProductSpecTemplateId) => {
     setSpecTemplateId(id);
@@ -431,6 +555,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setProdName('');
     setProdBrand(defaultBrand);
     setProdCategory(defaultCat);
+    setProdSubCategory('');
     setProdBadge('new_arrival');
     setProdTagline(PRODUCT_TAGLINE_OPTIONS[0]);
     setProdPrice('299000');
@@ -460,6 +585,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setProdName(product.name);
     setProdBrand(product.brand);
     setProdCategory(product.category);
+    setProdSubCategory(product.subCategory || '');
     setProdBadge(product.allocation);
     setProdTagline(product.tagline || PRODUCT_TAGLINE_OPTIONS[0]);
     setProdPrice(String(toFCFA(product.price, fcfaRate)));
@@ -470,13 +596,18 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setProdDesc(product.shortDesc || '');
 
     // Hydrate dynamic marketplace attributes from existing product.specs
-    const detectedId = detectProductSpecTemplate(product.name, product.category);
+    const detectedId = detectProductSpecTemplate(
+      product.name,
+      product.category,
+      product.subCategory
+    );
     const detectedTpl = getSpecTemplateById(detectedId);
     const hydratedValues: Record<string, string> = {};
     const extraCustom: { id: string; label: string; value: string }[] = [];
     const systemSpecLabels = new Set([
       'brand',
       'category',
+      'sub-category',
       'tagline',
       'sku',
       'barcode',
@@ -538,12 +669,24 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   };
 
   // Filtered Directory Products
+  const activeFilterCategoryObj = useMemo(
+    () => (categoryFilter !== 'all' ? categories.find((c) => c.slug === categoryFilter) : null),
+    [categories, categoryFilter]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allProducts.filter((p) => {
       if (badgeFilter !== 'all' && p.allocation !== badgeFilter) return false;
       if (brandFilter !== 'all' && p.brand !== brandFilter) return false;
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      if (
+        categoryFilter !== 'all' &&
+        subCategoryFilter !== 'all' &&
+        (p.subCategory || '') !== subCategoryFilter
+      ) {
+        return false;
+      }
       const isAvail = p.inStock && p.stockCount > 0;
       if (stockFilter === 'in_stock' && !isAvail) return false;
       if (stockFilter === 'low_stock' && (!isAvail || p.stockCount > 5)) return false;
@@ -552,19 +695,37 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
         const hitName = p.name.toLowerCase().includes(q);
         const hitBrand = p.brand.toLowerCase().includes(q);
         const hitCat = p.categoryName.toLowerCase().includes(q);
+        const hitSubCat = (p.subCategoryName || '').toLowerCase().includes(q);
         const hitSku = (p.sku || '').toLowerCase().includes(q);
         const hitBarcode = (p.barcode || '').toLowerCase().includes(q);
         const hitTagline = (p.tagline || '').toLowerCase().includes(q);
         const hitSpec = (p.specs || []).some(
           (sp) => sp.label.toLowerCase().includes(q) || sp.value.toLowerCase().includes(q)
         );
-        if (!hitName && !hitBrand && !hitCat && !hitSku && !hitBarcode && !hitTagline && !hitSpec) {
+        if (
+          !hitName &&
+          !hitBrand &&
+          !hitCat &&
+          !hitSubCat &&
+          !hitSku &&
+          !hitBarcode &&
+          !hitTagline &&
+          !hitSpec
+        ) {
           return false;
         }
       }
       return true;
     });
-  }, [allProducts, searchQuery, badgeFilter, brandFilter, categoryFilter, stockFilter]);
+  }, [
+    allProducts,
+    searchQuery,
+    badgeFilter,
+    brandFilter,
+    categoryFilter,
+    subCategoryFilter,
+    stockFilter,
+  ]);
 
   // Image Gallery Helpers (up to 4 slots)
   const setImageAtSlot = (slotIdx: number, src: string) => {
@@ -677,6 +838,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
   const selectedCategoryInfo =
     categories.find((c) => c.slug === prodCategory) || categories[0];
+  const availableSubCategories = selectedCategoryInfo?.subCategories || [];
+  const selectedSubCategoryInfo = availableSubCategories.find((s) => s.slug === prodSubCategory);
   const selectedBadgeMeta =
     BADGE_OPTIONS.find((b) => b.value === prodBadge) || BADGE_OPTIONS[0];
   const PreviewBadgeIcon = selectedBadgeMeta.icon;
@@ -735,6 +898,9 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     const baseMetaSpecs: { label: string; value: string }[] = [
       { label: 'Brand', value: prodBrand },
       { label: 'Category', value: selectedCategoryInfo?.name || String(prodCategory) },
+      ...(selectedSubCategoryInfo
+        ? [{ label: 'Sub-Category', value: selectedSubCategoryInfo.name }]
+        : []),
       { label: 'Tagline', value: prodTagline },
       { label: 'SKU', value: finalSku },
       { label: 'Barcode', value: finalBarcode },
@@ -752,6 +918,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       brand: prodBrand,
       category: prodCategory,
       categoryName: selectedCategoryInfo?.name || String(prodCategory),
+      subCategory: selectedSubCategoryInfo ? selectedSubCategoryInfo.slug : undefined,
+      subCategoryName: selectedSubCategoryInfo ? selectedSubCategoryInfo.name : undefined,
       allocation: prodBadge,
       isHotDeal: prodBadge === 'hot_deal',
       isNewArrival: prodBadge === 'new_arrival',
@@ -867,7 +1035,10 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             <div className="w-40 sm:w-44">
               <CustomSelect
                 value={categoryFilter}
-                onChange={setCategoryFilter}
+                onChange={(nextCat) => {
+                  setCategoryFilter(nextCat);
+                  setSubCategoryFilter('all');
+                }}
                 options={[
                   { value: 'all', label: 'All Categories' },
                   ...categories.map((c) => ({ value: c.slug, label: c.name })),
@@ -877,6 +1048,25 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                 className="w-full h-10 px-3 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs font-semibold text-slate-800"
               />
             </div>
+
+            {activeFilterCategoryObj && (activeFilterCategoryObj.subCategories?.length || 0) > 0 && (
+              <div className="w-40 sm:w-44">
+                <CustomSelect
+                  value={subCategoryFilter}
+                  onChange={setSubCategoryFilter}
+                  options={[
+                    { value: 'all', label: 'All Sub-Categories' },
+                    ...(activeFilterCategoryObj.subCategories || []).map((s) => ({
+                      value: s.slug,
+                      label: s.name,
+                    })),
+                  ]}
+                  ariaLabel="Filter by sub-category"
+                  sheetTitle="Filter by Sub-Category"
+                  className="w-full h-10 px-3 rounded-xl bg-[#EFF6FF] border border-blue-200 text-xs font-bold text-[#1D4ED8]"
+                />
+              </div>
+            )}
 
             <div className="w-36">
               <CustomSelect
@@ -965,6 +1155,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                           </span>
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                             {p.brand} · {p.categoryName}
+                            {p.subCategoryName ? ` › ${p.subCategoryName}` : ''}
                           </span>
                           {!isAvailable && (
                             <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
@@ -1447,34 +1638,188 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
               )}
             </div>
 
-            {/* Brand & Category Dropdowns */}
+            {/* Brand, Category & Sub-Category Dropdowns with Instant "+" Creation */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* BRAND + INSTANT ADD BUTTON */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Brand</label>
-                <CustomSelect
-                  value={prodBrand}
-                  onChange={(v) => setProdBrand(v as BrandName)}
-                  options={brands.map((b) => ({ value: b.name, label: b.name }))}
-                  ariaLabel="Select Brand"
-                  sheetTitle="Select Brand"
-                  sheetKicker="Official Store"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
-                />
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-slate-700">Brand</label>
+                  {onQuickAddBrand && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddBrand(buildCurrentDraft())}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>New Brand</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 min-w-0">
+                    <CustomSelect
+                      value={prodBrand}
+                      onChange={(v) => setProdBrand(v as BrandName)}
+                      options={brands.map((b) => ({ value: b.name, label: b.name }))}
+                      ariaLabel="Select Brand"
+                      sheetTitle="Select Brand"
+                      sheetKicker="Official Store"
+                      className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
+                    />
+                  </div>
+                  {onQuickAddBrand && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddBrand(buildCurrentDraft())}
+                      title="Brand not listed? Click + to create it instantly and return here"
+                      aria-label="Create new brand instantly"
+                      className="w-11 h-11 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center shrink-0 shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-4.5 h-4.5 stroke-[2.5]" />
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* CATEGORY + INSTANT ADD BUTTON */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Category
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-slate-700">Category</label>
+                  {onQuickAddCategory && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddCategory(buildCurrentDraft())}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>New Category</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 min-w-0">
+                    <CustomSelect
+                      value={prodCategory}
+                      onChange={(v) => handleProductCategoryChange(v as CategorySlug)}
+                      options={categories.map((c) => ({ value: c.slug, label: c.name }))}
+                      ariaLabel="Select Category"
+                      sheetTitle="Select Category"
+                      sheetKicker="Department"
+                      className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
+                    />
+                  </div>
+                  {onQuickAddCategory && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddCategory(buildCurrentDraft())}
+                      title="Category not listed? Click + to create it instantly and return here"
+                      aria-label="Create new category instantly"
+                      className="w-11 h-11 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center shrink-0 shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-4.5 h-4.5 stroke-[2.5]" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* SUB-CATEGORY / PARTS SELECTOR + INSTANT "+" ADD BUTTON */}
+            <div className="rounded-xl bg-[#F8FAFF] border border-blue-100 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  <span>
+                    Sub-Category / Part Type inside {selectedCategoryInfo?.name || 'Category'}
+                  </span>
                 </label>
-                <CustomSelect
-                  value={prodCategory}
-                  onChange={(v) => handleProductCategoryChange(v as CategorySlug)}
-                  options={categories.map((c) => ({ value: c.slug, label: c.name }))}
-                  ariaLabel="Select Category"
-                  sheetTitle="Select Category"
-                  sheetKicker="Department"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
-                />
+                {onQuickAddSubCategory && (
+                  <button
+                    type="button"
+                    onClick={() => onQuickAddSubCategory(buildCurrentDraft(), prodCategory)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add Sub-Category to {selectedCategoryInfo?.name || 'Category'}</span>
+                  </button>
+                )}
               </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <CustomSelect
+                    value={prodSubCategory || '__general__'}
+                    onChange={(v) =>
+                      handleProductSubCategoryChange(v === '__general__' ? '' : v)
+                    }
+                    options={[
+                      {
+                        value: '__general__',
+                        label: `General — All ${selectedCategoryInfo?.name || 'Category'}`,
+                        description: 'Show in main department without a specific sub-category',
+                      },
+                      ...availableSubCategories.map((sub) => ({
+                        value: sub.slug,
+                        label: sub.name,
+                        description: sub.subtitle,
+                      })),
+                    ]}
+                    ariaLabel="Select Sub-Category"
+                    sheetTitle={`Sub-Category in ${selectedCategoryInfo?.name || 'Category'}`}
+                    sheetKicker="Parts & Sections"
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-900"
+                  />
+                </div>
+                {onQuickAddSubCategory && (
+                  <button
+                    type="button"
+                    onClick={() => onQuickAddSubCategory(buildCurrentDraft(), prodCategory)}
+                    title="Sub-category not listed? Click + to add a part/sub-category (e.g. Screens, Batteries) and return here"
+                    aria-label="Add new sub-category instantly"
+                    className="w-11 h-11 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center shrink-0 shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4.5 h-4.5 stroke-[2.5]" />
+                  </button>
+                )}
+              </div>
+
+              {/* Quick 1-Tap Sub-Category Pills */}
+              {availableSubCategories.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleProductSubCategoryChange('')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      !prodSubCategory
+                        ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-[#1D4ED8] hover:text-[#1D4ED8]'
+                    }`}
+                  >
+                    General
+                  </button>
+                  {availableSubCategories.map((sub) => {
+                    const active = prodSubCategory === sub.slug;
+                    return (
+                      <button
+                        key={sub.slug}
+                        type="button"
+                        onClick={() => handleProductSubCategoryChange(sub.slug)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                            : 'bg-white border-slate-200 text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8]'
+                        }`}
+                      >
+                        {sub.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  No sub-categories in <strong>{selectedCategoryInfo?.name}</strong> yet — click{' '}
+                  <strong>+</strong> to add sections like Screens, Batteries, or Accessories.
+                </p>
+              )}
             </div>
 
             {/* 24-Option Tagline Dropdown */}
@@ -1632,7 +1977,9 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                     type="button"
                     onClick={() => {
                       setManualTemplateOverride(false);
-                      setSpecTemplateId(detectProductSpecTemplate(prodName, prodCategory));
+                      setSpecTemplateId(
+                        detectProductSpecTemplate(prodName, prodCategory, prodSubCategory)
+                      );
                     }}
                     className="text-[11px] font-semibold text-[#1D4ED8] hover:underline cursor-pointer"
                   >
@@ -2235,10 +2582,11 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
               <div className="p-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#1D4ED8]">
-                    {prodBrand}
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#1D4ED8] truncate">
+                    {prodBrand} · {selectedCategoryInfo?.name}
+                    {selectedSubCategoryInfo ? ` › ${selectedSubCategoryInfo.name}` : ''}
                   </span>
-                  <span className="font-mono text-[10px] text-slate-400">{prodSku}</span>
+                  <span className="font-mono text-[10px] text-slate-400 shrink-0">{prodSku}</span>
                 </div>
                 <p className="font-display text-sm font-extrabold text-slate-900 truncate">
                   {prodName.trim() || 'Product Title Preview'}

@@ -76,6 +76,7 @@ import {
   buildWhatsAppUrl,
   formatFCFA,
   formatStepTimestamp,
+  generateStructuredSKU,
   loadAddressesByCustomer,
   loadBrandSections,
   loadCartsByCustomer,
@@ -107,7 +108,8 @@ import {
   recordActivity,
 } from '../utils/activityTracker';
 import { AdminOrderDetail } from './AdminOrderDetail';
-import { AdminProductsWorkspace } from './AdminProductsWorkspace';
+import { AdminProductsWorkspace, ProductFormDraft } from './AdminProductsWorkspace';
+import { detectProductSpecTemplate } from './productSpecTemplates';
 import { AdminBrandsWorkspace } from './AdminBrandsWorkspace';
 import { AdminCategoriesWorkspace } from './AdminCategoriesWorkspace';
 import { AdminStockWorkspace } from './AdminStockWorkspace';
@@ -320,6 +322,18 @@ export const AdminApp: React.FC = () => {
   const [productsInitialMode, setProductsInitialMode] = useState<'list' | 'create'>('list');
   const [productsInitialName, setProductsInitialName] = useState<string>('');
   const [productsInitialSearch, setProductsInitialSearch] = useState<string>('');
+  const [pendingProductDraft, setPendingProductDraft] = useState<ProductFormDraft | null>(null);
+  const [returnToProductMode, setReturnToProductMode] = useState<
+    null | 'brand' | 'category' | 'subcategory'
+  >(null);
+  const [brandsStudioKey, setBrandsStudioKey] = useState<number>(0);
+  const [brandsInitialMode, setBrandsInitialMode] = useState<'list' | 'create'>('list');
+  const [categoriesStudioKey, setCategoriesStudioKey] = useState<number>(0);
+  const [categoriesInitialMode, setCategoriesInitialMode] = useState<'list' | 'create' | 'edit'>(
+    'list'
+  );
+  const [categoriesInitialEditSlug, setCategoriesInitialEditSlug] = useState<string | null>(null);
+  const [categoriesFocusSub, setCategoriesFocusSub] = useState<boolean>(false);
   const [adminDisplayName, setAdminDisplayName] = useState<string>(() => loadAdminDisplayName());
   const [editingAdminName, setEditingAdminName] = useState(false);
   const [adminNameDraft, setAdminNameDraft] = useState<string>(() => loadAdminDisplayName());
@@ -1493,6 +1507,7 @@ export const AdminApp: React.FC = () => {
       openCreateProduct?: boolean;
       initialProductName?: string;
       initialProductSearch?: string;
+      preserveDraft?: boolean;
       skipHistory?: boolean;
     }
   ) => {
@@ -1503,14 +1518,144 @@ export const AdminApp: React.FC = () => {
     setSelectedOrderId(null);
     setInitialReceiptOrderId(null);
     setSelectedCustomerId(null);
+    if (!opts?.preserveDraft) {
+      setReturnToProductMode(null);
+      if (id !== 'products') {
+        setPendingProductDraft(null);
+      }
+    }
     if (id === 'products') {
+      if (!opts?.preserveDraft) {
+        setPendingProductDraft(null);
+      }
       setProductsInitialMode(opts?.openCreateProduct ? 'create' : 'list');
       setProductsInitialName(opts?.initialProductName ?? '');
       setProductsInitialSearch(opts?.initialProductSearch ?? '');
       setProductsStudioKey((k) => k + 1);
     }
+    if (id === 'brands' && !opts?.preserveDraft) {
+      setBrandsInitialMode('list');
+      setBrandsStudioKey((k) => k + 1);
+    }
+    if (id === 'categories' && !opts?.preserveDraft) {
+      setCategoriesInitialMode('list');
+      setCategoriesInitialEditSlug(null);
+      setCategoriesFocusSub(false);
+      setCategoriesStudioKey((k) => k + 1);
+    }
     syncAdminHistory({ tab: id }, 'push');
     setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Instant Round-Trip Helpers: Product Studio -> Create Brand / Category / Sub-Category -> Return to Product Studio
+  const handleQuickAddBrandFromProduct = (draft: ProductFormDraft) => {
+    setPendingProductDraft(draft);
+    setReturnToProductMode('brand');
+    setBrandsInitialMode('create');
+    setBrandsStudioKey((k) => k + 1);
+    setSectionHistory((prev) => [...prev.slice(-14), 'products']);
+    setActiveSection('brands');
+    syncAdminHistory({ tab: 'brands' }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleQuickAddCategoryFromProduct = (draft: ProductFormDraft) => {
+    setPendingProductDraft(draft);
+    setReturnToProductMode('category');
+    setCategoriesInitialMode('create');
+    setCategoriesInitialEditSlug(null);
+    setCategoriesFocusSub(false);
+    setCategoriesStudioKey((k) => k + 1);
+    setSectionHistory((prev) => [...prev.slice(-14), 'products']);
+    setActiveSection('categories');
+    syncAdminHistory({ tab: 'categories' }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleQuickAddSubCategoryFromProduct = (
+    draft: ProductFormDraft,
+    categorySlug: string
+  ) => {
+    setPendingProductDraft(draft);
+    setReturnToProductMode('subcategory');
+    setCategoriesInitialMode('edit');
+    setCategoriesInitialEditSlug(categorySlug);
+    setCategoriesFocusSub(true);
+    setCategoriesStudioKey((k) => k + 1);
+    setSectionHistory((prev) => [...prev.slice(-14), 'products']);
+    setActiveSection('categories');
+    syncAdminHistory({ tab: 'categories' }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleReturnToProductFromBrand = (createdBrandName?: string) => {
+    setPendingProductDraft((prev) => {
+      if (!prev) return null;
+      if (!createdBrandName) {
+        return { ...prev, returnBannerMessage: undefined };
+      }
+      return {
+        ...prev,
+        prodBrand: createdBrandName,
+        prodSku: prev.editingProductId
+          ? prev.prodSku
+          : generateStructuredSKU(createdBrandName, prev.prodCategory),
+        returnBannerMessage: `Brand "${createdBrandName}" created & selected — continue adding your product!`,
+      };
+    });
+    setReturnToProductMode(null);
+    setBrandsInitialMode('list');
+    setSectionHistory((prev) =>
+      prev[prev.length - 1] === 'products' ? prev.slice(0, -1) : prev
+    );
+    setActiveSection('products');
+    setProductsInitialMode('create');
+    setProductsStudioKey((k) => k + 1);
+    syncAdminHistory({ tab: 'products' }, 'push');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleReturnToProductFromCategory = (
+    savedCategorySlug?: string,
+    latestSubCategorySlug?: string
+  ) => {
+    const modeWas = returnToProductMode;
+    setPendingProductDraft((prev) => {
+      if (!prev) return null;
+      if (!savedCategorySlug) {
+        return { ...prev, returnBannerMessage: undefined };
+      }
+      const nextCat = savedCategorySlug;
+      const nextSub = latestSubCategorySlug ?? (nextCat === prev.prodCategory ? prev.prodSubCategory : '');
+      const nextTpl = prev.manualTemplateOverride
+        ? prev.specTemplateId
+        : detectProductSpecTemplate(prev.prodName, nextCat, nextSub);
+      return {
+        ...prev,
+        prodCategory: nextCat,
+        prodSubCategory: nextSub,
+        specTemplateId: nextTpl,
+        prodSku: prev.editingProductId
+          ? prev.prodSku
+          : generateStructuredSKU(prev.prodBrand, nextCat),
+        returnBannerMessage:
+          modeWas === 'subcategory'
+            ? 'Sub-category saved & selected — continue adding your product!'
+            : 'New category created & selected — continue adding your product!',
+      };
+    });
+    setReturnToProductMode(null);
+    setCategoriesInitialMode('list');
+    setCategoriesInitialEditSlug(null);
+    setCategoriesFocusSub(false);
+    setSectionHistory((prev) =>
+      prev[prev.length - 1] === 'products' ? prev.slice(0, -1) : prev
+    );
+    setActiveSection('products');
+    setProductsInitialMode('create');
+    setProductsStudioKey((k) => k + 1);
+    syncAdminHistory({ tab: 'products' }, 'push');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1542,6 +1687,17 @@ export const AdminApp: React.FC = () => {
   };
 
   const handleAdminBack = () => {
+    if (returnToProductMode === 'brand' && activeSection === 'brands') {
+      handleReturnToProductFromBrand();
+      return;
+    }
+    if (
+      (returnToProductMode === 'category' || returnToProductMode === 'subcategory') &&
+      activeSection === 'categories'
+    ) {
+      handleReturnToProductFromCategory();
+      return;
+    }
     if (activeSection === 'orders' && selectedOrder) {
       setSelectedOrderId(null);
       syncAdminHistory({ tab: 'orders' }, 'push');
@@ -1579,7 +1735,9 @@ export const AdminApp: React.FC = () => {
   );
 
   const backButtonLabel =
-    activeSection === 'orders' && selectedOrder
+    returnToProductMode && (activeSection === 'brands' || activeSection === 'categories')
+      ? 'Product Draft'
+      : activeSection === 'orders' && selectedOrder
       ? 'Orders'
       : activeSection === 'receipts' && initialReceiptOrderId
         ? 'Receipts'
@@ -3181,9 +3339,22 @@ export const AdminApp: React.FC = () => {
               initialMode={productsInitialMode}
               initialProductName={productsInitialName}
               initialSearchQuery={productsInitialSearch}
-              onCreateProduct={handleCreateProduct}
-              onUpdateProduct={handleUpdateProduct}
-              onDeleteCustomProduct={handleDeleteCustomProduct}
+              initialDraft={pendingProductDraft}
+              onCreateProduct={(prod) => {
+                setPendingProductDraft(null);
+                handleCreateProduct(prod);
+              }}
+              onUpdateProduct={(pid, prod) => {
+                setPendingProductDraft(null);
+                handleUpdateProduct(pid, prod);
+              }}
+              onDeleteCustomProduct={(pid) => {
+                setPendingProductDraft(null);
+                handleDeleteCustomProduct(pid);
+              }}
+              onQuickAddBrand={handleQuickAddBrandFromProduct}
+              onQuickAddCategory={handleQuickAddCategoryFromProduct}
+              onQuickAddSubCategory={handleQuickAddSubCategoryFromProduct}
             />
           )}
 
@@ -3207,10 +3378,20 @@ export const AdminApp: React.FC = () => {
           {/* ============================================================== */}
           {activeSection === 'brands' && (
             <AdminBrandsWorkspace
+              key={`brands-${brandsStudioKey}`}
               brands={managedBrands}
               allProducts={allProducts}
               onSaveBrand={handleSaveBrand}
               onDeleteBrand={handleDeleteBrand}
+              initialMode={brandsInitialMode}
+              returnToProductContext={
+                returnToProductMode === 'brand'
+                  ? { productName: pendingProductDraft?.prodName?.trim() || undefined }
+                  : null
+              }
+              onReturnToProduct={
+                returnToProductMode === 'brand' ? handleReturnToProductFromBrand : undefined
+              }
             />
           )}
 
@@ -3219,10 +3400,27 @@ export const AdminApp: React.FC = () => {
           {/* ============================================================== */}
           {activeSection === 'categories' && (
             <AdminCategoriesWorkspace
+              key={`categories-${categoriesStudioKey}`}
               categories={managedCategories}
               allProducts={allProducts}
               onSaveCategory={handleSaveCategory}
               onDeleteCategory={handleDeleteCategory}
+              initialMode={categoriesInitialMode}
+              initialEditSlug={categoriesInitialEditSlug}
+              focusSubCategories={categoriesFocusSub}
+              returnToProductContext={
+                returnToProductMode === 'category' || returnToProductMode === 'subcategory'
+                  ? {
+                      productName: pendingProductDraft?.prodName?.trim() || undefined,
+                      mode: returnToProductMode,
+                    }
+                  : null
+              }
+              onReturnToProduct={
+                returnToProductMode === 'category' || returnToProductMode === 'subcategory'
+                  ? handleReturnToProductFromCategory
+                  : undefined
+              }
             />
           )}
 

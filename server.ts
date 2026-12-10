@@ -2580,6 +2580,296 @@ export function createApiApp(): express.Express {
   });
 
   // ============================================================================
+  // CUSTOMER GOOGLE OAUTH 2.0 SIGN-IN & SIGN-UP (Stateless HMAC — Vercel Ready)
+  // ============================================================================
+  function getGoogleOAuthConfig() {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    return {
+      clientId,
+      clientSecret,
+      configured: Boolean(clientId && clientSecret),
+    };
+  }
+
+  function resolveGoogleOAuthBaseUrl(req: Request): string {
+    const rawHost = (req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`)
+      .split(',')[0]
+      .trim();
+    const rawProto = (req.get('x-forwarded-proto') || req.protocol || 'https')
+      .split(',')[0]
+      .trim();
+    const isLocal = rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1');
+    if (isLocal) {
+      return `${rawProto}://${rawHost}`.replace(/\/+$/, '');
+    }
+    const canonicalHost = rawHost.replace(/^www\./i, '');
+    return `https://${canonicalHost}`.replace(/\/+$/, '');
+  }
+
+  function signGooglePayload(payload: Record<string, unknown>, secret: string): string {
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', `gladyns-google-oauth:${secret}`)
+      .update(encoded)
+      .digest('base64url');
+    return `${encoded}.${sig}`;
+  }
+
+  function verifyGooglePayload<T extends Record<string, unknown>>(
+    token: string,
+    secret: string
+  ): T | null {
+    if (!token || !token.includes('.')) return null;
+    const [encoded, sig] = token.split('.');
+    if (!encoded || !sig) return null;
+    const expected = crypto
+      .createHmac('sha256', `gladyns-google-oauth:${secret}`)
+      .update(encoded)
+      .digest('base64url');
+    const sigBuf = Buffer.from(sig, 'utf8');
+    const expBuf = Buffer.from(expected, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T & {
+        exp?: number;
+      };
+      if (typeof parsed.exp !== 'number' || Date.now() > parsed.exp) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  app.get('/api/auth/google/status', (req, res) => {
+    const cfg = getGoogleOAuthConfig();
+    const baseUrl = resolveGoogleOAuthBaseUrl(req);
+    res.json({
+      ok: true,
+      configured: cfg.configured,
+      callbackUrl: `${baseUrl}/api/auth/google/callback`,
+    });
+  });
+
+  app.get('/api/auth/google/start', (req, res) => {
+    const cfg = getGoogleOAuthConfig();
+    const baseUrl = resolveGoogleOAuthBaseUrl(req);
+    const mode = req.query.mode === 'register' ? 'register' : 'login';
+    const checkout = req.query.checkout === '1' || req.query.checkout === 'true';
+
+    if (!cfg.configured) {
+      res.redirect(
+        302,
+        `${baseUrl}/${mode}?google_error=${encodeURIComponent(
+          'Google Sign-In is not configured on this server yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel Environment Variables.'
+        )}`
+      );
+      return;
+    }
+
+    const redirectUri = `${baseUrl}/api/auth/google/callback`;
+    const state = signGooglePayload(
+      {
+        mode,
+        checkout,
+        nonce: crypto.randomBytes(12).toString('hex'),
+        exp: Date.now() + 10 * 60 * 1000,
+      },
+      cfg.clientSecret
+    );
+
+    const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    authUrl.searchParams.set('client_id', cfg.clientId);
+    authUrl.searchParams.set('redirect_uri', redirectUri);
+    authUrl.searchParams.set('response_type', 'code');
+    authUrl.searchParams.set('scope', 'openid email profile');
+    authUrl.searchParams.set('state', state);
+    authUrl.searchParams.set('prompt', 'select_account');
+
+    res.redirect(302, authUrl.toString());
+  });
+
+  app.get('/api/auth/google/callback', async (req, res) => {
+    const cfg = getGoogleOAuthConfig();
+    const baseUrl = resolveGoogleOAuthBaseUrl(req);
+
+    const rawError = typeof req.query.error === 'string' ? req.query.error.trim() : '';
+    const rawCode = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+    const rawState = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+
+    if (!cfg.configured) {
+      res.redirect(
+        302,
+        `${baseUrl}/login?google_error=${encodeURIComponent(
+          'Google Sign-In is not configured on the server.'
+        )}`
+      );
+      return;
+    }
+
+    const parsedState = verifyGooglePayload<{
+      mode?: 'login' | 'register';
+      checkout?: boolean;
+    }>(rawState, cfg.clientSecret);
+    const mode = parsedState?.mode === 'register' ? 'register' : 'login';
+    const checkout = Boolean(parsedState?.checkout);
+
+    if (rawError) {
+      const msg =
+        rawError === 'access_denied'
+          ? 'Google sign-in was cancelled.'
+          : `Google sign-in failed (${rawError}).`;
+      res.redirect(302, `${baseUrl}/${mode}?google_error=${encodeURIComponent(msg)}`);
+      return;
+    }
+
+    if (!parsedState || !rawCode) {
+      res.redirect(
+        302,
+        `${baseUrl}/${mode}?google_error=${encodeURIComponent(
+          'Invalid or expired Google sign-in session. Please try again.'
+        )}`
+      );
+      return;
+    }
+
+    try {
+      const redirectUri = `${baseUrl}/api/auth/google/callback`;
+      const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code: rawCode,
+          client_id: cfg.clientId,
+          client_secret: cfg.clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        }).toString(),
+      });
+
+      const tokenData = (await tokenResp.json()) as {
+        access_token?: string;
+        error?: string;
+        error_description?: string;
+      };
+
+      if (!tokenResp.ok || !tokenData.access_token) {
+        const detail = tokenData.error_description || tokenData.error || 'Token exchange failed';
+        res.redirect(
+          302,
+          `${baseUrl}/${mode}?google_error=${encodeURIComponent(
+            `Unable to complete Google sign-in: ${detail}`
+          )}`
+        );
+        return;
+      }
+
+      const userResp = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+
+      const userInfo = (await userResp.json()) as {
+        sub?: string;
+        email?: string;
+        email_verified?: boolean;
+        name?: string;
+        given_name?: string;
+        picture?: string;
+      };
+
+      if (!userResp.ok || !userInfo.sub || !userInfo.email) {
+        res.redirect(
+          302,
+          `${baseUrl}/${mode}?google_error=${encodeURIComponent(
+            'Could not retrieve your Google email address. Please try again.'
+          )}`
+        );
+        return;
+      }
+
+      const cleanEmail = userInfo.email.trim().toLowerCase();
+      const fullName =
+        (userInfo.name || userInfo.given_name || cleanEmail.split('@')[0] || 'Gladyns Customer')
+          .trim()
+          .slice(0, 80);
+      const avatarUrl =
+        typeof userInfo.picture === 'string' && /^https:\/\//i.test(userInfo.picture)
+          ? userInfo.picture.trim()
+          : '';
+
+      const ticket = signGooglePayload(
+        {
+          googleId: userInfo.sub.trim(),
+          email: cleanEmail,
+          fullName,
+          avatarUrl,
+          emailVerified: Boolean(userInfo.email_verified),
+          checkout,
+          mode,
+          exp: Date.now() + 2 * 60 * 1000,
+        },
+        cfg.clientSecret
+      );
+
+      res.redirect(
+        302,
+        `${baseUrl}/${mode}?google_ticket=${encodeURIComponent(ticket)}`
+      );
+    } catch (err) {
+      res.redirect(
+        302,
+        `${baseUrl}/${mode}?google_error=${encodeURIComponent(
+          err instanceof Error ? err.message : 'Google sign-in failed unexpectedly.'
+        )}`
+      );
+    }
+  });
+
+  app.post('/api/auth/google/verify-ticket', (req, res) => {
+    const cfg = getGoogleOAuthConfig();
+    if (!cfg.configured) {
+      res.status(503).json({ ok: false, error: 'Google Sign-In is not configured on the server.' });
+      return;
+    }
+    const body = (req.body || {}) as { ticket?: string };
+    const ticket = typeof body.ticket === 'string' ? body.ticket.trim() : '';
+    const parsed = verifyGooglePayload<{
+      googleId: string;
+      email: string;
+      fullName: string;
+      avatarUrl?: string;
+      emailVerified?: boolean;
+      checkout?: boolean;
+      mode?: 'login' | 'register';
+    }>(ticket, cfg.clientSecret);
+
+    if (!parsed || !parsed.googleId || !parsed.email) {
+      res.status(401).json({
+        ok: false,
+        error: 'Google sign-in session expired or invalid. Please click Continue with Google again.',
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      profile: {
+        googleId: parsed.googleId,
+        email: parsed.email,
+        fullName: parsed.fullName,
+        avatarUrl: parsed.avatarUrl || '',
+        emailVerified: Boolean(parsed.emailVerified),
+      },
+      checkout: Boolean(parsed.checkout),
+      mode: parsed.mode === 'register' ? 'register' : 'login',
+    });
+  });
+
+  // ============================================================================
   // SUPABASE STATUS ENDPOINT (Reports project reachability & schema readiness)
   // ============================================================================
   app.get('/api/supabase/status', async (_req, res) => {

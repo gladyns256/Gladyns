@@ -79,7 +79,7 @@ interface MarketplaceHeaderProps {
   onNavigate: (view: AppView) => void;
   onNavigateBrand: (brand: BrandName) => void;
   onNavigateProduct: (product: Product) => void;
-  onSelectCategory: (slug: CategorySlug) => void;
+  onSelectCategory: (slug: CategorySlug, subSlug?: string) => void;
   onNavigateProfile: (tab: ProfileTab) => void;
   onAddToCart: (product: Product) => void;
   onToggleWishlist: (productId: string) => void;
@@ -143,6 +143,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [expandedSidebarCat, setExpandedSidebarCat] = useState<string | null>('phones-parts');
   const [sidebarProductTab, setSidebarProductTab] = useState<'deals' | 'new' | 'featured'>('deals');
   const [sidebarAddedId, setSidebarAddedId] = useState<string | null>(null);
   const [isMobileScrolled, setIsMobileScrolled] = useState(false);
@@ -2261,6 +2262,125 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                         })}
                       </div>
 
+                      {/* Group 1B: Expandable Departments & Sub-Categories Tree */}
+                      <div className="space-y-1.5 pt-2 border-t border-blue-100">
+                        <div className="px-2.5 flex items-center justify-between">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                            Departments &amp; Sub-Categories
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMobileMenuOpen(false);
+                              onNavigate('categories');
+                            }}
+                            className="text-[10.5px] font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                          >
+                            All
+                          </button>
+                        </div>
+
+                        <div className="space-y-1">
+                          {(categories && categories.length > 0 ? categories : CATEGORIES).map(
+                            (cat) => {
+                              const subs = cat.subCategories || [];
+                              const isExpanded = expandedSidebarCat === cat.slug;
+                              return (
+                                <div
+                                  key={cat.slug}
+                                  className="rounded-xl bg-[#F8FAFF] border border-blue-100/80 overflow-hidden"
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        onSelectCategory(cat.slug);
+                                      }}
+                                      className="flex-1 min-w-0 px-3 py-2 flex items-center gap-2.5 text-left hover:text-[#1D4ED8] transition-colors cursor-pointer"
+                                    >
+                                      <span className="w-7 h-7 rounded-lg overflow-hidden bg-white ring-1 ring-blue-100 shrink-0">
+                                        <ResilientImage
+                                          src={cat.image}
+                                          alt={cat.name}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      </span>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-bold text-slate-800 truncate">
+                                          {cat.name}
+                                        </p>
+                                        {subs.length > 0 && (
+                                          <p className="text-[10px] text-slate-400 truncate">
+                                            {subs.length} sub-categories
+                                          </p>
+                                        )}
+                                      </div>
+                                    </button>
+                                    {subs.length > 0 && (
+                                      <button
+                                        type="button"
+                                        aria-label={`Toggle ${cat.name} sub-categories`}
+                                        onClick={() =>
+                                          setExpandedSidebarCat((prev) =>
+                                            prev === cat.slug ? null : cat.slug
+                                          )
+                                        }
+                                        className="w-9 h-9 mr-1 rounded-lg hover:bg-blue-100/60 text-slate-500 hover:text-[#1D4ED8] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                      >
+                                        <ChevronDown
+                                          className={`w-4 h-4 transition-transform duration-200 ${
+                                            isExpanded ? 'rotate-180 text-[#1D4ED8]' : ''
+                                          }`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <AnimatePresence initial={false}>
+                                    {isExpanded && subs.length > 0 && (
+                                      <motion.div
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: 'auto', opacity: 1 }}
+                                        exit={{ height: 0, opacity: 0 }}
+                                        transition={{ duration: 0.2 }}
+                                        className="overflow-hidden"
+                                      >
+                                        <div className="px-3 pb-2.5 pt-1 border-t border-blue-100/70 bg-white flex flex-wrap gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setMobileMenuOpen(false);
+                                              onSelectCategory(cat.slug);
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-[#EFF6FF] hover:bg-[#1D4ED8] text-[#1D4ED8] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                                          >
+                                            All {cat.name.split(' ')[0]}
+                                          </button>
+                                          {subs.map((sub) => (
+                                            <button
+                                              key={sub.slug}
+                                              type="button"
+                                              onClick={() => {
+                                                setMobileMenuOpen(false);
+                                                onSelectCategory(cat.slug, sub.slug);
+                                              }}
+                                              className="px-2.5 py-1 rounded-lg bg-[#F4F8FF] hover:bg-[#1D4ED8] ring-1 ring-slate-200/80 hover:ring-[#1D4ED8] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                            >
+                                              {sub.name}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      </motion.div>
+                                    )}
+                                  </AnimatePresence>
+                                </div>
+                              );
+                            }
+                          )}
+                        </div>
+                      </div>
+
                       {/* Group 2: Account & Services */}
                       <div className="space-y-1 pt-2 border-t border-blue-100">
                         <p className="px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 mb-1.5">
@@ -2543,9 +2663,9 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
           setSearchOverlayOpen(false);
           onNavigateBrand(brand);
         }}
-        onSelectCategory={(slug) => {
+        onSelectCategory={(slug, subSlug) => {
           setSearchOverlayOpen(false);
-          onSelectCategory(slug);
+          onSelectCategory(slug, subSlug);
         }}
         onOpenUnavailable={() => {
           setSearchOverlayOpen(false);

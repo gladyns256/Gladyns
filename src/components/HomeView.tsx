@@ -50,7 +50,7 @@ interface HomeViewProps {
   onOpenProduct: (product: Product) => void;
   onQuickView: (product: Product) => void;
   onNavigate: (view: AppView) => void;
-  onSelectCategoryPage: (slug: CategorySlug) => void;
+  onSelectCategoryPage: (slug: CategorySlug, subSlug?: string) => void;
   onSelectBrandPage: (brand: BrandName) => void;
   activeSeasonalEvent?: SeasonalEventId | null;
 }
@@ -481,6 +481,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const [masterCategory, setMasterCategory] = useState<'all' | CategorySlug>('all');
+  const [masterSubCategory, setMasterSubCategory] = useState<'all' | string>('all');
   const [masterSort, setMasterSort] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>(
     'featured'
   );
@@ -775,11 +776,23 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
   }, [isDealPaused, todayDealSlides.length]);
 
   // Master Catalog (Complete available inventory)
+  const activeMasterCategoryObj = useMemo(
+    () =>
+      masterCategory !== 'all'
+        ? liveCategories.find((c) => c.slug === masterCategory) || null
+        : null,
+    [liveCategories, masterCategory]
+  );
+
   const masterCatalog = useMemo(() => {
-    const base =
+    let base =
       masterCategory === 'all'
         ? [...availableProducts]
         : availableProducts.filter((p) => p.category === masterCategory);
+
+    if (masterCategory !== 'all' && masterSubCategory !== 'all') {
+      base = base.filter((p) => (p.subCategory || '') === masterSubCategory);
+    }
 
     if (masterSort === 'price-asc') {
       base.sort((a, b) => a.price - b.price);
@@ -789,7 +802,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
       base.sort((a, b) => b.rating - a.rating);
     }
     return base;
-  }, [availableProducts, masterCategory, masterSort]);
+  }, [availableProducts, masterCategory, masterSubCategory, masterSort]);
 
   // Automatic infinite scroll: reveal 8 more products smoothly as shopper scrolls down until catalog ends
   useEffect(() => {
@@ -1326,12 +1339,20 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             >
               {homeCategories.map((cat) => {
                 const count = categoryCounts[cat.slug] || cat.itemCount;
+                const subs = cat.subCategories || [];
                 return (
-                  <button
+                  <div
                     key={cat.slug}
-                    type="button"
                     onClick={() => onSelectCategoryPage(cat.slug)}
-                    className="w-full shrink-0 relative h-[230px] text-left overflow-hidden cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectCategoryPage(cat.slug);
+                      }
+                    }}
+                    className="w-full shrink-0 relative h-[245px] text-left overflow-hidden cursor-pointer"
                   >
                     <ResilientImage
                       src={cat.image}
@@ -1339,7 +1360,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                       darkFallback
                       className="absolute inset-0 w-full h-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#1E40AF]/85 via-[#1D4ED8]/25 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0B1F4D]/92 via-[#1D4ED8]/30 to-transparent" />
                     <div className="relative z-10 h-full p-5 flex flex-col justify-end">
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-100 tabular-nums">
                         {count} Products
@@ -1347,8 +1368,25 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                       <h3 className="font-display text-xl font-bold text-white leading-snug mt-0.5">
                         {cat.name}
                       </h3>
+                      {subs.length > 0 && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5">
+                          {subs.slice(0, 4).map((sub) => (
+                            <button
+                              key={sub.slug}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectCategoryPage(cat.slug, sub.slug);
+                              }}
+                              className="shrink-0 px-2.5 py-1 rounded-full bg-white/18 hover:bg-white hover:text-[#1D4ED8] backdrop-blur-md ring-1 ring-white/25 text-[10.5px] font-bold text-white transition-colors cursor-pointer"
+                            >
+                              {sub.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1393,13 +1431,22 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
           {homeCategories.map((cat, index) => {
             const isWide = index === 0 || index === 5;
             const count = categoryCounts[cat.slug] || cat.itemCount;
+            const subs = cat.subCategories || [];
+            const maxVisibleSubs = isWide ? 4 : 3;
 
             return (
-              <button
+              <div
                 key={cat.slug}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelectCategoryPage(cat.slug)}
-                className={`group relative rounded-2xl overflow-hidden text-left min-h-[200px] lg:min-h-0 cursor-pointer ${
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectCategoryPage(cat.slug);
+                  }
+                }}
+                className={`group relative rounded-2xl overflow-hidden text-left min-h-[210px] lg:min-h-0 cursor-pointer ${
                   isWide ? 'lg:col-span-2' : 'lg:col-span-1'
                 }`}
               >
@@ -1409,7 +1456,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   darkFallback
                   className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#1E40AF]/85 via-[#1D4ED8]/25 to-transparent transition-opacity duration-300 group-hover:from-[#1D4ED8]/90" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0B1F4D]/92 via-[#1D4ED8]/28 to-transparent transition-opacity duration-300 group-hover:from-[#0B1F4D]/95" />
 
                 <div className="relative z-10 h-full p-5 flex flex-col justify-end">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-100 tabular-nums">
@@ -1418,8 +1465,30 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-snug mt-0.5">
                     {cat.name}
                   </h3>
+                  {subs.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2.5">
+                      {subs.slice(0, maxVisibleSubs).map((sub) => (
+                        <button
+                          key={sub.slug}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectCategoryPage(cat.slug, sub.slug);
+                          }}
+                          className="px-2.5 py-0.5 rounded-full bg-white/16 hover:bg-white hover:text-[#1D4ED8] backdrop-blur-md ring-1 ring-white/25 text-[10px] font-bold text-white transition-all cursor-pointer"
+                        >
+                          {sub.name}
+                        </button>
+                      ))}
+                      {subs.length > maxVisibleSubs && (
+                        <span className="px-2 py-0.5 rounded-full bg-white/12 text-[10px] font-bold text-blue-100">
+                          +{subs.length - maxVisibleSubs}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -1982,6 +2051,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   type="button"
                   onClick={() => {
                     setMasterCategory('all');
+                    setMasterSubCategory('all');
                     setVisibleCount(8);
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
@@ -1998,6 +2068,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     type="button"
                     onClick={() => {
                       setMasterCategory(cat.slug);
+                      setMasterSubCategory('all');
                       setVisibleCount(8);
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
@@ -2031,6 +2102,59 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             </div>
           </div>
 
+          {/* Desktop Sub-Category Drilldown Row when a Category is selected in Explore All Products */}
+          <AnimatePresence>
+            {activeMasterCategoryObj &&
+              activeMasterCategoryObj.subCategories &&
+              activeMasterCategoryObj.subCategories.length > 0 && (
+                <motion.div
+                  key={`desktop-master-subs-${activeMasterCategoryObj.slug}`}
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.22 }}
+                  className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-6 pb-1"
+                >
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1.5 shrink-0">
+                    {activeMasterCategoryObj.name}:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMasterSubCategory('all');
+                      setVisibleCount(8);
+                    }}
+                    className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                      masterSubCategory === 'all'
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#1D4ED8]'
+                        : 'bg-[#F4F8FF] text-slate-600 hover:text-[#1D4ED8]'
+                    }`}
+                  >
+                    All {activeMasterCategoryObj.name.split(' ')[0]}
+                  </button>
+                  {activeMasterCategoryObj.subCategories.map((sub) => (
+                    <button
+                      key={sub.slug}
+                      type="button"
+                      onClick={() => {
+                        setMasterSubCategory(
+                          masterSubCategory === sub.slug ? 'all' : sub.slug
+                        );
+                        setVisibleCount(8);
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                        masterSubCategory === sub.slug
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#1D4ED8] font-bold'
+                          : 'bg-[#F4F8FF] text-slate-600 hover:text-[#1D4ED8]'
+                      }`}
+                    >
+                      {sub.name}
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+          </AnimatePresence>
+
           {/* Mobile Sticky Explore All Products Header (Replaces the top quick-category strip when scrolled here) */}
           <div
             id="home-explore-sticky-bar"
@@ -2041,6 +2165,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                 type="button"
                 onClick={() => {
                   setMasterCategory('all');
+                  setMasterSubCategory('all');
                   setVisibleCount(8);
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
@@ -2057,6 +2182,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   type="button"
                   onClick={() => {
                     setMasterCategory(cat.slug);
+                    setMasterSubCategory('all');
                     setVisibleCount(8);
                   }}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
@@ -2069,6 +2195,46 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                 </button>
               ))}
             </div>
+
+            {activeMasterCategoryObj &&
+              activeMasterCategoryObj.subCategories &&
+              activeMasterCategoryObj.subCategories.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMasterSubCategory('all');
+                      setVisibleCount(8);
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                      masterSubCategory === 'all'
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#1D4ED8]'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    All {activeMasterCategoryObj.name.split(' ')[0]}
+                  </button>
+                  {activeMasterCategoryObj.subCategories.map((sub) => (
+                    <button
+                      key={sub.slug}
+                      type="button"
+                      onClick={() => {
+                        setMasterSubCategory(
+                          masterSubCategory === sub.slug ? 'all' : sub.slug
+                        );
+                        setVisibleCount(8);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                        masterSubCategory === sub.slug
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-[#1D4ED8] font-bold'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {sub.name}
+                    </button>
+                  ))}
+                </div>
+              )}
 
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-slate-500 tabular-nums">

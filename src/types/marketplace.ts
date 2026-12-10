@@ -94,6 +94,15 @@ export interface CustomerAccount {
   createdAt: string;
   passwordHash?: string;
   passwordSalt?: string;
+  googleId?: string;
+  authProvider?: 'password' | 'google' | 'both';
+}
+
+export interface SubCategoryInfo {
+  slug: string;
+  name: string;
+  subtitle?: string;
+  image?: string;
 }
 
 export interface CategoryInfo {
@@ -102,6 +111,7 @@ export interface CategoryInfo {
   subtitle: string;
   image: string;
   itemCount: number;
+  subCategories?: SubCategoryInfo[];
 }
 
 export interface BrandInfo {
@@ -192,6 +202,8 @@ export interface Product {
   brand: BrandName;
   category: CategorySlug;
   categoryName: string;
+  subCategory?: string;
+  subCategoryName?: string;
   allocation: ProductAllocation;
   isHotDeal: boolean;
   isNewArrival: boolean;

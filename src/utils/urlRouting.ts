@@ -4,6 +4,7 @@ import { AppView, BrandName, CategorySlug, Product, ProfileTab } from '../types/
 export interface StorefrontRouteState {
   view: AppView;
   category?: 'all' | CategorySlug;
+  subCategory?: string;
   brand?: BrandName;
   productId?: string;
   profileTab?: ProfileTab;
@@ -200,9 +201,11 @@ export function parseStorefrontUrl(
     }
 
     if ((first === 'category' || first === 'categories') && second) {
+      const subParam = (segments[2] || params.get('sub') || '').trim().toLowerCase() || undefined;
       return {
         view: 'categories',
         category: resolveCategorySlug(second, products),
+        subCategory: subParam && subParam !== 'all' ? subParam : undefined,
       };
     }
 
@@ -231,7 +234,12 @@ export function parseStorefrontUrl(
       const view = first as AppView;
       if (view === 'categories') {
         const catParam = params.get('category')?.trim() ?? null;
-        return { view: 'categories', category: resolveCategorySlug(catParam, products) };
+        const subParam = params.get('sub')?.trim().toLowerCase() || undefined;
+        return {
+          view: 'categories',
+          category: resolveCategorySlug(catParam, products),
+          subCategory: subParam && subParam !== 'all' ? subParam : undefined,
+        };
       }
       return { view };
     }
@@ -262,14 +270,21 @@ export function parseStorefrontUrl(
 
   if (categoryParam && (!viewParam || viewParam === 'categories')) {
     const resolvedCat = resolveCategorySlug(categoryParam, products);
-    return { view: 'categories', category: resolvedCat };
+    const subParam = params.get('sub')?.trim().toLowerCase() || undefined;
+    return {
+      view: 'categories',
+      category: resolvedCat,
+      subCategory: subParam && subParam !== 'all' ? subParam : undefined,
+    };
   }
 
   if (viewParam && VALID_STOREFRONT_VIEWS.has(viewParam)) {
     if (viewParam === 'categories') {
+      const subParam = params.get('sub')?.trim().toLowerCase() || undefined;
       return {
         view: 'categories',
         category: resolveCategorySlug(categoryParam, products),
+        subCategory: subParam && subParam !== 'all' ? subParam : undefined,
       };
     }
     if (viewParam === 'profile') {
@@ -327,7 +342,11 @@ export function buildStorefrontPath(route: StorefrontRouteState): string {
       return '/brands';
     case 'categories':
       if (route.category && route.category !== 'all') {
-        return `/category/${encodeURIComponent(route.category)}`;
+        const base = `/category/${encodeURIComponent(route.category)}`;
+        if (route.subCategory && route.subCategory !== 'all') {
+          return `${base}?sub=${encodeURIComponent(route.subCategory)}`;
+        }
+        return base;
       }
       return '/categories';
     case 'orders':

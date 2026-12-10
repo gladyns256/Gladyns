@@ -21,6 +21,9 @@ interface AdminBrandsWorkspaceProps {
   allProducts: Product[];
   onSaveBrand: (brand: BrandInfo, originalName?: string) => void;
   onDeleteBrand: (brandName: string) => void;
+  initialMode?: 'list' | 'create';
+  returnToProductContext?: { productName?: string } | null;
+  onReturnToProduct?: (createdBrandName?: string) => void;
 }
 
 const GRADIENT_PRESETS: { label: string; value: string; accent: string }[] = [
@@ -65,8 +68,14 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
   allProducts,
   onSaveBrand,
   onDeleteBrand,
+  initialMode = 'list',
+  returnToProductContext = null,
+  onReturnToProduct,
 }) => {
-  const [mode, setMode] = useState<'list' | 'form'>('list');
+  const isReturningToProduct = Boolean(returnToProductContext && onReturnToProduct);
+  const [mode, setMode] = useState<'list' | 'form'>(
+    initialMode === 'create' || isReturningToProduct ? 'form' : 'list'
+  );
   const [editingOriginalName, setEditingOriginalName] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -140,6 +149,10 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
     };
 
     onSaveBrand(saved, editingOriginalName || undefined);
+    if (isReturningToProduct && onReturnToProduct) {
+      onReturnToProduct(saved.name);
+      return;
+    }
     setStatusBanner(
       editingOriginalName
         ? `Updated brand "${saved.name}" successfully!`
@@ -154,17 +167,44 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
   if (mode === 'form') {
     return (
       <div className="space-y-6">
+        {isReturningToProduct && (
+          <div className="rounded-2xl bg-gradient-to-r from-[#0B1F4D] via-[#1D4ED8] to-[#2563EB] text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-extrabold uppercase tracking-widest text-blue-200">
+                Instant Brand Creation · Product Draft Saved
+              </p>
+              <p className="text-xs sm:text-sm font-bold text-white">
+                {returnToProductContext?.productName
+                  ? `Adding a new brand for "${returnToProductContext.productName}" — fill in the brand name and press OK to return right where you left off.`
+                  : 'Fill in your new brand below and press OK to return directly to your product form.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onReturnToProduct?.()}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Return to Product</span>
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
+              if (isReturningToProduct && onReturnToProduct) {
+                onReturnToProduct();
+                return;
+              }
               setMode('list');
               setEditingOriginalName(null);
             }}
             className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Brands Directory</span>
+            <span>{isReturningToProduct ? 'Back to Adding Product' : 'Back to Brands Directory'}</span>
           </button>
           <span className="text-xs font-bold text-slate-500">
             {editingOriginalName ? `Editing ${editingOriginalName}` : 'Add Official Brand'}
@@ -212,17 +252,16 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Brand Tagline
-              </label>
-              <input
-                type="text"
-                required
-                value={tagline}
-                onChange={(e) => setTagline(e.target.value)}
-                placeholder="e.g. Precision Acoustic Craft & Minimalist Industrial Design"
-                className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
-              />
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Brand Tagline <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={tagline}
+                  onChange={(e) => setTagline(e.target.value)}
+                  placeholder="e.g. Precision Acoustic Craft & Minimalist Industrial Design"
+                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
             </div>
 
             <div>
@@ -301,18 +340,32 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
                 type="submit"
                 className="flex-1 min-w-[200px] h-11 px-5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                {editingOriginalName ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                <span>{editingOriginalName ? 'Save Brand Updates' : 'Create Official Brand'}</span>
+                {isReturningToProduct || editingOriginalName ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <Plus className="w-4 h-4" />
+                )}
+                <span>
+                  {isReturningToProduct
+                    ? 'OK · Save Brand & Continue Product'
+                    : editingOriginalName
+                      ? 'Save Brand Updates'
+                      : 'Create Official Brand'}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  if (isReturningToProduct && onReturnToProduct) {
+                    onReturnToProduct();
+                    return;
+                  }
                   setMode('list');
                   setEditingOriginalName(null);
                 }}
                 className="h-11 px-5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
               >
-                Cancel
+                {isReturningToProduct ? 'Back to Product' : 'Cancel'}
               </button>
             </div>
           </div>

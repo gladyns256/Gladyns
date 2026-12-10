@@ -6,6 +6,7 @@ export type ProductSpecTemplateId =
   | 'ram'
   | 'storage'
   | 'phone'
+  | 'phone_part'
   | 'tablet'
   | 'cpu'
   | 'gpu'
@@ -1954,6 +1955,152 @@ export const PRODUCT_SPEC_TEMPLATES: ProductSpecTemplate[] = [
       },
     ],
   },
+  {
+    id: 'phone_part',
+    name: 'Phone Screen / Spare Part',
+    shortLabel: 'Phone Screen & Parts',
+    group: 'Mobile & Audio',
+    exampleHint: 'iPhone 15 Pro · Original Soft OLED Screen Assembly · 120Hz · Frame Included',
+    keywords: [
+      'screen replacement',
+      'lcd screen',
+      'oled screen',
+      'amoled screen',
+      'touch digitizer',
+      'digitizer',
+      'display assembly',
+      'screen assembly',
+      'replacement battery',
+      'phone battery',
+      'charging port',
+      'flex cable',
+      'back glass',
+      'rear housing',
+      'camera module',
+      'earpiece speaker',
+      'motherboard',
+      'spare part',
+      'ecran',
+      'écran',
+      'afficheur',
+    ],
+    quickPresets: [
+      {
+        label: 'iPhone Original Soft OLED Screen',
+        sampleTitle: 'iPhone 15 Pro Original Soft OLED Screen & Touch Digitizer Assembly 120Hz',
+        suggestedBrand: 'Apple',
+        values: {
+          model_series: 'iPhone 15 Pro',
+          part_type: 'OLED Screen + Touch Digitizer',
+          quality_grade: 'Original Service Pack / Soft OLED',
+          refresh_rate: '120Hz ProMotion True Tone Ready',
+          frame_included: 'With Pre-Installed Frame & Seal',
+          condition: 'Brand New Sealed',
+          warranty: '3 Months Technician Warranty',
+        },
+      },
+      {
+        label: 'Samsung Service Pack Super AMOLED',
+        sampleTitle: 'Samsung Galaxy S24 Ultra Original Service Pack AMOLED Screen with Frame',
+        suggestedBrand: 'Samsung',
+        values: {
+          model_series: 'Samsung Galaxy S24 Ultra',
+          part_type: 'Super AMOLED Display Assembly',
+          quality_grade: '100% Original Service Pack',
+          refresh_rate: '120Hz Dynamic AMOLED 2X',
+          frame_included: 'With Original Metal Frame',
+          condition: 'Brand New Sealed',
+          warranty: '3 Months Technician Warranty',
+        },
+      },
+      {
+        label: 'Phone High-Capacity Battery',
+        sampleTitle: 'iPhone 14 Pro Max Original Capacity Replacement Battery 4323mAh Zero Cycle',
+        suggestedBrand: 'Apple',
+        values: {
+          model_series: 'iPhone 14 Pro Max',
+          part_type: 'Internal Replacement Battery',
+          quality_grade: 'Original 0-Cycle Cell + BMS IC',
+          frame_included: 'Adhesive Strips Included',
+          condition: 'Brand New Sealed',
+          warranty: '6 Months Store Warranty',
+        },
+      },
+    ],
+    fields: [
+      {
+        key: 'model_series',
+        label: 'Compatible Phone Model',
+        placeholder: 'e.g. iPhone 15 Pro / Galaxy S24 / Tecno Camon 30',
+        suggestions: ['iPhone 16 Pro Max', 'iPhone 15 Pro', 'iPhone 14 Pro Max', 'iPhone 13', 'iPhone 12', 'Samsung Galaxy S24 Ultra', 'Samsung Galaxy A55'],
+        priority: 'core',
+      },
+      {
+        key: 'part_type',
+        label: 'Part / Component Type',
+        placeholder: 'e.g. OLED Screen + Touch Digitizer',
+        suggestions: [
+          'OLED Screen + Touch Digitizer',
+          'Incell LCD Screen Assembly',
+          'Super AMOLED Service Pack',
+          'Internal Replacement Battery',
+          'Charging Port / Dock Flex Cable',
+          'Back Glass / Complete Housing',
+          'Rear / Front Camera Module',
+        ],
+        priority: 'core',
+      },
+      {
+        key: 'quality_grade',
+        label: 'Quality Grade',
+        placeholder: 'e.g. Original Service Pack / Soft OLED',
+        suggestions: [
+          '100% Original Service Pack',
+          'Original Pulled Grade A+',
+          'Soft OLED (High Brightness)',
+          'Hard OLED',
+          'Incell FHD+ LCD',
+          'OEM Factory Grade',
+        ],
+        priority: 'core',
+      },
+      {
+        key: 'frame_included',
+        label: 'Frame / Kit Contents',
+        placeholder: 'e.g. With Frame & Waterproof Seal',
+        suggestions: ['With Pre-Installed Frame', 'Screen Only (No Frame)', 'With Waterproof Seal & Tools', 'Adhesive Strips Included'],
+        priority: 'core',
+      },
+      {
+        key: 'refresh_rate',
+        label: 'Display / Part Spec',
+        placeholder: 'e.g. 120Hz True Tone Ready / 4422 mAh',
+        suggestions: ['120Hz ProMotion True Tone', '120Hz AMOLED', '90Hz FHD+', '60Hz True Tone Ready', '0-Cycle High Capacity'],
+        priority: 'extra',
+      },
+      {
+        key: 'color',
+        label: 'Part Color',
+        placeholder: 'e.g. Black / Natural Titanium',
+        suggestions: ['Black', 'Natural Titanium', 'White', 'Blue', 'Gold', 'Graphite'],
+        priority: 'extra',
+      },
+      {
+        key: 'condition',
+        label: 'Condition',
+        placeholder: 'Brand New Sealed',
+        suggestions: ['Brand New Sealed', 'Original Pulled - Tested 100%'],
+        priority: 'core',
+      },
+      {
+        key: 'warranty',
+        label: 'Warranty',
+        placeholder: 'e.g. 3 Months Technician Warranty',
+        suggestions: ['Tested Before Dispatch', '3 Months Technician Warranty', '6 Months Store Warranty'],
+        priority: 'core',
+      },
+    ],
+  },
 ];
 
 /**
@@ -1963,9 +2110,29 @@ export const PRODUCT_SPEC_TEMPLATES: ProductSpecTemplate[] = [
  */
 export function detectProductSpecTemplate(
   productName: string,
-  categorySlug: CategorySlug
+  categorySlug: CategorySlug,
+  subCategorySlug?: string
 ): ProductSpecTemplateId {
   const normalized = ` ${productName.toLowerCase()} `;
+  const subLower = (subCategorySlug || '').toLowerCase();
+
+  if (
+    subLower.includes('screen') ||
+    subLower.includes('lcd') ||
+    subLower.includes('part') ||
+    subLower.includes('display') && categorySlug === 'phones-parts' ||
+    subLower.includes('housing')
+  ) {
+    return 'phone_part';
+  }
+
+  // Check phone spare parts BEFORE 'phone' so "iPhone 15 Pro OLED Screen Assembly" chooses 'phone_part'
+  const phonePartTemplate = PRODUCT_SPEC_TEMPLATES.find((t) => t.id === 'phone_part');
+  if (phonePartTemplate) {
+    for (const kw of phonePartTemplate.keywords) {
+      if (normalized.includes(kw.toLowerCase())) return 'phone_part';
+    }
+  }
 
   // Priority order: if title mentions laptop models (elitebook, macbook, thinkpad, latitude, laptop)
   // check laptop BEFORE 'ram'/'ssd' so "HP EliteBook 8GB RAM 256GB SSD" stays Laptop, not RAM!

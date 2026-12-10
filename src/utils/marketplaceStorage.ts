@@ -449,9 +449,21 @@ export function loadManagedBrands(): BrandInfo[] {
   return BRANDS;
 }
 
+const DEFAULT_CATEGORY_MAP = new Map<string, CategoryInfo>(
+  CATEGORIES.map((c) => [c.slug, c])
+);
+
 export function loadManagedCategories(): CategoryInfo[] {
   const stored = readStorage<CategoryInfo[] | null>(STORAGE_KEYS.categories, null);
-  if (Array.isArray(stored)) return stored;
+  if (Array.isArray(stored)) {
+    return stored.map((cat) => {
+      if (cat.subCategories !== undefined) return cat;
+      const defaultCat = DEFAULT_CATEGORY_MAP.get(cat.slug);
+      return defaultCat?.subCategories
+        ? { ...cat, subCategories: defaultCat.subCategories }
+        : cat;
+    });
+  }
   return CATEGORIES;
 }
 

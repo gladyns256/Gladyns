@@ -6,6 +6,7 @@ import {
   Clock,
   Flame,
   Heart,
+  Layers,
   PackageX,
   Search,
   ShoppingCart,
@@ -33,7 +34,7 @@ interface FullPageSearchOverlayProps {
   onClose: () => void;
   onOpenProduct: (product: Product) => void;
   onSelectBrand: (brand: BrandName) => void;
-  onSelectCategory: (slug: CategorySlug) => void;
+  onSelectCategory: (slug: CategorySlug, subSlug?: string) => void;
   onOpenUnavailable?: () => void;
   onAddToCart: (product: Product) => void;
   onToggleWishlist: (productId: string) => void;
@@ -56,8 +57,12 @@ const SYNONYM_MAP: Record<string, string[]> = {
   laptop: ['laptops-computers', 'macbook', 'notebook', 'computer', 'pc', 'ultrabook', 'workstation'],
   computer: ['laptops-computers', 'laptop', 'monitor', 'keyboard', 'mouse', 'ssd'],
   mac: ['apple', 'macbook', 'laptops-computers'],
-  phone: ['phones-parts', 'smartphone', 'iphone', 'galaxy', 'mobile', 'tablet'],
+  phone: ['phones-parts', 'smartphone', 'iphone', 'galaxy', 'mobile', 'tablet', 'screen', 'lcd'],
   mobile: ['phones-parts', 'phone', 'smartphone', 'tablet'],
+  screen: ['phones-parts', 'screens-displays', 'lcd', 'oled', 'amoled', 'digitizer', 'display'],
+  lcd: ['phones-parts', 'screens-displays', 'screen', 'oled', 'digitizer'],
+  battery: ['phones-parts', 'batteries-charging', 'charger', 'power', 'gan'],
+  part: ['phones-parts', 'computer-parts', 'screens-displays', 'cameras-spare-parts', 'spare'],
   audio: ['audio-headphones', 'headphone', 'earbud', 'speaker', 'mic', 'sound', 'music', 'anc', 'dac'],
   music: ['audio-headphones', 'headphone', 'earbud', 'speaker', 'bose', 'sony', 'jbl'],
   ear: ['audio-headphones', 'earbud', 'headphone', 'anc'],
@@ -84,6 +89,8 @@ function scoreProductForQuery(product: Product, rawQuery: string): number {
   const brand = product.brand.toLowerCase();
   const catName = product.categoryName.toLowerCase();
   const catSlug = product.category.toLowerCase();
+  const subName = (product.subCategoryName || '').toLowerCase();
+  const subSlug = (product.subCategory || '').toLowerCase();
   const keySpec = product.keySpec.toLowerCase();
   const shortDesc = product.shortDesc.toLowerCase();
   const specsText = product.specs.map((s) => `${s.label} ${s.value}`).join(' ').toLowerCase();
@@ -106,6 +113,7 @@ function scoreProductForQuery(product: Product, rawQuery: string): number {
   else if (brand.includes(q)) score += 50;
 
   if (catName.includes(q) || catSlug.includes(q)) score += 45;
+  if (subName.includes(q) || (subSlug && subSlug.includes(q))) score += 55;
   if (keySpec.includes(q)) score += 38;
   if (shortDesc.includes(q)) score += 26;
   if (specsText.includes(q)) score += 22;
@@ -116,6 +124,7 @@ function scoreProductForQuery(product: Product, rawQuery: string): number {
     if (name.includes(token)) score += 28;
     if (brand.includes(token)) score += 26;
     if (catName.includes(token) || catSlug.includes(token)) score += 20;
+    if (subName.includes(token) || (subSlug && subSlug.includes(token))) score += 26;
     if (keySpec.includes(token)) score += 16;
     if (shortDesc.includes(token)) score += 12;
     if (specsText.includes(token)) score += 10;
@@ -339,13 +348,20 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
   const trimmed = searchQuery.trim();
   const trimmedLower = trimmed.toLowerCase();
 
-  // Compute direct & related product matches with images
-  const { directMatches, relatedProducts, matchedBrands } = useMemo(() => {
+  // Compute direct & related product matches with images + matching sub-categories
+  const { directMatches, relatedProducts, matchedBrands, matchedSubCategories } = useMemo(() => {
     if (!trimmed) {
       return {
         directMatches: [] as Product[],
         relatedProducts: [] as Product[],
         matchedBrands: [] as typeof BRANDS,
+        matchedSubCategories: [] as {
+          categorySlug: CategorySlug;
+          categoryName: string;
+          subSlug: string;
+          subName: string;
+          subtitle?: string;
+        }[],
       };
     }
 
@@ -383,12 +399,36 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
         directBrands.has(b.name)
     ).slice(0, 5);
 
+    const tokens = trimmedLower.split(/\s+/).filter((t) => t.length >= 2);
+    const subMatches: {
+      categorySlug: CategorySlug;
+      categoryName: string;
+      subSlug: string;
+      subName: string;
+      subtitle?: string;
+    }[] = [];
+    for (const cat of liveCategories) {
+      for (const sub of cat.subCategories || []) {
+        const hay = `${cat.name} ${sub.name} ${sub.subtitle || ''} ${sub.slug}`.toLowerCase();
+        if (hay.includes(trimmedLower) || (tokens.length > 0 && tokens.some((tk) => hay.includes(tk)))) {
+          subMatches.push({
+            categorySlug: cat.slug,
+            categoryName: cat.name,
+            subSlug: sub.slug,
+            subName: sub.name,
+            subtitle: sub.subtitle,
+          });
+        }
+      }
+    }
+
     return {
       directMatches: direct,
       relatedProducts: softPool,
       matchedBrands: brands,
+      matchedSubCategories: subMatches.slice(0, 6),
     };
-  }, [products, trimmed, trimmedLower, liveBrands]);
+  }, [products, trimmed, trimmedLower, liveBrands, liveCategories]);
 
   const unavailableCount = useMemo(
     () => products.filter((p) => !p.inStock || p.stockCount <= 0).length,
@@ -798,6 +838,44 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
               {/* STATE B: LIVE TYPING RELATED SUGGESTIONS WITH IMAGES */}
               {trimmed && !hasSubmitted && (
                 <>
+                  {/* Matching Sub-Categories / Parts Quick Jump */}
+                  {matchedSubCategories.length > 0 && (
+                    <section>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                        <span>Matching Sub-Categories &amp; Parts</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {matchedSubCategories.map((item) => (
+                          <button
+                            key={`${item.categorySlug}-${item.subSlug}`}
+                            type="button"
+                            onClick={() => {
+                              closeAndClear(false);
+                              onSelectCategory(item.categorySlug, item.subSlug);
+                            }}
+                            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#F4F8FF] hover:bg-[#1D4ED8] ring-1 ring-blue-100 hover:ring-[#1D4ED8] text-left group transition-all cursor-pointer"
+                          >
+                            <div>
+                              <p className="text-xs font-extrabold text-slate-900 group-hover:text-white">
+                                <span className="text-slate-400 group-hover:text-blue-200 font-semibold">
+                                  {item.categoryName} ›{' '}
+                                </span>
+                                {item.subName}
+                              </p>
+                              {item.subtitle && (
+                                <p className="text-[10px] text-slate-500 group-hover:text-blue-100 truncate max-w-[210px]">
+                                  {item.subtitle}
+                                </p>
+                              )}
+                            </div>
+                            <ArrowRight className="w-3.5 h-3.5 text-[#1D4ED8] group-hover:text-white shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
                   {/* Matching Official Brand Stores */}
                   {matchedBrands.length > 0 && (
                     <section>

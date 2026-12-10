@@ -67,7 +67,7 @@ interface ProductDetailPageProps {
     comment: string;
   }) => void;
   onNavigateHome: () => void;
-  onNavigateCategory: (slug: CategorySlug) => void;
+  onNavigateCategory: (slug: CategorySlug, subSlug?: string) => void;
   onNavigateBrand: (brand: BrandName) => void;
   onOpenProduct: (product: Product) => void;
 }
@@ -441,6 +441,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             >
               {product.categoryName}
             </button>
+            {product.subCategory && product.subCategoryName && (
+              <>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => onNavigateCategory(product.category, product.subCategory)}
+                  className="hover:text-[#1D4ED8] font-semibold text-[#1D4ED8]/85 transition-colors cursor-pointer"
+                >
+                  {product.subCategoryName}
+                </button>
+              </>
+            )}
             <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
             <button
               type="button"
