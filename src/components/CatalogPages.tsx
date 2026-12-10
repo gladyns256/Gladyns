@@ -357,7 +357,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
         slug: sub.slug,
         name: sub.name,
         subtitle: sub.subtitle,
-        image: thumbMap.get(sub.slug) || sub.image || activeCategoryInfo.image,
+        image: sub.image || thumbMap.get(sub.slug) || activeCategoryInfo.image,
         count: countMap.get(sub.slug) || 0,
       });
     }
@@ -385,16 +385,31 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
   );
 
   const categoryHeroImages = useMemo<HeroSlideImage[]>(() => {
-    return buildLiveProductHeroSlides(catalogProducts, {
+    const baseSlides = buildLiveProductHeroSlides(catalogProducts, {
       maxSlides: 6,
-      preferredFilter: activeCategoryInfo
-        ? (p) => p.category === activeCategoryInfo.slug
-        : undefined,
-      fallbackSlides: activeCategoryInfo
-        ? [{ src: activeCategoryInfo.image, alt: activeCategoryInfo.name }]
-        : liveCategories.map((c) => ({ src: c.image, alt: c.name })),
+      preferredFilter: activeSubCategoryObj
+        ? (p) =>
+            p.category === activeCategoryInfo?.slug &&
+            p.subCategory === activeSubCategoryObj.slug
+        : activeCategoryInfo
+          ? (p) => p.category === activeCategoryInfo.slug
+          : undefined,
+      fallbackSlides: activeSubCategoryObj
+        ? [{ src: activeSubCategoryObj.image, alt: activeSubCategoryObj.name }]
+        : activeCategoryInfo
+          ? [{ src: activeCategoryInfo.image, alt: activeCategoryInfo.name }]
+          : liveCategories.map((c) => ({ src: c.image, alt: c.name })),
     });
-  }, [activeCategoryInfo, catalogProducts, liveCategories]);
+    // Prioritize the Sub-Category's own cover image first when a sub-category is active
+    if (activeSubCategoryObj?.image) {
+      const rest = baseSlides.filter((s) => s.src !== activeSubCategoryObj.image);
+      return [{ src: activeSubCategoryObj.image, alt: activeSubCategoryObj.name }, ...rest].slice(
+        0,
+        6
+      );
+    }
+    return baseSlides;
+  }, [activeCategoryInfo, activeSubCategoryObj, catalogProducts, liveCategories]);
 
   return (
     <div>
@@ -1046,8 +1061,17 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                             setActiveLetter(null);
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
-                          className="shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F4F8FF] hover:bg-[#1D4ED8] ring-1 ring-blue-100 hover:ring-[#1D4ED8] text-xs font-semibold text-slate-700 hover:text-white transition-all cursor-pointer"
+                          className="shrink-0 inline-flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full bg-[#F4F8FF] hover:bg-[#1D4ED8] ring-1 ring-blue-100 hover:ring-[#1D4ED8] text-xs font-semibold text-slate-700 hover:text-white transition-all cursor-pointer"
                         >
+                          {sub.image && (
+                            <span className="w-5 h-5 rounded-full overflow-hidden bg-white ring-1 ring-blue-100 shrink-0">
+                              <ResilientImage
+                                src={sub.image}
+                                alt={sub.name}
+                                className="w-full h-full object-cover"
+                              />
+                            </span>
+                          )}
                           <span>{sub.name}</span>
                           <ArrowRight className="w-3 h-3 opacity-60" />
                         </button>

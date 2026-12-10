@@ -2365,9 +2365,18 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                                                 setMobileMenuOpen(false);
                                                 onSelectCategory(cat.slug, sub.slug);
                                               }}
-                                              className="px-2.5 py-1 rounded-lg bg-[#F4F8FF] hover:bg-[#1D4ED8] ring-1 ring-slate-200/80 hover:ring-[#1D4ED8] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                              className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-lg bg-[#F4F8FF] hover:bg-[#1D4ED8] ring-1 ring-slate-200/80 hover:ring-[#1D4ED8] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
                                             >
-                                              {sub.name}
+                                              {sub.image && (
+                                                <span className="w-4 h-4 rounded overflow-hidden bg-white shrink-0">
+                                                  <ResilientImage
+                                                    src={sub.image}
+                                                    alt={sub.name}
+                                                    className="w-full h-full object-cover"
+                                                  />
+                                                </span>
+                                              )}
+                                              <span>{sub.name}</span>
                                             </button>
                                           ))}
                                         </div>
