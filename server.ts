@@ -3464,6 +3464,51 @@ export function createApiApp(): express.Express {
     void serveAiCatalogJson(req, res);
   });
 
+  // Live Google Merchant Center RSS 2.0 XML Product Feed (auto-synced with Admin & Supabase)
+  app.get('/api/google-merchant-feed.xml', async (req, res) => {
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const itemsXml = snap.liveProducts
+      .filter((p) => p.priceXof > 0 && p.name)
+      .map((p) => {
+        const desc =
+          [p.shortDesc, p.keySpec].filter(Boolean).join(' — ') ||
+          `${p.brand} ${p.name} available at ${snap.storeName} in ${snap.city}.`;
+        const availability = p.inStock ? 'in_stock' : 'out_of_stock';
+        return [
+          '    <item>',
+          `      <g:id>${escapeXml(p.id)}</g:id>`,
+          `      <g:title>${escapeXml(p.name.slice(0, 150))}</g:title>`,
+          `      <g:description>${escapeXml(desc.slice(0, 4900))}</g:description>`,
+          `      <g:link>${escapeXml(p.url)}</g:link>`,
+          `      <g:image_link>${escapeXml(p.image)}</g:image_link>`,
+          `      <g:availability>${availability}</g:availability>`,
+          `      <g:price>${p.priceXof} XOF</g:price>`,
+          `      <g:brand>${escapeXml(p.brand)}</g:brand>`,
+          `      <g:condition>new</g:condition>`,
+          `      <g:product_type>${escapeXml(p.categoryName)}</g:product_type>`,
+          `      <g:mpn>${escapeXml(p.sku)}</g:mpn>`,
+          `      <g:identifier_exists>no</g:identifier_exists>`,
+          '    </item>',
+        ].join('\n');
+      })
+      .join('\n');
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:g="http://base.google.com/ns/1.0" version="2.0">
+  <channel>
+    <title>${escapeXml(snap.storeName)}</title>
+    <link>${escapeXml(snap.baseUrl)}</link>
+    <description>${escapeXml(snap.storeTagline)}</description>
+${itemsXml}
+  </channel>
+</rss>`;
+
+    res.status(200);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+    res.send(xml);
+  });
+
   // ============================================================================
   // SERVER-SIDE WHATSAPP / SOCIAL LINK PREVIEW (Dynamic Open Graph Meta Tags)
   // WhatsApp & social crawlers do not execute JS — this serves the exact product
