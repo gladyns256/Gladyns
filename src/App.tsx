@@ -1861,6 +1861,7 @@ export default function App() {
               }}
               onSelectCategoryPage={navigateToCategory}
               onSelectBrandPage={navigateToBrand}
+              siteSettings={siteSettings}
               activeSeasonalEvent={activeSeasonalEventId}
             />
           </div>
