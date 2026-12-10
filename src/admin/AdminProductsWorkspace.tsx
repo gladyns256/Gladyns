@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowLeft,
+  ArrowRightLeft,
   ArrowUpRight,
   Barcode,
   Bell,
@@ -191,6 +192,11 @@ interface AdminProductsWorkspaceProps {
   onCreateProduct: (product: Product) => void;
   onUpdateProduct: (productId: string, updated: Product) => void;
   onDeleteCustomProduct: (productId: string) => void;
+  onBulkTransferCategory?: (
+    productIds: string[],
+    targetCategory: CategoryInfo,
+    targetSubCategory?: { slug: string; name: string } | null
+  ) => void;
   onQuickAddBrand?: (draft: ProductFormDraft) => void;
   onQuickAddCategory?: (draft: ProductFormDraft) => void;
   onQuickAddSubCategory?: (draft: ProductFormDraft, categorySlug: CategorySlug) => void;
@@ -245,6 +251,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   onCreateProduct,
   onUpdateProduct,
   onDeleteCustomProduct,
+  onBulkTransferCategory,
   onQuickAddBrand,
   onQuickAddCategory,
   onQuickAddSubCategory,
@@ -263,6 +270,13 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [subCategoryFilter, setSubCategoryFilter] = useState<string>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'sold_out'>('all');
+
+  // Bulk Selection & Category Transfer State
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [transferCategorySlug, setTransferCategorySlug] = useState<CategorySlug>(
+    categories[0]?.slug || 'laptops-computers'
+  );
+  const [transferSubCategorySlug, setTransferSubCategorySlug] = useState<string>('');
 
   // Form State
   const [prodName, setProdName] = useState(
@@ -727,6 +741,59 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     stockFilter,
   ]);
 
+  const selectedIdSet = useMemo(() => new Set(selectedProductIds), [selectedProductIds]);
+  const allFilteredSelected =
+    filteredProducts.length > 0 && filteredProducts.every((p) => selectedIdSet.has(p.id));
+  const someFilteredSelected =
+    filteredProducts.some((p) => selectedIdSet.has(p.id)) && !allFilteredSelected;
+
+  const toggleSelectProduct = (id: string) => {
+    setSelectedProductIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredProducts.map((p) => p.id));
+      setSelectedProductIds((prev) => prev.filter((id) => !filteredSet.has(id)));
+    } else {
+      setSelectedProductIds((prev) => {
+        const merged = new Set(prev);
+        for (const p of filteredProducts) merged.add(p.id);
+        return Array.from(merged);
+      });
+    }
+  };
+
+  const transferTargetCategory = useMemo(
+    () => categories.find((c) => c.slug === transferCategorySlug) || categories[0],
+    [categories, transferCategorySlug]
+  );
+  const transferTargetSubs = transferTargetCategory?.subCategories || [];
+
+  const handleBulkTransferSubmit = () => {
+    if (!onBulkTransferCategory || selectedProductIds.length === 0 || !transferTargetCategory) {
+      return;
+    }
+    const subObj = transferSubCategorySlug
+      ? transferTargetSubs.find((s) => s.slug === transferSubCategorySlug) || null
+      : null;
+    const count = selectedProductIds.length;
+    onBulkTransferCategory(
+      selectedProductIds,
+      transferTargetCategory,
+      subObj ? { slug: subObj.slug, name: subObj.name } : null
+    );
+    setSelectedProductIds([]);
+    setStatusBanner(
+      `Transferred ${count} ${count === 1 ? 'product' : 'products'} to "${
+        transferTargetCategory.name
+      }${subObj ? ` › ${subObj.name}` : ''}"!`
+    );
+    window.setTimeout(() => setStatusBanner(null), 5000);
+  };
+
   // Image Gallery Helpers (up to 4 slots)
   const setImageAtSlot = (slotIdx: number, src: string) => {
     setGalleryImages((prev) => {
@@ -1095,13 +1162,109 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
           </button>
         </div>
 
-        {/* Product Directory Table / Cards */}
+        {/* Bulk Category Transfer Action Bar (Appears when 1+ products are selected) */}
+        {selectedProductIds.length > 0 && onBulkTransferCategory && (
+          <div className="sticky top-16 z-20 rounded-2xl bg-gradient-to-r from-[#0B1F4D] via-[#1D4ED8] to-[#2563EB] text-white p-4 shadow-[0_16px_36px_-12px_rgba(29,78,216,0.55)] ring-1 ring-white/15 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-lg bg-white text-[#1D4ED8] text-xs font-extrabold tabular-nums">
+                {selectedProductIds.length}
+              </span>
+              <div className="text-xs">
+                <p className="font-extrabold text-white leading-tight">
+                  {selectedProductIds.length}{' '}
+                  {selectedProductIds.length === 1 ? 'Product' : 'Products'} Selected for Transfer
+                </p>
+                <p className="text-[11px] text-blue-100/90">
+                  Pick a destination category (and optional sub-category) to move them all at once.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedProductIds([])}
+                className="ml-1 px-2.5 h-7 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold text-white transition-colors cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-48 sm:w-52">
+                <CustomSelect
+                  value={transferCategorySlug}
+                  onChange={(nextSlug) => {
+                    setTransferCategorySlug(nextSlug as CategorySlug);
+                    setTransferSubCategorySlug('');
+                  }}
+                  options={categories.map((c) => ({ value: c.slug, label: c.name }))}
+                  ariaLabel="Destination category"
+                  sheetTitle="Transfer to Category"
+                  sheetKicker="Bulk Move"
+                  className="w-full h-10 px-3 rounded-xl bg-white text-slate-900 text-xs font-bold shadow-xs"
+                />
+              </div>
+
+              {transferTargetSubs.length > 0 && (
+                <div className="w-48 sm:w-52">
+                  <CustomSelect
+                    value={transferSubCategorySlug || '__general__'}
+                    onChange={(v) => setTransferSubCategorySlug(v === '__general__' ? '' : v)}
+                    options={[
+                      { value: '__general__', label: `General (${transferTargetCategory?.name || 'All'})` },
+                      ...transferTargetSubs.map((s) => ({
+                        value: s.slug,
+                        label: s.name,
+                        description: s.subtitle,
+                      })),
+                    ]}
+                    ariaLabel="Destination sub-category"
+                    sheetTitle="Transfer to Sub-Category"
+                    sheetKicker="Optional Section"
+                    className="w-full h-10 px-3 rounded-xl bg-white/95 text-slate-900 text-xs font-bold shadow-xs"
+                  />
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleBulkTransferSubmit}
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-white hover:bg-blue-50 text-[#1D4ED8] text-xs font-extrabold shadow-sm transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>Transfer Selected</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Product Directory List Table with Select All & Per-Row Checkboxes */}
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
-            <span className="font-semibold tabular-nums">
-              Showing {filteredProducts.length} of {allProducts.length} products
+          <div className="px-4 sm:px-5 py-3 border-b border-slate-200 bg-[#F8FAFF] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+            <div className="flex items-center gap-3">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={allFilteredSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someFilteredSelected;
+                  }}
+                  onChange={toggleSelectAllFiltered}
+                  aria-label="Select all visible products"
+                  className="w-4 h-4 rounded border-slate-300 text-[#1D4ED8] focus:ring-[#1D4ED8] cursor-pointer accent-[#1D4ED8]"
+                />
+                <span className="font-bold text-slate-800">
+                  {allFilteredSelected
+                    ? `All ${filteredProducts.length} Selected`
+                    : 'Select All'}
+                </span>
+              </label>
+              <span className="text-slate-300" aria-hidden="true">|</span>
+              <span className="font-semibold text-slate-500 tabular-nums">
+                Showing {filteredProducts.length} of {allProducts.length} products
+              </span>
+            </div>
+            <span className="hidden md:inline text-[11px] text-slate-500">
+              Check any products to transfer them to another category in one click
             </span>
-            <span className="hidden sm:inline">Click Edit on any product to update pricing, images, tagline, SKU, or barcode</span>
           </div>
 
           {filteredProducts.length === 0 ? (
@@ -1116,21 +1279,39 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             </div>
           ) : (
             <div className="divide-y divide-slate-200">
+              {/* Compact Desktop Column Header Row */}
+              <div className="hidden lg:grid lg:grid-cols-12 gap-3 px-5 py-2.5 bg-slate-50/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                <div className="col-span-5 pl-7">Product &amp; SKU</div>
+                <div className="col-span-2">Category / Sub-Category</div>
+                <div className="col-span-2 text-right">Price (FCFA)</div>
+                <div className="col-span-1 text-center">Stock</div>
+                <div className="col-span-2 text-right">Actions</div>
+              </div>
+
               {filteredProducts.map((p) => {
                 const bMeta =
                   BADGE_OPTIONS.find((b) => b.value === p.allocation) || BADGE_OPTIONS[3];
                 const BIcon = bMeta.icon;
-                const isCustom = customProductIds.has(p.id);
                 const isAvailable = p.inStock && p.stockCount > 0;
-                const imgCount = p.gallery?.length || 1;
+                const isChecked = selectedIdSet.has(p.id);
 
                 return (
                   <div
                     key={p.id}
-                    className="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#F4F8FF]/80 transition-colors"
+                    className={`px-4 sm:px-5 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center transition-colors ${
+                      isChecked ? 'bg-[#EFF6FF]/90' : 'hover:bg-[#F4F8FF]/70'
+                    }`}
                   >
-                    <div className="flex items-center gap-4 min-w-0 flex-1">
-                      <div className="relative w-16 h-16 rounded-xl bg-[#F4F8FF] border border-slate-200 overflow-hidden shrink-0">
+                    {/* Col 1-5: Checkbox + Thumb + Product Info */}
+                    <div className="lg:col-span-5 flex items-center gap-3 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectProduct(p.id)}
+                        aria-label={`Select ${p.name}`}
+                        className="w-4 h-4 rounded border-slate-300 text-[#1D4ED8] focus:ring-[#1D4ED8] cursor-pointer accent-[#1D4ED8] shrink-0"
+                      />
+                      <div className="relative w-11 h-11 rounded-xl bg-[#F4F8FF] border border-slate-200 overflow-hidden shrink-0">
                         <ResilientImage
                           src={p.image}
                           alt={p.name}
@@ -1138,158 +1319,135 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                             isAvailable ? '' : 'grayscale opacity-70'
                           }`}
                         />
-                        {imgCount > 1 && (
-                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-slate-950/75 text-white text-[9px] font-bold tabular-nums">
-                            {imgCount}
-                          </span>
-                        )}
                       </div>
 
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${bMeta.pillClass}`}
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wide ${bMeta.pillClass}`}
                           >
                             <BIcon className="w-2.5 h-2.5" />
                             <span>{bMeta.pillLabel}</span>
                           </span>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            {p.brand} · {p.categoryName}
-                            {p.subCategoryName ? ` › ${p.subCategoryName}` : ''}
+                          <span className="text-[10.5px] font-bold text-slate-500">
+                            {p.brand}
                           </span>
-                          {!isAvailable && (
-                            <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-bold">
-                              Sold Out
+                          {p.sku && (
+                            <span className="font-mono text-[10px] text-slate-400">
+                              · {p.sku}
                             </span>
                           )}
                         </div>
-
-                        <p className="font-display text-sm font-extrabold text-slate-900 truncate">
+                        <p className="font-display text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">
                           {p.name}
                         </p>
-
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
-                          {p.tagline && (
-                            <span className="text-slate-600 font-medium truncate max-w-[260px]">
-                              {p.tagline}
-                            </span>
-                          )}
-                          {p.sku && (
-                            <span className="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
-                              SKU: {p.sku}
-                            </span>
-                          )}
-                          {p.barcode && (
-                            <span className="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
-                              EAN: {p.barcode}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Quick Hardware / Marketplace Spec Pills */}
-                        {p.specs && p.specs.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1 pt-1">
-                            {p.specs
-                              .filter(
-                                (sp) =>
-                                  !['brand', 'category', 'tagline', 'sku', 'barcode', 'key highlight'].includes(
-                                    sp.label.toLowerCase()
-                                  )
-                              )
-                              .slice(0, 4)
-                              .map((sp) => (
-                                <span
-                                  key={`${p.id}-${sp.label}`}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F4F8FF] border border-slate-200/80 text-[10px] text-slate-600"
-                                >
-                                  <span className="text-slate-400">{sp.label}:</span>
-                                  <span className="font-semibold text-slate-800">{sp.value}</span>
-                                </span>
-                              ))}
-                          </div>
-                        )}
                       </div>
                     </div>
 
-                    {/* Right: Pricing & Action Buttons */}
-                    <div className="flex items-center justify-between md:justify-end gap-4 shrink-0">
-                      <div className="text-left md:text-right">
-                        <div className="flex items-baseline gap-2 md:justify-end">
-                          <span className="font-display text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
-                            {formatFCFA(p.price, fcfaRate)}
-                          </span>
-                          {p.originalPrice && p.originalPrice > p.price && (
-                            <span className="text-[11px] text-slate-400 line-through tabular-nums">
-                              {formatFCFA(p.originalPrice, fcfaRate)}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-400 tabular-nums">
-                          {isAvailable ? `${p.stockCount} in stock` : 'Out of stock'} · Franc CFA (XOF)
-                        </p>
-                      </div>
+                    {/* Col 6-7: Category & Sub-Category */}
+                    <div className="lg:col-span-2 flex flex-wrap items-center gap-1 pl-7 lg:pl-0 min-w-0">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#F4F8FF] border border-blue-100 text-[11px] font-bold text-[#1D4ED8] truncate max-w-full">
+                        {p.categoryName}
+                      </span>
+                      {p.subCategoryName && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-[10.5px] font-semibold text-slate-600 truncate max-w-full">
+                          › {p.subCategoryName}
+                        </span>
+                      )}
+                    </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditStudio(p)}
-                          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-slate-200 bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+                    {/* Col 8-9: Price */}
+                    <div className="lg:col-span-2 flex items-baseline lg:flex-col lg:items-end gap-2 lg:gap-0 pl-7 lg:pl-0">
+                      <span className="font-display text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
+                        {formatFCFA(p.price, fcfaRate)}
+                      </span>
+                      {p.originalPrice && p.originalPrice > p.price && (
+                        <span className="text-[10.5px] text-slate-400 line-through tabular-nums">
+                          {formatFCFA(p.originalPrice, fcfaRate)}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Col 10: Stock Badge */}
+                    <div className="lg:col-span-1 pl-7 lg:pl-0 lg:text-center">
+                      {isAvailable ? (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold tabular-nums ${
+                            p.stockCount <= 5
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          }`}
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openDuplicateStudio(p)}
-                          title="Duplicate as new variant"
-                          aria-label={`Duplicate ${p.name}`}
-                          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                        <a
-                          href={`/product/${encodeURIComponent(p.id)}`}
-                          title="Open on Storefront"
-                          className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[#1D4ED8] flex items-center justify-center transition-colors"
-                        >
-                          <ArrowUpRight className="w-4 h-4" />
-                        </a>
-                        {confirmDeleteId === p.id ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onDeleteCustomProduct(p.id);
-                                setConfirmDeleteId(null);
-                                setStatusBanner(`Deleted "${p.name}" from the store.`);
-                              }}
-                              className="inline-flex items-center gap-1 h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Confirm</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              aria-label="Cancel delete"
-                              className="w-8 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 flex items-center justify-center cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
+                          {p.stockCount} qty
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10.5px] font-bold">
+                          Sold Out
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Col 11-12: Actions */}
+                    <div className="lg:col-span-2 flex items-center justify-end gap-1.5 pl-7 lg:pl-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditStudio(p)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openDuplicateStudio(p)}
+                        title="Duplicate as new variant"
+                        aria-label={`Duplicate ${p.name}`}
+                        className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:border-[#1D4ED8] hover:text-[#1D4ED8] text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      <a
+                        href={`/product/${encodeURIComponent(p.id)}`}
+                        title="Open on Storefront"
+                        className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-[#1D4ED8] flex items-center justify-center transition-colors"
+                      >
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </a>
+                      {confirmDeleteId === p.id ? (
+                        <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteId(p.id)}
-                            title={`Delete ${p.name}`}
-                            aria-label={`Delete ${p.name}`}
-                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-600 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                            onClick={() => {
+                              onDeleteCustomProduct(p.id);
+                              setSelectedProductIds((prev) => prev.filter((id) => id !== p.id));
+                              setConfirmDeleteId(null);
+                              setStatusBanner(`Deleted "${p.name}" from the store.`);
+                            }}
+                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
+                            <Trash2 className="w-3 h-3" />
+                            <span>Confirm</span>
                           </button>
-                        )}
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            aria-label="Cancel delete"
+                            className="w-7 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(p.id)}
+                          title={`Delete ${p.name}`}
+                          aria-label={`Delete ${p.name}`}
+                          className="w-8 h-8 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-600 hover:border-rose-600 text-rose-700 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

@@ -64,6 +64,7 @@ import {
   SiteSettings,
 } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
+import { ProfileAvatar } from '../components/ProfileAvatar';
 import { PwaInstallButton } from '../components/PwaInstallPrompt';
 import {
   ORDER_STEPS,
@@ -725,6 +726,12 @@ export const AdminApp: React.FC = () => {
     [customProducts]
   );
 
+  const customerById = useMemo(() => {
+    const map = new Map<string, CustomerAccount>();
+    for (const c of customers) map.set(c.id, c);
+    return map;
+  }, [customers]);
+
   const selectedOrder = useMemo(
     () => (selectedOrderId ? orders.find((o) => o.id === selectedOrderId) || null : null),
     [orders, selectedOrderId]
@@ -1045,6 +1052,86 @@ export const AdminApp: React.FC = () => {
       });
       showToast(`Removed "${target.name}" from live catalog`);
     }
+  };
+
+  // Bulk Category & Sub-Category Transfer Handler (Moves 1..N selected products in one click)
+  const handleBulkTransferCategory = (
+    productIds: string[],
+    targetCategory: CategoryInfo,
+    targetSubCategory?: { slug: string; name: string } | null
+  ) => {
+    if (productIds.length === 0) return;
+    const idSet = new Set(productIds);
+    const productLookup = new Map(allProducts.map((p) => [p.id, p]));
+
+    const buildUpdatedSpecs = (specs: { label: string; value: string }[] = []) => {
+      const filtered = specs.filter((s) => {
+        const l = s.label.toLowerCase();
+        return l !== 'category' && l !== 'sub-category';
+      });
+      const out = [...filtered, { label: 'Category', value: targetCategory.name }];
+      if (targetSubCategory) {
+        out.push({ label: 'Sub-Category', value: targetSubCategory.name });
+      }
+      return out;
+    };
+
+    const customTargets = productIds.filter((id) => customProductIds.has(id));
+    const builtInTargets = productIds.filter((id) => !customProductIds.has(id));
+
+    if (customTargets.length > 0) {
+      setCustomProducts((prev) => {
+        const next = prev.map((p) =>
+          idSet.has(p.id)
+            ? {
+                ...p,
+                category: targetCategory.slug,
+                categoryName: targetCategory.name,
+                subCategory: targetSubCategory ? targetSubCategory.slug : undefined,
+                subCategoryName: targetSubCategory ? targetSubCategory.name : undefined,
+                specs: buildUpdatedSpecs(p.specs),
+              }
+            : p
+        );
+        writeStorage(STORAGE_KEYS.customProducts, next);
+        return next;
+      });
+    }
+
+    if (builtInTargets.length > 0) {
+      setProductOverrides((prev) => {
+        const next = { ...prev };
+        for (const id of builtInTargets) {
+          const current = productLookup.get(id);
+          next[id] = {
+            ...(prev[id] || {}),
+            category: targetCategory.slug,
+            categoryName: targetCategory.name,
+            subCategory: targetSubCategory ? targetSubCategory.slug : undefined,
+            subCategoryName: targetSubCategory ? targetSubCategory.name : undefined,
+            specs: buildUpdatedSpecs(current?.specs || prev[id]?.specs || []),
+          };
+        }
+        writeStorage(STORAGE_KEYS.productOverrides, next);
+        return next;
+      });
+    }
+
+    const destLabel = targetSubCategory
+      ? `${targetCategory.name} › ${targetSubCategory.name}`
+      : targetCategory.name;
+
+    recordActivity({
+      source: 'admin',
+      category: 'product',
+      action: `Bulk Transferred ${productIds.length} ${productIds.length === 1 ? 'Product' : 'Products'}`,
+      details: `Moved ${productIds.length} items to ${destLabel}`,
+      actorName: 'Store Admin',
+      actorId: 'ADMIN',
+    });
+    showToast(
+      `Transferred ${productIds.length} ${productIds.length === 1 ? 'product' : 'products'} to "${destLabel}"`
+    );
   };
 
   // Stock Management Handlers
@@ -1677,6 +1764,17 @@ export const AdminApp: React.FC = () => {
     setInitialReceiptOrderId(orderId);
     setActiveSection('receipts');
     syncAdminHistory({ tab: 'receipts', orderId }, 'push');
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openCustomerProfile = (customerId: string) => {
+    if (activeSection !== 'customers') {
+      setSectionHistory((prev) => [...prev.slice(-14), activeSection]);
+    }
+    setSelectedCustomerId(customerId);
+    setActiveSection('customers');
+    syncAdminHistory({ tab: 'customers', customerId }, 'push');
     setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2764,31 +2862,51 @@ export const AdminApp: React.FC = () => {
                             siteSettings.fcfaRate
                           )}) est actuellement : ${order.status}.`
                         );
+                        const orderCustomer = customerById.get(order.customerId);
                         return (
                           <div
                             key={order.id}
                             onClick={() => openOrderDetail(order.id)}
                             className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#F4F8FF] transition-colors cursor-pointer"
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-sm font-extrabold text-slate-900">
-                                  #{order.id}
-                                </span>
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${meta.badgeClass}`}
-                                >
-                                  <StatusIcon className="w-3 h-3" />
-                                  <span>{order.status}</span>
-                                </span>
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openCustomerProfile(order.customerId);
+                                }}
+                                title={`Open ${order.customerName}'s profile`}
+                                className="shrink-0 cursor-pointer"
+                              >
+                                <ProfileAvatar
+                                  avatar={orderCustomer?.avatar}
+                                  name={order.customerName}
+                                  size="sm"
+                                  shape="circle"
+                                  className="ring-2 ring-blue-100 hover:ring-[#1D4ED8] transition-all"
+                                />
+                              </button>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-sm font-extrabold text-slate-900">
+                                    #{order.id}
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${meta.badgeClass}`}
+                                  >
+                                    <StatusIcon className="w-3 h-3" />
+                                    <span>{order.status}</span>
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-500 truncate mt-1">
+                                  <span className="font-semibold text-slate-800">
+                                    {order.customerName}
+                                  </span>{' '}
+                                  · {order.city} · {order.items.length}{' '}
+                                  {order.items.length === 1 ? 'item' : 'items'}
+                                </p>
                               </div>
-                              <p className="text-xs text-slate-500 truncate mt-1">
-                                <span className="font-semibold text-slate-800">
-                                  {order.customerName}
-                                </span>{' '}
-                                · {order.city} · {order.items.length}{' '}
-                                {order.items.length === 1 ? 'item' : 'items'}
-                              </p>
                             </div>
 
                             <div
@@ -2982,6 +3100,7 @@ export const AdminApp: React.FC = () => {
             (selectedOrder ? (
               <AdminOrderDetail
                 order={selectedOrder}
+                customer={customerById.get(selectedOrder.customerId) || null}
                 activeCustomerId={activeCustomerId}
                 fcfaRate={siteSettings.fcfaRate}
                 storeName={siteSettings.storeName}
@@ -2991,6 +3110,7 @@ export const AdminApp: React.FC = () => {
                 }}
                 onAdvanceOrderStatus={handleAdvanceOrderStatus}
                 onOpenReceipt={openReceiptByOrderId}
+                onOpenCustomer={openCustomerProfile}
               />
             ) : (
               <div className="space-y-5">
@@ -3143,20 +3263,31 @@ export const AdminApp: React.FC = () => {
                               </div>
                             </div>
 
-                            {/* Col 2: Customer + Location + Quick WhatsApp/Email */}
+                            {/* Col 2: Customer Profile + Location + Quick WhatsApp/Email */}
                             <div
                               className="lg:col-span-3 min-w-0 space-y-1"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <div className="flex items-center gap-1.5">
-                                <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                <p className="text-xs font-bold text-slate-900 truncate">
+                              <button
+                                type="button"
+                                onClick={() => openCustomerProfile(order.customerId)}
+                                title={`View ${order.customerName}'s full profile`}
+                                className="flex items-center gap-2 max-w-full text-left group/cust cursor-pointer"
+                              >
+                                <ProfileAvatar
+                                  avatar={customerById.get(order.customerId)?.avatar}
+                                  name={order.customerName}
+                                  size="xs"
+                                  shape="circle"
+                                  className="ring-1 ring-blue-200 group-hover/cust:ring-[#1D4ED8] transition-all shrink-0"
+                                />
+                                <p className="text-xs font-bold text-slate-900 group-hover/cust:text-[#1D4ED8] truncate">
                                   {order.customerName}
                                 </p>
                                 <span className="font-mono text-[10px] font-bold text-[#1D4ED8] bg-blue-50 px-1.5 py-0.5 rounded shrink-0">
                                   {order.customerId}
                                 </span>
-                              </div>
+                              </button>
                               <div className="flex items-center gap-2 text-[11px] text-slate-500">
                                 <span className="inline-flex items-center gap-1 truncate">
                                   <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
@@ -3352,6 +3483,7 @@ export const AdminApp: React.FC = () => {
                 setPendingProductDraft(null);
                 handleDeleteCustomProduct(pid);
               }}
+              onBulkTransferCategory={handleBulkTransferCategory}
               onQuickAddBrand={handleQuickAddBrandFromProduct}
               onQuickAddCategory={handleQuickAddCategoryFromProduct}
               onQuickAddSubCategory={handleQuickAddSubCategoryFromProduct}

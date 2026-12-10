@@ -16,7 +16,9 @@ import {
   Search,
   ShoppingBag,
   ShoppingCart,
+  ShieldCheck,
   User,
+  X,
 } from 'lucide-react';
 import {
   CartItem,
@@ -27,6 +29,7 @@ import {
   SavedAddress,
 } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
+import { ProfileAvatar } from '../components/ProfileAvatar';
 import { getOrderStatusMeta } from '../components/OrderTimelineStepper';
 import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
 
@@ -93,6 +96,11 @@ export const AdminCustomersWorkspace: React.FC<AdminCustomersWorkspaceProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const [activityTab, setActivityTab] = useState<ActivityTab>('orders');
   const [copiedContact, setCopiedContact] = useState<string | null>(null);
+  const [previewAvatarCustomer, setPreviewAvatarCustomer] = useState<{
+    name: string;
+    avatar: string;
+    id: string;
+  } | null>(null);
 
   const productById = useMemo(() => {
     const map = new Map<string, Product>();
@@ -184,12 +192,6 @@ export const AdminCustomersWorkspace: React.FC<AdminCustomersWorkspaceProps> = (
   // VIEW B: CLICKED CUSTOMER 360° PROFILE & FULL WEB ACTIVITY HUB
   // =========================================================================
   if (selectedCustomer) {
-    const initials = selectedCustomer.fullName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((s) => s[0]?.toUpperCase() || '')
-      .join('');
     const waUrl = buildWhatsAppUrl(
       selectedCustomer.phone,
       `Bonjour ${selectedCustomer.fullName}, ici le service client ${storeName} (ID: ${selectedCustomer.id}). Comment pouvons-nous vous aider aujourd'hui ?`
@@ -197,9 +199,58 @@ export const AdminCustomersWorkspace: React.FC<AdminCustomersWorkspaceProps> = (
     const mailUrl = `mailto:${encodeURIComponent(selectedCustomer.email)}?subject=${encodeURIComponent(
       `${storeName} · Customer Support (${selectedCustomer.id})`
     )}`;
+    const primaryAddress =
+      selectedCustomer.addresses.find((a) => a.isDefault) || selectedCustomer.addresses[0];
+    const authLabel =
+      selectedCustomer.authProvider === 'google'
+        ? 'Google Account'
+        : selectedCustomer.authProvider === 'both'
+          ? 'Google & Password'
+          : 'Email & Password';
 
     return (
       <div className="space-y-6">
+        {previewAvatarCustomer && (
+          <div
+            onClick={() => setPreviewAvatarCustomer(null)}
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${previewAvatarCustomer.name} profile photo`}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative bg-white rounded-3xl p-4 max-w-sm w-full shadow-2xl space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-extrabold text-slate-900 truncate">
+                    {previewAvatarCustomer.name}
+                  </p>
+                  <p className="font-mono text-[11px] font-bold text-[#1D4ED8]">
+                    {previewAvatarCustomer.id}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewAvatarCustomer(null)}
+                  aria-label="Close photo preview"
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="aspect-square rounded-2xl overflow-hidden bg-[#F4F8FF] border border-slate-200">
+                <img
+                  src={previewAvatarCustomer.avatar}
+                  alt={previewAvatarCustomer.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -219,9 +270,39 @@ export const AdminCustomersWorkspace: React.FC<AdminCustomersWorkspaceProps> = (
         <div className="bg-white border border-slate-200/80 shadow-[0_12px_32px_-20px_rgba(15,23,42,0.08)] rounded-3xl p-6 sm:p-7 text-slate-900">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center justify-center font-display text-xl font-extrabold text-[#1D4ED8] shrink-0">
-                {initials || 'CU'}
-              </div>
+              {selectedCustomer.avatar ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewAvatarCustomer({
+                      name: selectedCustomer.fullName,
+                      avatar: selectedCustomer.avatar!,
+                      id: selectedCustomer.id,
+                    })
+                  }
+                  title="Click to enlarge customer profile photo"
+                  className="relative group shrink-0 cursor-pointer focus:outline-none"
+                >
+                  <ProfileAvatar
+                    avatar={selectedCustomer.avatar}
+                    name={selectedCustomer.fullName}
+                    size="lg"
+                    shape="rounded"
+                    className="shadow-sm ring-2 ring-[#1D4ED8]/20 group-hover:ring-[#1D4ED8] transition-all"
+                  />
+                  <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white border border-slate-200 shadow-xs text-[#1D4ED8] flex items-center justify-center">
+                    <Eye className="w-3 h-3" />
+                  </span>
+                </button>
+              ) : (
+                <ProfileAvatar
+                  avatar={selectedCustomer.avatar}
+                  name={selectedCustomer.fullName}
+                  size="lg"
+                  shape="rounded"
+                  className="shadow-sm"
+                />
+              )}
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
@@ -230,19 +311,33 @@ export const AdminCustomersWorkspace: React.FC<AdminCustomersWorkspaceProps> = (
                   <span className="px-2.5 py-0.5 rounded-lg bg-white border border-blue-200/80 font-mono text-xs font-bold text-[#1D4ED8]">
                     {selectedCustomer.id}
                   </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#F4F8FF] border border-blue-100 text-[11px] font-bold text-slate-700">
+                    <ShieldCheck className="w-3 h-3 text-[#1D4ED8]" />
+                    <span>{authLabel}</span>
+                  </span>
                   {selectedCustomer.id === activeCustomerId && (
                     <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
                       Active Storefront Session
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-600 mt-1 inline-flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                  <span>
-                    Member since {selectedCustomer.createdAt} · {selectedCustomer.totalActivities}{' '}
-                    tracked web activities
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 mt-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                    <span>
+                      Member since {selectedCustomer.createdAt} · {selectedCustomer.totalActivities}{' '}
+                      tracked web activities
+                    </span>
                   </span>
-                </p>
+                  {primaryAddress && (
+                    <span className="inline-flex items-center gap-1.5 text-slate-500">
+                      <MapPin className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                      <span>
+                        {primaryAddress.street}, {primaryAddress.city}
+                      </span>
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -749,17 +844,12 @@ export const AdminCustomersWorkspace: React.FC<AdminCustomersWorkspaceProps> = (
       {/* Customer Cards List — Clean, Spacious, Clickable with WhatsApp + Email Side-by-Side */}
       <div className="space-y-3">
         {filteredCustomers.map((c) => {
-          const initials = c.fullName
-            .split(/\s+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((s) => s[0]?.toUpperCase() || '')
-            .join('');
           const waUrl = buildWhatsAppUrl(
             c.phone,
             `Bonjour ${c.fullName}, ici le service client ${storeName} (${c.id}).`
           );
           const mailUrl = `mailto:${encodeURIComponent(c.email)}`;
+          const primaryAddr = c.addresses.find((a) => a.isDefault) || c.addresses[0];
 
           return (
             <div
@@ -780,25 +870,35 @@ export const AdminCustomersWorkspace: React.FC<AdminCustomersWorkspaceProps> = (
               className="group bg-white rounded-2xl border border-slate-200 hover:border-[#1D4ED8]/50 hover:shadow-xs p-4 sm:p-5 transition-all cursor-pointer"
             >
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                {/* Col 1-4: Customer Identity */}
+                {/* Col 1-4: Customer Profile Photo & Identity */}
                 <div className="lg:col-span-4 flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-xl bg-[#1D4ED8]/10 text-[#1D4ED8] flex items-center justify-center font-display text-sm font-extrabold shrink-0">
-                    {initials || <User className="w-4 h-4" />}
-                  </div>
+                  <ProfileAvatar
+                    avatar={c.avatar}
+                    name={c.fullName}
+                    size="md"
+                    shape="rounded"
+                    className="shadow-2xs ring-2 ring-blue-100 group-hover:ring-[#1D4ED8]/40 transition-all"
+                  />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <p className="font-display text-sm font-extrabold text-slate-900 group-hover:text-[#1D4ED8] truncate">
                         {c.fullName}
                       </p>
+                      {c.authProvider === 'google' && (
+                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#1D4ED8] text-[9.5px] font-bold">
+                          Google
+                        </span>
+                      )}
                       {c.id === activeCustomerId && (
                         <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
                           Active
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
+                    <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                       <span className="font-mono font-bold text-[#1D4ED8]">{c.id}</span> · Joined{' '}
                       {c.createdAt}
+                      {primaryAddr?.city ? ` · ${primaryAddr.city}` : ''}
                     </p>
                   </div>
                 </div>

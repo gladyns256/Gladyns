@@ -20,8 +20,9 @@ import {
   Truck,
   User,
 } from 'lucide-react';
-import { OrderRecord, OrderStatus } from '../types/marketplace';
+import { CustomerAccount, OrderRecord, OrderStatus } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
+import { ProfileAvatar } from '../components/ProfileAvatar';
 import {
   ORDER_STEPS,
   OrderTimelineStepper,
@@ -33,12 +34,14 @@ import { WhatsAppIcon } from './AdminCustomersWorkspace';
 
 interface AdminOrderDetailProps {
   order: OrderRecord;
+  customer?: CustomerAccount | null;
   activeCustomerId: string;
   fcfaRate?: number;
   storeName?: string;
   onBack: () => void;
   onAdvanceOrderStatus: (orderId: string, nextStatus: OrderStatus) => void;
   onOpenReceipt?: (orderId: string) => void;
+  onOpenCustomer?: (customerId: string) => void;
 }
 
 const NEXT_STAGE_ACTION: Record<
@@ -69,12 +72,14 @@ const NEXT_STAGE_ACTION: Record<
 
 export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
   order,
+  customer = null,
   activeCustomerId,
   fcfaRate = 600,
   storeName = 'Gladyns Marketplace',
   onBack,
   onAdvanceOrderStatus,
   onOpenReceipt,
+  onOpenCustomer,
 }) => {
   const [copiedField, setCopiedField] = useState<'order' | 'customer' | null>(null);
 
@@ -438,13 +443,33 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-start gap-2.5">
-                <User className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-                <div>
-                  <p className="font-bold text-slate-900 text-sm">{order.customerName}</p>
-                  <p className="text-slate-400 text-[11px]">Verified Côte d&apos;Ivoire Account</p>
+            <div className="space-y-3 text-xs">
+              <div className="flex items-center gap-3">
+                <ProfileAvatar
+                  avatar={customer?.avatar}
+                  name={order.customerName}
+                  size="md"
+                  shape="rounded"
+                  className="ring-2 ring-blue-100 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-slate-900 text-sm truncate">{order.customerName}</p>
+                  <p className="text-slate-400 text-[11px] truncate">
+                    {customer?.createdAt
+                      ? `Member since ${customer.createdAt}`
+                      : "Verified Côte d'Ivoire Account"}
+                  </p>
                 </div>
+                {onOpenCustomer && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenCustomer(order.customerId)}
+                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-[#F4F8FF] hover:bg-[#1D4ED8] text-[#1D4ED8] hover:text-white border border-blue-100 text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+                  >
+                    <span>Profile</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2.5 text-slate-600">
