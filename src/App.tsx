@@ -1317,7 +1317,12 @@ export default function App() {
     };
     const guestItems = cartByCustomer[GUEST_BUCKET_ID] ?? [];
     const guestPromo = promoByCustomer[GUEST_BUCKET_ID] ?? '';
-    setCustomers((prev) => [...prev, created]);
+    setCustomers((prev) => {
+      const next = [...prev, created];
+      writeStorage(STORAGE_KEYS.customers, next);
+      pushKeyToSupabaseNow(STORAGE_KEYS.customers, next);
+      return next;
+    });
     setCartByCustomer((prev) => ({
       ...prev,
       [newId]: guestItems,
@@ -1332,6 +1337,7 @@ export default function App() {
     setAddressesByCustomer((prev) => ({ ...prev, [newId]: [] }));
     setRecentByCustomer((prev) => ({ ...prev, [newId]: prev[GUEST_BUCKET_ID] ?? [] }));
     setActiveCustomerId(newId);
+    writeStorage(STORAGE_KEYS.activeCustomerId, newId);
     setIsAuthenticated(true);
     writeStorage(STORAGE_KEYS.isAuthenticated, true);
     setCartDrawerOpen(false);
@@ -1408,6 +1414,8 @@ export default function App() {
 
         const { googleId, email, fullName, avatarUrl } = data.profile;
         const cleanEmail = email.trim().toLowerCase();
+        const cleanGoogleName =
+          fullName.trim() || cleanEmail.split('@')[0] || 'Gladyns Customer';
         const latestCustomers = loadNormalizedCustomers();
         const existing = latestCustomers.find(
           (c) =>
@@ -1416,27 +1424,31 @@ export default function App() {
         );
 
         let targetCustomer: CustomerAccount;
+        let nextCustomers: CustomerAccount[];
         let isNewAccount = false;
 
         if (existing) {
+          const isDemoPlaceholderName =
+            !existing.fullName ||
+            existing.fullName.trim().toLowerCase() === 'amara diallo';
           targetCustomer = {
             ...existing,
+            fullName: isDemoPlaceholderName ? cleanGoogleName : existing.fullName,
             googleId,
             avatar: existing.avatar || avatarUrl || undefined,
             authProvider:
               existing.passwordHash && existing.passwordSalt ? 'both' : 'google',
           };
-          const updatedList = latestCustomers.map((c) =>
+          nextCustomers = latestCustomers.map((c) =>
             c.id === existing.id ? targetCustomer : c
           );
-          setCustomers(updatedList);
           mergeGuestCartIntoCustomer(existing.id);
         } else {
           isNewAccount = true;
           const newId = generateUniqueCustomerId(latestCustomers);
           targetCustomer = {
             id: newId,
-            fullName: fullName.trim() || cleanEmail.split('@')[0] || 'Gladyns Customer',
+            fullName: cleanGoogleName,
             email: cleanEmail,
             phone: '',
             avatar: avatarUrl || undefined,
@@ -1446,7 +1458,7 @@ export default function App() {
           };
           const guestItems = cartByCustomer[GUEST_BUCKET_ID] ?? [];
           const guestPromo = promoByCustomer[GUEST_BUCKET_ID] ?? '';
-          setCustomers([...latestCustomers, targetCustomer]);
+          nextCustomers = [...latestCustomers, targetCustomer];
           setCartByCustomer((prev) => ({
             ...prev,
             [newId]: guestItems,
@@ -1462,7 +1474,13 @@ export default function App() {
           setRecentByCustomer((prev) => ({ ...prev, [newId]: prev[GUEST_BUCKET_ID] ?? [] }));
         }
 
+        // Persist synchronously & flush straight to Supabase so reload/cloud sync never falls back to customers[0]
+        setCustomers(nextCustomers);
+        writeStorage(STORAGE_KEYS.customers, nextCustomers);
+        pushKeyToSupabaseNow(STORAGE_KEYS.customers, nextCustomers);
+
         setActiveCustomerId(targetCustomer.id);
+        writeStorage(STORAGE_KEYS.activeCustomerId, targetCustomer.id);
         setIsAuthenticated(true);
         writeStorage(STORAGE_KEYS.isAuthenticated, true);
         setCartDrawerOpen(false);
