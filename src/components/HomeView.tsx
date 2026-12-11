@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -2300,39 +2301,43 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         </div>
       </section>
 
-      {/* FLOATING WHATSAPP CONCIERGE BUTTON (Home Page Only · Clear of mobile dock & right Back-to-Top button) */}
-      <motion.a
-        href={floatingWhatsAppHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`Chat with ${whatsappStoreName} on WhatsApp`}
-        title="Chat on WhatsApp"
-        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, y: 16 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        whileHover={{ y: -2, scale: 1.04 }}
-        whileTap={{ scale: 0.94 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-        className="group fixed left-3.5 md:left-6 bottom-[76px] md:bottom-6 z-40 inline-flex items-center gap-2.5 h-12 sm:h-[52px] pl-3 pr-3 sm:pr-4 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white shadow-[0_14px_30px_-8px_rgba(37,211,102,0.7)] ring-2 ring-white/85 transition-colors no-print"
-      >
-        <span className="relative flex items-center justify-center w-6 h-6 shrink-0">
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 rounded-full bg-white/35 animate-ping"
-            style={{ animationDuration: '2.6s' }}
-          />
-          <svg
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            className="relative w-6 h-6"
-            aria-hidden="true"
+      {/* FLOATING WHATSAPP CONCIERGE BUTTON (Portaled to document.body so it always floats on screen while scrolling) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <motion.a
+            href={floatingWhatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Chat with ${whatsappStoreName} on WhatsApp`}
+            title="Chat on WhatsApp"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            whileHover={{ y: -2, scale: 1.04 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            className="group fixed left-3.5 md:left-6 bottom-[76px] md:bottom-6 z-40 inline-flex items-center gap-2.5 h-12 sm:h-[52px] pl-3 pr-3 sm:pr-4 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white shadow-[0_14px_30px_-8px_rgba(37,211,102,0.7)] ring-2 ring-white/85 transition-colors no-print"
           >
-            <path d="M12.03 2C6.51 2 2.02 6.48 2.02 12c0 1.97.57 3.88 1.65 5.52L2 22l4.64-1.62A9.96 9.96 0 0 0 12.03 22C17.55 22 22 17.52 22 12S17.55 2 12.03 2zm5.82 14.12c-.25.7-1.45 1.35-2.01 1.43-.52.08-1.18.11-1.91-.12-.44-.14-1.01-.33-1.74-.64-3.06-1.32-5.05-4.43-5.21-4.64-.15-.21-1.24-1.65-1.24-3.15s.78-2.23 1.06-2.54c.28-.31.61-.39.81-.39.2 0 .41.01.59.01.19.01.44-.07.69.53.25.61.86 2.1.94 2.25.08.15.13.33.03.54-.1.21-.15.33-.31.51-.15.18-.32.4-.46.54-.15.15-.31.32-.13.62.18.31.79 1.3 1.7 2.11 1.17 1.04 2.16 1.36 2.47 1.52.31.15.49.13.67-.08.18-.21.77-.9.98-1.21.2-.31.41-.26.69-.15.28.1 1.78.84 2.09.99.31.15.51.23.59.36.08.13.08.75-.17 1.45z" />
-          </svg>
-        </span>
-        <span className="hidden sm:inline font-display text-xs font-extrabold tracking-tight whitespace-nowrap">
-          WhatsApp
-        </span>
-      </motion.a>
+            <span className="relative flex items-center justify-center w-6 h-6 shrink-0">
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full bg-white/35 animate-ping"
+                style={{ animationDuration: '2.6s' }}
+              />
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="relative w-6 h-6"
+                aria-hidden="true"
+              >
+                <path d="M12.03 2C6.51 2 2.02 6.48 2.02 12c0 1.97.57 3.88 1.65 5.52L2 22l4.64-1.62A9.96 9.96 0 0 0 12.03 22C17.55 22 22 17.52 22 12S17.55 2 12.03 2zm5.82 14.12c-.25.7-1.45 1.35-2.01 1.43-.52.08-1.18.11-1.91-.12-.44-.14-1.01-.33-1.74-.64-3.06-1.32-5.05-4.43-5.21-4.64-.15-.21-1.24-1.65-1.24-3.15s.78-2.23 1.06-2.54c.28-.31.61-.39.81-.39.2 0 .41.01.59.01.19.01.44-.07.69.53.25.61.86 2.1.94 2.25.08.15.13.33.03.54-.1.21-.15.33-.31.51-.15.18-.32.4-.46.54-.15.15-.31.32-.13.62.18.31.79 1.3 1.7 2.11 1.17 1.04 2.16 1.36 2.47 1.52.31.15.49.13.67-.08.18-.21.77-.9.98-1.21.2-.31.41-.26.69-.15.28.1 1.78.84 2.09.99.31.15.51.23.59.36.08.13.08.75-.17 1.45z" />
+              </svg>
+            </span>
+            <span className="hidden sm:inline font-display text-xs font-extrabold tracking-tight whitespace-nowrap">
+              WhatsApp
+            </span>
+          </motion.a>,
+          document.body
+        )}
     </div>
   );
 };
