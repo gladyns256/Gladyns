@@ -92,6 +92,12 @@ export const AdminSettingsWorkspace: React.FC<AdminSettingsWorkspaceProps> = ({
   const [activeTab, setActiveTab] = useState<AdminSettingsTab>(initialTab);
   const [justSynced, setJustSynced] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState(adminDisplayName);
+  const [freeDeliveryInput, setFreeDeliveryInput] = useState<string>(() =>
+    String(toFCFA(settings.freeDeliveryThresholdUsd, settings.fcfaRate))
+  );
+  const [standardDeliveryInput, setStandardDeliveryInput] = useState<string>(() =>
+    String(toFCFA(settings.standardDeliveryFeeUsd, settings.fcfaRate))
+  );
 
   useEffect(() => {
     setDisplayNameDraft(adminDisplayName);
@@ -131,6 +137,8 @@ export const AdminSettingsWorkspace: React.FC<AdminSettingsWorkspaceProps> = ({
 
   useEffect(() => {
     setDraft(settings);
+    setFreeDeliveryInput(String(toFCFA(settings.freeDeliveryThresholdUsd, settings.fcfaRate)));
+    setStandardDeliveryInput(String(toFCFA(settings.standardDeliveryFeeUsd, settings.fcfaRate)));
   }, [settings]);
 
   // Instant live commit so every edit, addition, or removal takes effect immediately across the website
@@ -747,42 +755,56 @@ export const AdminSettingsWorkspace: React.FC<AdminSettingsWorkspaceProps> = ({
                     Free Delivery Over (FCFA)
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={toFCFA(draft.freeDeliveryThresholdUsd, draft.fcfaRate)}
-                    onChange={(e) =>
-                      updateField(
-                        'freeDeliveryThresholdUsd',
-                        fromFCFA(Math.max(0, Number(e.target.value) || 0), draft.fcfaRate)
-                      )
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={freeDeliveryInput}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/[^\d]/g, '');
+                      setFreeDeliveryInput(digits);
+                      const fcfaVal = digits === '' ? 0 : Math.max(0, Number(digits));
+                      updateField('freeDeliveryThresholdUsd', fromFCFA(fcfaVal, draft.fcfaRate));
+                    }}
+                    onBlur={() => {
+                      setFreeDeliveryInput(
+                        String(toFCFA(draft.freeDeliveryThresholdUsd, draft.fcfaRate))
+                      );
+                    }}
+                    placeholder="e.g. 90000 (0 = always charge)"
                     className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
                   />
                   <p className="text-[10px] text-slate-400 mt-1 tabular-nums">
-                    {formatFCFA(draft.freeDeliveryThresholdUsd, draft.fcfaRate)}
+                    {toFCFA(draft.freeDeliveryThresholdUsd, draft.fcfaRate) > 0
+                      ? `Free delivery at ${formatFCFA(draft.freeDeliveryThresholdUsd, draft.fcfaRate)}+`
+                      : 'No free-delivery threshold (transport fee applies to all orders)'}
                   </p>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Standard Courier (FCFA)
+                    Standard Delivery / Transport Fee (FCFA)
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={toFCFA(draft.standardDeliveryFeeUsd, draft.fcfaRate)}
-                    onChange={(e) =>
-                      updateField(
-                        'standardDeliveryFeeUsd',
-                        fromFCFA(Math.max(0, Number(e.target.value) || 0), draft.fcfaRate)
-                      )
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={standardDeliveryInput}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/[^\d]/g, '');
+                      setStandardDeliveryInput(digits);
+                      const fcfaVal = digits === '' ? 0 : Math.max(0, Number(digits));
+                      updateField('standardDeliveryFeeUsd', fromFCFA(fcfaVal, draft.fcfaRate));
+                    }}
+                    onBlur={() => {
+                      setStandardDeliveryInput(
+                        String(toFCFA(draft.standardDeliveryFeeUsd, draft.fcfaRate))
+                      );
+                    }}
+                    placeholder="e.g. 2000"
                     className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
                   />
                   <p className="text-[10px] text-slate-400 mt-1 tabular-nums">
-                    {formatFCFA(draft.standardDeliveryFeeUsd, draft.fcfaRate)}
+                    {toFCFA(draft.standardDeliveryFeeUsd, draft.fcfaRate) === 0
+                      ? 'Free delivery on all orders'
+                      : `${formatFCFA(draft.standardDeliveryFeeUsd, draft.fcfaRate)} per order`}
                   </p>
                 </div>
 

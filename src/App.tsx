@@ -2148,7 +2148,10 @@ export default function App() {
             defaultPaymentMethod={customerPreferences.defaultPaymentMethod}
             onApplyPromo={(code) => {
               setPromoCode(code);
-              if (code === 'SAVE10') showToast('Promo SAVE10 applied!');
+              const active = (siteSettings.activePromoCode || 'SAVE10').trim().toUpperCase();
+              if (active && code.trim().toUpperCase() === active) {
+                showToast(`Promo ${active} applied!`);
+              }
             }}
             onAddToCart={(p) => handleAddToCart(p, 1)}
             onToggleWishlist={handleToggleWishlist}
@@ -2253,6 +2256,7 @@ export default function App() {
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
         onProceedToCheckout={() => navigateTo('checkout')}
+        siteSettings={siteSettings}
       />
 
       {/* Quick View Modal */}

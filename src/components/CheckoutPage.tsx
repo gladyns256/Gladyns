@@ -190,8 +190,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     : null;
 
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const deliveryFee = subtotal >= 150 || subtotal === 0 ? 0 : 12;
-  const discountRate = promoCode.toUpperCase() === 'SAVE10' ? 0.1 : 0;
+  const freeThreshold = siteSettings?.freeDeliveryThresholdUsd ?? 150;
+  const standardDeliveryFee = siteSettings?.standardDeliveryFeeUsd ?? 12;
+  const activePromo = (siteSettings?.activePromoCode ?? 'SAVE10').trim().toUpperCase();
+  const qualifiesFreeDelivery =
+    subtotal === 0 ||
+    standardDeliveryFee <= 0 ||
+    (freeThreshold > 0 && subtotal >= freeThreshold);
+  const deliveryFee = qualifiesFreeDelivery ? 0 : standardDeliveryFee;
+  const discountRate =
+    activePromo && promoCode.trim().toUpperCase() === activePromo ? 0.1 : 0;
   const discountAmount = subtotal * discountRate;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
@@ -1041,7 +1049,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               type="text"
               value={promoInput}
               onChange={(e) => setPromoInput(e.target.value)}
-              placeholder="Promo: SAVE10"
+              placeholder={activePromo ? `Promo: ${activePromo}` : 'Promo code'}
               className="flex-1 h-9 px-3 rounded-xl bg-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
             />
             <button

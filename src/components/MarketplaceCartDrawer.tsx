@@ -12,7 +12,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { PRODUCTS } from '../data/marketplace';
-import { CartItem, Product } from '../types/marketplace';
+import { CartItem, Product, SiteSettings } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { formatFCFA } from '../utils/marketplaceStorage';
 
@@ -31,6 +31,7 @@ interface MarketplaceCartDrawerProps {
   onUpdateQuantity: (productId: string, delta: number) => void;
   onRemoveItem: (productId: string) => void;
   onProceedToCheckout: () => void;
+  siteSettings?: SiteSettings;
 }
 
 export const MarketplaceCartDrawer: React.FC<MarketplaceCartDrawerProps> = ({
@@ -48,6 +49,7 @@ export const MarketplaceCartDrawer: React.FC<MarketplaceCartDrawerProps> = ({
   onUpdateQuantity,
   onRemoveItem,
   onProceedToCheckout,
+  siteSettings,
 }) => {
   const catalogProducts = products ?? PRODUCTS;
   const [promoInput, setPromoInput] = useState(promoCode);
@@ -64,25 +66,31 @@ export const MarketplaceCartDrawer: React.FC<MarketplaceCartDrawerProps> = ({
   if (!isOpen) return null;
 
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const freeThreshold = 150;
-  const qualifiesFree = subtotal >= freeThreshold || subtotal === 0;
-  const deliveryFee = qualifiesFree ? 0 : 12;
-  const discountRate = promoCode.toUpperCase() === 'SAVE10' ? 0.1 : 0;
+  const freeThreshold = siteSettings?.freeDeliveryThresholdUsd ?? 150;
+  const standardDeliveryFee = siteSettings?.standardDeliveryFeeUsd ?? 12;
+  const activePromo = (siteSettings?.activePromoCode ?? 'SAVE10').trim().toUpperCase();
+  const qualifiesFree =
+    subtotal === 0 ||
+    standardDeliveryFee <= 0 ||
+    (freeThreshold > 0 && subtotal >= freeThreshold);
+  const deliveryFee = qualifiesFree ? 0 : standardDeliveryFee;
+  const discountRate =
+    activePromo && promoCode.trim().toUpperCase() === activePromo ? 0.1 : 0;
   const discountAmount = subtotal * discountRate;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
-  const remainingForFree = Math.max(0, freeThreshold - subtotal);
+  const remainingForFree = freeThreshold > 0 ? Math.max(0, freeThreshold - subtotal) : 0;
 
   const handlePromoSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const code = promoInput.trim().toUpperCase();
-    if (code === 'SAVE10') {
-      onApplyPromo('SAVE10');
-      setPromoMsg('SAVE10 applied — 10% off!');
+    if (activePromo && code === activePromo) {
+      onApplyPromo(activePromo);
+      setPromoMsg(`${activePromo} applied — 10% off!`);
     } else if (!code) {
       onApplyPromo('');
       setPromoMsg('');
     } else {
-      setPromoMsg('Try code SAVE10 for 10% off.');
+      setPromoMsg(activePromo ? `Try code ${activePromo} for 10% off.` : 'Invalid promo code.');
     }
   };
 
@@ -133,25 +141,33 @@ export const MarketplaceCartDrawer: React.FC<MarketplaceCartDrawerProps> = ({
           ) : (
             <div className="space-y-5">
               {/* Free Delivery Progress Bar */}
-              <div className="p-3.5 rounded-2xl bg-[#F4F8FF]">
-                <div className="flex items-center justify-between text-xs mb-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-                    <Truck className="w-4 h-4 text-[#1D4ED8]" />
-                    {qualifiesFree
-                      ? 'Free Local Delivery unlocked!'
-                      : `Add ${formatFCFA(remainingForFree)} for Free Delivery`}
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                    {Math.min(100, Math.round((subtotal / freeThreshold) * 100))}%
-                  </span>
+              {(freeThreshold > 0 || standardDeliveryFee <= 0) && (
+                <div className="p-3.5 rounded-2xl bg-[#F4F8FF]">
+                  <div className="flex items-center justify-between text-xs mb-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                      <Truck className="w-4 h-4 text-[#1D4ED8]" />
+                      {qualifiesFree
+                        ? 'Free Local Delivery unlocked!'
+                        : `Add ${formatFCFA(remainingForFree, siteSettings?.fcfaRate)} for Free Delivery`}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                      {freeThreshold > 0
+                        ? `${Math.min(100, Math.round((subtotal / freeThreshold) * 100))}%`
+                        : '100%'}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#1D4ED8] transition-all duration-300"
+                      style={{
+                        width: `${
+                          freeThreshold > 0 ? Math.min(100, (subtotal / freeThreshold) * 100) : 100
+                        }%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#1D4ED8] transition-all duration-300"
-                    style={{ width: `${Math.min(100, (subtotal / freeThreshold) * 100)}%` }}
-                  />
-                </div>
-              </div>
+              )}
 
               {/* Clickable Cart Line Items */}
               <div className="space-y-3">

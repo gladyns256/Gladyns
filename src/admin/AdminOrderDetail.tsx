@@ -15,10 +15,12 @@ import {
   MapPin,
   Package,
   PackageCheck,
+  Pencil,
   Phone,
   Receipt,
   Truck,
   User,
+  X,
 } from 'lucide-react';
 import { CustomerAccount, OrderRecord, OrderStatus } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
@@ -29,7 +31,7 @@ import {
   getNextOrderStatus,
   getOrderStatusMeta,
 } from '../components/OrderTimelineStepper';
-import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
+import { buildWhatsAppUrl, formatFCFA, fromFCFA, toFCFA } from '../utils/marketplaceStorage';
 import { WhatsAppIcon } from './AdminCustomersWorkspace';
 
 interface AdminOrderDetailProps {
@@ -40,6 +42,7 @@ interface AdminOrderDetailProps {
   storeName?: string;
   onBack: () => void;
   onAdvanceOrderStatus: (orderId: string, nextStatus: OrderStatus) => void;
+  onUpdateOrderDeliveryFee?: (orderId: string, nextDeliveryFeeBase: number) => void;
   onOpenReceipt?: (orderId: string) => void;
   onOpenCustomer?: (customerId: string) => void;
 }
@@ -78,10 +81,25 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
   storeName = 'Gladyns Marketplace',
   onBack,
   onAdvanceOrderStatus,
+  onUpdateOrderDeliveryFee,
   onOpenReceipt,
   onOpenCustomer,
 }) => {
   const [copiedField, setCopiedField] = useState<'order' | 'customer' | null>(null);
+  const [editingDeliveryFee, setEditingDeliveryFee] = useState(false);
+  const [deliveryFeeInput, setDeliveryFeeInput] = useState('');
+
+  const startEditDeliveryFee = () => {
+    setDeliveryFeeInput(String(toFCFA(order.deliveryFee, fcfaRate)));
+    setEditingDeliveryFee(true);
+  };
+
+  const saveDeliveryFee = () => {
+    if (!onUpdateOrderDeliveryFee) return;
+    const fcfaAmount = Math.max(0, Number(deliveryFeeInput.replace(/[^\d]/g, '')) || 0);
+    onUpdateOrderDeliveryFee(order.id, fromFCFA(fcfaAmount, fcfaRate));
+    setEditingDeliveryFee(false);
+  };
 
   const meta = getOrderStatusMeta(order.status);
   const StatusIcon = meta.icon;
@@ -389,11 +407,63 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between text-slate-600">
-                <span>Abidjan Delivery Fee</span>
-                <span className="font-semibold text-slate-900 tabular-nums">
-                  {order.deliveryFee === 0 ? 'Free' : formatFCFA(order.deliveryFee, fcfaRate)}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                <span>Delivery / Transport Fee</span>
+                {editingDeliveryFee && onUpdateOrderDeliveryFee ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={deliveryFeeInput}
+                      onChange={(e) => setDeliveryFeeInput(e.target.value.replace(/[^\d]/g, ''))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          saveDeliveryFee();
+                        } else if (e.key === 'Escape') {
+                          setEditingDeliveryFee(false);
+                        }
+                      }}
+                      placeholder="FCFA"
+                      autoFocus
+                      className="w-28 h-8 px-2.5 rounded-lg bg-[#F4F8FF] border border-[#1D4ED8]/30 text-xs font-bold text-slate-900 tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30"
+                    />
+                    <span className="text-[11px] font-bold text-slate-400">FCFA</span>
+                    <button
+                      type="button"
+                      onClick={saveDeliveryFee}
+                      className="h-8 px-2.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Check className="w-3 h-3" />
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingDeliveryFee(false)}
+                      aria-label="Cancel delivery fee edit"
+                      className="h-8 w-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-2">
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {order.deliveryFee === 0 ? 'Free' : formatFCFA(order.deliveryFee, fcfaRate)}
+                    </span>
+                    {onUpdateOrderDeliveryFee && (
+                      <button
+                        type="button"
+                        onClick={startEditDeliveryFee}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F4F8FF] hover:bg-blue-100 text-[#1D4ED8] text-[11px] font-bold transition-colors cursor-pointer"
+                        title="Edit delivery / transport price for this order"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
                 <span className="font-display font-bold text-slate-900">Total Charged</span>

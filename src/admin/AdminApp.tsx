@@ -826,6 +826,31 @@ export const AdminApp: React.FC = () => {
     window.location.assign(path);
   };
 
+  const handleUpdateOrderDeliveryFee = (orderId: string, nextDeliveryFeeBase: number) => {
+    const target = orders.find((o) => o.id === orderId);
+    if (!target) return;
+    const safeFee = Math.max(0, Number(nextDeliveryFeeBase) || 0);
+    const nextTotal = Math.max(0, target.subtotal - (target.discountAmount || 0) + safeFee);
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, deliveryFee: safeFee, total: nextTotal } : o
+      )
+    );
+    recordActivity({
+      source: 'admin',
+      category: 'order',
+      action: `Updated Delivery Fee · #${target.id}`,
+      details: `Set delivery/transport fee to ${formatFCFA(safeFee, siteSettings.fcfaRate)} (New total: ${formatFCFA(nextTotal, siteSettings.fcfaRate)})`,
+      actorName: 'Store Admin',
+      actorId: 'ADMIN',
+    });
+    showToast(
+      `Delivery / transport fee updated to ${
+        safeFee === 0 ? 'Free' : formatFCFA(safeFee, siteSettings.fcfaRate)
+      }`
+    );
+  };
+
   // Order Stage Handler
   const handleAdvanceOrderStatus = (orderId: string, nextStatus: OrderStatus) => {
     const target = orders.find((o) => o.id === orderId);
@@ -3109,6 +3134,7 @@ export const AdminApp: React.FC = () => {
                   syncAdminHistory({ tab: 'orders' }, 'push');
                 }}
                 onAdvanceOrderStatus={handleAdvanceOrderStatus}
+                onUpdateOrderDeliveryFee={handleUpdateOrderDeliveryFee}
                 onOpenReceipt={openReceiptByOrderId}
                 onOpenCustomer={openCustomerProfile}
               />
