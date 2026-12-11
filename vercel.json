@@ -34,6 +34,8 @@
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/api/sitemap", "destination": "/api/sitemap" },
+    { "source": "/privacy-policy", "destination": "/api/index" },
+    { "source": "/privacy", "destination": "/api/index" },
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/robots.txt", "destination": "/api/index" },
     { "source": "/llms.txt", "destination": "/api/index" },

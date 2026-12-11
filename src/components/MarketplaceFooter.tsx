@@ -499,6 +499,14 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
               </button>
             </li>
             <li>
+              <a
+                href="/privacy-policy"
+                className="hover:text-[#1D4ED8] transition-colors cursor-pointer"
+              >
+                Privacy Policy
+              </a>
+            </li>
+            <li>
               <button
                 type="button"
                 onClick={() => onNavigate('refund-policy')}
@@ -599,6 +607,12 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
             >
               Terms &amp; Conditions
             </button>
+            <a
+              href="/privacy-policy"
+              className="hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Privacy Policy
+            </a>
             <button
               type="button"
               onClick={() => onNavigate('refund-policy')}

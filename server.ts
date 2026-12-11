@@ -3452,6 +3452,134 @@ export function createApiApp(): express.Express {
     res.type('text/plain; charset=utf-8').send(lines.join('\n'));
   });
 
+  app.get(['/privacy-policy', '/privacy'], async (req, res) => {
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const storeName = escapeXml(snap.storeName || 'Gladyns Marketplace');
+    const supportEmail = escapeXml(snap.supportEmail || 'gladyns256@gmail.com');
+    const supportPhone = escapeXml(snap.supportPhone || '+2250500619923');
+    const mainHub = escapeXml(snap.locationMainHub || 'Gladyns Marketplace Cocody Riviera Flagship');
+    const mainAddr = escapeXml(snap.locationAddress || "Boulevard François Mitterrand, Riviera Palmeraie, Abidjan, Côte d'Ivoire");
+    const baseUrl = escapeXml(snap.baseUrl || 'https://www.gladyns.store');
+    const updatedDate = 'December 11, 2026';
+
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — ${storeName}</title>
+  <meta name="description" content="Official Privacy Policy for ${storeName}. Learn how we collect, use, store, protect, and delete customer and Google Sign-In account data." />
+  <link rel="canonical" href="${baseUrl}/privacy-policy" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; color: #0f172a; background: #f8fafc; line-height: 1.65; }
+    header { background: linear-gradient(135deg, #0b1f4d 0%, #1d4ed8 100%); color: #fff; padding: 36px 20px 44px; }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    .back { display: inline-block; color: #bfdbfe; text-decoration: none; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
+    .back:hover { color: #fff; text-decoration: underline; }
+    h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: -0.02em; }
+    .meta { margin: 0; font-size: 13px; color: #dbeafe; }
+    main { max-width: 860px; margin: -20px auto 56px; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 32px; box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.12); }
+    h2 { font-size: 19px; color: #0b1f4d; margin: 28px 0 10px; padding-top: 18px; border-top: 1px solid #f1f5f9; }
+    h2:first-of-type { margin-top: 0; padding-top: 0; border-top: none; }
+    p { margin: 0 0 12px; color: #334155; font-size: 15px; }
+    ul { margin: 0 0 14px; padding-left: 20px; color: #334155; font-size: 15px; }
+    li { margin-bottom: 6px; }
+    .callout { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 14px; padding: 16px 18px; margin: 16px 0; font-size: 14px; color: #1e3a8a; }
+    footer { text-align: center; padding: 24px 16px 40px; font-size: 13px; color: #64748b; }
+    footer a { color: #1d4ed8; text-decoration: none; margin: 0 10px; font-weight: 600; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="back" href="${baseUrl}/">&larr; Back to ${storeName}</a>
+      <h1>Privacy Policy</h1>
+      <p class="meta">Effective &amp; Last Updated: ${updatedDate} &middot; ${storeName} (${baseUrl})</p>
+    </div>
+  </header>
+
+  <main>
+    <article class="card">
+      <h2>1. Introduction &amp; Who We Are</h2>
+      <p><strong>${storeName}</strong> (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;us&rdquo;) operates the online e-commerce storefront available at <a href="${baseUrl}/">${baseUrl}</a>, serving customers in Abidjan and across C&ocirc;te d&rsquo;Ivoire. This Privacy Policy explains clearly what personal data we collect when you browse our store, sign in with email/password or <strong>Continue with Google</strong>, place an order, or contact support, how we use and protect that data, and how you can request deletion at any time.</p>
+
+      <h2>2. Information We Collect</h2>
+      <ul>
+        <li><strong>Google Sign-In (OAuth 2.0) Data:</strong> When you choose <em>Continue with Google</em>, we request only the basic OpenID scopes (<code>openid</code>, <code>email</code>, <code>profile</code>). From Google, we receive your <strong>full name</strong>, <strong>verified email address</strong>, <strong>unique Google user ID</strong>, and <strong>profile picture URL</strong>. We do not request access to your Gmail messages, Google Drive, Contacts, Calendar, or any sensitive/restricted Google API scopes.</li>
+        <li><strong>Account &amp; Profile Information:</strong> Your full name, email address, phone number, saved delivery addresses, wishlist items, and optional uploaded profile photo.</li>
+        <li><strong>Order &amp; Delivery Details:</strong> Products ordered, quantities, delivery commune/street address, optional GPS delivery coordinates you choose to share, delivery notes, and selected payment method (Cash on Delivery, Wave, Orange Money, MTN MoMo, or Card).</li>
+        <li><strong>Storefront Analytics &amp; Security Logs:</strong> Basic page views, product views, search queries, general city/country location, device type, and referrer source used strictly to improve catalog availability and prevent abuse.</li>
+      </ul>
+
+      <h2>3. How We Use Your Information</h2>
+      <ul>
+        <li>To create and authenticate your customer account (including one-click Google Sign-In).</li>
+        <li>To process, confirm, dispatch, and deliver your orders and generate digital receipts.</li>
+        <li>To send order status updates, restock alerts, and customer support messages via email, push notifications (only if you opt in), or WhatsApp when you request assistance.</li>
+        <li>To remember your shopping cart, saved addresses, and wishlist across sessions and devices.</li>
+        <li>To protect the security and integrity of our marketplace and prevent fraudulent orders.</li>
+      </ul>
+
+      <div class="callout">
+        <strong>Google API Services User Data Policy Compliance:</strong> ${storeName}&rsquo;s use and transfer to any other app of information received from Google APIs strictly adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. We <strong>never</strong> sell Google user data, never transfer it to data brokers, and never use it for third-party advertising.
+      </div>
+
+      <h2>4. Data Sharing &amp; Service Providers</h2>
+      <p>We do not sell, rent, or trade your personal information. We only share data with trusted infrastructure providers strictly necessary to operate the storefront:</p>
+      <ul>
+        <li><strong>Google LLC (Google OAuth 2.0):</strong> For optional Google Sign-In authentication.</li>
+        <li><strong>Supabase:</strong> Encrypted cloud database hosting for customer accounts, orders, and storefront catalog state.</li>
+        <li><strong>Cloudinary:</strong> Secure CDN hosting for product images and user-uploaded profile avatars.</li>
+        <li><strong>Vercel:</strong> Secure HTTPS web hosting and serverless API delivery.</li>
+        <li><strong>Local Delivery Couriers:</strong> Only your recipient name, phone number, and delivery address are shared with our Abidjan dispatch couriers to deliver your order.</li>
+      </ul>
+
+      <h2>5. Data Storage, Security &amp; Retention</h2>
+      <p>All data transmitted between your browser and ${storeName} is encrypted in transit via HTTPS/TLS. Account passwords are salted and hashed using cryptographic functions and are never stored in plain text. We retain your account and order records only for as long as your account remains active or as required for warranty, refund, and legal accounting obligations.</p>
+
+      <h2>6. Your Privacy Rights &amp; Data Deletion</h2>
+      <p>You have the right to access, update, export, or permanently delete your personal data at any time:</p>
+      <ul>
+        <li><strong>Update Profile:</strong> Edit your name, email, phone number, addresses, or profile photo anytime in <strong>My Profile</strong>.</li>
+        <li><strong>Delete Account Directly:</strong> Open <strong>My Profile &rarr; Account Settings &rarr; Delete Account</strong> to remove your account immediately.</li>
+        <li><strong>Email Deletion Request:</strong> Send a request to <a href="mailto:${supportEmail}">${supportEmail}</a> with the subject <em>&ldquo;Data Deletion Request&rdquo;</em> and we will permanently delete your account and associated personal data within 48 hours.</li>
+        <li><strong>Revoke Google Access:</strong> You can also revoke ${storeName}&rsquo;s access anytime in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a>.</li>
+      </ul>
+
+      <h2>7. Children&rsquo;s Privacy</h2>
+      <p>${storeName} is not directed to children under 13 years of age, and we do not knowingly collect personal information from children.</p>
+
+      <h2>8. Changes to This Privacy Policy</h2>
+      <p>We may update this Privacy Policy periodically to reflect improvements to our services or legal requirements. Any updates will be posted on this page with an updated &ldquo;Last Updated&rdquo; date.</p>
+
+      <h2>9. Contact Us</h2>
+      <p>If you have any questions about this Privacy Policy or how your data is handled, please contact us:</p>
+      <ul>
+        <li><strong>Business Name:</strong> ${storeName}</li>
+        <li><strong>Email:</strong> <a href="mailto:${supportEmail}">${supportEmail}</a></li>
+        <li><strong>Phone / WhatsApp:</strong> ${supportPhone}</li>
+        <li><strong>Address:</strong> ${mainHub}, ${mainAddr}</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer>
+    <a href="${baseUrl}/">Home</a>
+    <a href="${baseUrl}/privacy-policy">Privacy Policy</a>
+    <a href="${baseUrl}/terms">Terms &amp; Conditions</a>
+    <a href="${baseUrl}/refund-policy">Refund Policy</a>
+    <p style="margin-top:10px;">&copy; ${new Date().getFullYear()} ${storeName}. All rights reserved.</p>
+  </footer>
+</body>
+</html>`;
+
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
   app.get('/llms-full.txt', async (req, res) => {
     const snap = await buildLiveStorefrontSnapshot(req);
     const lines = [
