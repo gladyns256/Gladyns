@@ -3123,17 +3123,50 @@ export function createApiApp(): express.Express {
       };
     }).filter((b) => b.name);
 
-    const liveCategories = (live.categories.length > 0 ? live.categories : CATEGORIES).map((c) => {
-      const slug = String(c.slug || '').trim();
-      const name = String(c.name || slug).trim();
-      return {
-        slug,
-        name,
-        subtitle: String(c.subtitle || `Shop ${name} in ${city}`).trim(),
-        image: toAbsoluteCatalogImageUrl(String(c.image || ''), baseUrl),
-        url: `${baseUrl}/category/${encodeURIComponent(slug)}`,
-      };
-    }).filter((c) => c.slug);
+    const rawCategories = live.categories.length > 0 ? live.categories : CATEGORIES;
+    const liveCategories = rawCategories
+      .map((c) => {
+        const slug = String(c.slug || '').trim();
+        const name = String(c.name || slug).trim();
+        return {
+          slug,
+          name,
+          subtitle: String(c.subtitle || `Shop ${name} in ${city}`).trim(),
+          image: toAbsoluteCatalogImageUrl(String(c.image || ''), baseUrl),
+          url: `${baseUrl}/category/${encodeURIComponent(slug)}`,
+        };
+      })
+      .filter((c) => c.slug);
+
+    const liveSubCategories: Array<{
+      categorySlug: string;
+      categoryName: string;
+      slug: string;
+      name: string;
+      image: string;
+      url: string;
+    }> = [];
+    for (const c of rawCategories) {
+      const catSlug = String(c.slug || '').trim();
+      const catName = String(c.name || catSlug).trim();
+      const catImage = toAbsoluteCatalogImageUrl(String(c.image || ''), baseUrl);
+      const subs = Array.isArray((c as { subCategories?: unknown[] }).subCategories)
+        ? ((c as { subCategories?: Array<Record<string, unknown>> }).subCategories ?? [])
+        : [];
+      for (const s of subs) {
+        const subSlug = String(s?.slug || '').trim();
+        const subName = String(s?.name || subSlug).trim();
+        if (!catSlug || !subSlug) continue;
+        liveSubCategories.push({
+          categorySlug: catSlug,
+          categoryName: catName,
+          slug: subSlug,
+          name: subName,
+          image: toAbsoluteCatalogImageUrl(String(s?.image || ''), baseUrl) || catImage,
+          url: `${baseUrl}/category/${encodeURIComponent(catSlug)}/${encodeURIComponent(subSlug)}`,
+        });
+      }
+    }
 
     return {
       baseUrl,
@@ -3155,6 +3188,7 @@ export function createApiApp(): express.Express {
       liveProducts,
       liveBrands,
       liveCategories,
+      liveSubCategories,
     };
   }
 
@@ -3255,6 +3289,19 @@ export function createApiApp(): express.Express {
           `    </image:image>\n` +
           `  </url>`
       ),
+      ...snap.liveSubCategories.map(
+        (sc) =>
+          `  <url>\n` +
+          `    <loc>${escapeXml(sc.url)}</loc>\n` +
+          `    <lastmod>${today}</lastmod>\n` +
+          `    <changefreq>daily</changefreq>\n` +
+          `    <priority>0.8</priority>\n` +
+          `    <image:image>\n` +
+          `      <image:loc>${escapeXml(sc.image)}</image:loc>\n` +
+          `      <image:title>${escapeXml(`${sc.name} · ${sc.categoryName} — ${snap.storeName}`)}</image:title>\n` +
+          `    </image:image>\n` +
+          `  </url>`
+      ),
       ...snap.liveBrands.map(
         (b) =>
           `  <url>\n` +
@@ -3297,6 +3344,58 @@ export function createApiApp(): express.Express {
 
   app.get('/api/sitemap', (req, res) => {
     void serveDynamicSitemap(req, res);
+  });
+
+  app.get('/api/sitemap/review', async (req, res) => {
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const inStockCount = snap.liveProducts.filter((p) => p.inStock).length;
+    const missingImages = snap.liveProducts
+      .filter((p) => !p.image || p.image.endsWith('/icon-512.png'))
+      .map((p) => ({ id: p.id, name: p.name, url: p.url }));
+    const zeroPrice = snap.liveProducts
+      .filter((p) => p.priceXof <= 0)
+      .map((p) => ({ id: p.id, name: p.name, url: p.url }));
+    const totalUrls =
+      10 +
+      snap.liveCategories.length +
+      snap.liveSubCategories.length +
+      snap.liveBrands.length +
+      snap.liveProducts.length;
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      generatedAt: new Date().toISOString(),
+      source: 'supabase-live',
+      vercelEndpoints: {
+        sitemapXml: `${snap.baseUrl}/sitemap.xml`,
+        googleMerchantFeed: `${snap.baseUrl}/api/google-merchant-feed.xml`,
+        robotsTxt: `${snap.baseUrl}/robots.txt`,
+      },
+      counts: {
+        totalUrls,
+        staticPages: 10,
+        categories: snap.liveCategories.length,
+        subCategories: snap.liveSubCategories.length,
+        brands: snap.liveBrands.length,
+        products: snap.liveProducts.length,
+        inStockProducts: inStockCount,
+        outOfStockProducts: snap.liveProducts.length - inStockCount,
+      },
+      warnings: {
+        missingProductImagesCount: missingImages.length,
+        missingProductImages: missingImages.slice(0, 20),
+        zeroPriceProductsCount: zeroPrice.length,
+        zeroPriceProducts: zeroPrice.slice(0, 20),
+      },
+      sampleProductUrls: snap.liveProducts.slice(0, 15).map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: p.priceFormatted,
+        inStock: p.inStock,
+        url: p.url,
+      })),
+    });
   });
 
   app.get('/llms.txt', async (req, res) => {
