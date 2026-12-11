@@ -54,6 +54,7 @@ export const STORAGE_KEYS = {
   adminName: 'arcmarket_admin_name',
   productViews: 'arcmarket_product_views',
   searchAnalytics: 'arcmarket_search_analytics',
+  siteTraffic: 'arcmarket_site_traffic',
   profileLegacy: 'arcmarket_profile',
 } as const;
 

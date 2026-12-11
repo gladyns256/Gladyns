@@ -97,7 +97,11 @@ import {
   writeStorage,
 } from './utils/marketplaceStorage';
 import { initAccurateLocation, recordActivity } from './utils/activityTracker';
-import { recordProductView, recordSearchAnalytic } from './utils/storeAnalytics';
+import {
+  recordProductView,
+  recordSearchAnalytic,
+  recordSiteVisit,
+} from './utils/storeAnalytics';
 import { syncStorefrontSeo } from './utils/seoManager';
 import {
   VIEW_PAGE_TITLES,
@@ -600,6 +604,23 @@ export default function App() {
       selectedCategory,
     });
   }, [siteSettings, managedCategories, currentView, resolvedSelectedProduct, selectedBrand, selectedCategory]);
+
+  // Record live website page views + visitor traffic source & location for Admin Insights
+  useEffect(() => {
+    const path =
+      currentView === 'product-detail' && resolvedSelectedProduct
+        ? `/product/${resolvedSelectedProduct.id}`
+        : currentView === 'categories'
+          ? selectedCategory && selectedCategory !== 'all'
+            ? `/category/${selectedCategory}`
+            : '/categories'
+          : currentView === 'brand-store'
+            ? `/brand/${selectedBrand}`
+            : currentView === 'home'
+              ? '/'
+              : `/${currentView}`;
+    recordSiteVisit(path);
+  }, [currentView, resolvedSelectedProduct?.id, selectedBrand, selectedCategory]);
 
   // Hydrate shared catalog/settings/orders from Supabase and subscribe to live realtime updates
   useEffect(() => {

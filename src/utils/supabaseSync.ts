@@ -36,6 +36,7 @@ export const CLOUD_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.activityLogs,
   STORAGE_KEYS.productViews,
   STORAGE_KEYS.searchAnalytics,
+  STORAGE_KEYS.siteTraffic,
   STORAGE_KEYS.adminName,
   STORAGE_KEYS.cartsByCustomer,
   STORAGE_KEYS.wishlistsByCustomer,

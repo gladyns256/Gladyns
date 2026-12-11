@@ -6,10 +6,14 @@ import {
   Download,
   Eye,
   Flame,
+  Globe,
+  MapPin,
+  Monitor,
   Plus,
   RefreshCw,
   Search,
   SearchX,
+  Smartphone,
   Trash2,
   TrendingUp,
   X,
@@ -17,12 +21,17 @@ import {
 import { Product } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
 import { formatFCFA } from '../utils/marketplaceStorage';
-import { ProductViewRecord, SearchAnalyticRecord } from '../utils/storeAnalytics';
+import {
+  ProductViewRecord,
+  SearchAnalyticRecord,
+  SiteTrafficStats,
+} from '../utils/storeAnalytics';
 
 interface AdminInsightsWorkspaceProps {
   products: Product[];
   productViews: Record<string, ProductViewRecord>;
   searchAnalytics: SearchAnalyticRecord[];
+  siteTraffic?: SiteTrafficStats;
   fcfaRate: number;
   onRefresh: () => void;
   onDismissMissingSearch: (key: string) => void;
@@ -32,7 +41,7 @@ interface AdminInsightsWorkspaceProps {
   onInspectProduct: (productId: string) => void;
 }
 
-type InsightsTab = 'all' | 'views' | 'searches' | 'not-found';
+type InsightsTab = 'all' | 'traffic' | 'views' | 'searches' | 'not-found';
 
 function formatRelativeTime(ts?: number): string {
   if (!ts) return 'Never';
@@ -49,6 +58,7 @@ export const AdminInsightsWorkspace: React.FC<AdminInsightsWorkspaceProps> = ({
   products,
   productViews,
   searchAnalytics,
+  siteTraffic,
   fcfaRate,
   onRefresh,
   onDismissMissingSearch,
@@ -151,6 +161,40 @@ export const AdminInsightsWorkspace: React.FC<AdminInsightsWorkspaceProps> = ({
     [searchAnalytics]
   );
 
+  // Live Website Traffic & "Where From" Breakdown
+  const totalWebsiteViews = siteTraffic?.totalViews ?? 0;
+
+  const rankedSources = useMemo(() => {
+    const entries = Object.entries(siteTraffic?.bySource ?? {}).map(([source, count]) => ({
+      source,
+      count,
+    }));
+    entries.sort((a, b) => b.count - a.count);
+    return entries;
+  }, [siteTraffic?.bySource]);
+
+  const rankedLocations = useMemo(() => {
+    const entries = Object.entries(siteTraffic?.byLocation ?? {}).map(([location, count]) => ({
+      location,
+      count,
+    }));
+    entries.sort((a, b) => b.count - a.count);
+    return entries;
+  }, [siteTraffic?.byLocation]);
+
+  const rankedDevices = useMemo(() => {
+    const entries = Object.entries(siteTraffic?.byDevice ?? {}).map(([device, count]) => ({
+      device,
+      count,
+    }));
+    entries.sort((a, b) => b.count - a.count);
+    return entries;
+  }, [siteTraffic?.byDevice]);
+
+  const recentVisits = siteTraffic?.recentVisits ?? [];
+  const topSource = rankedSources[0] ?? null;
+  const topLocation = rankedLocations[0] ?? null;
+
   const handleExportCsv = () => {
     const lines: string[] = [
       'Type,Name / Query,Brand / Status,Count,Matches / Stock,Last Activity',
@@ -192,6 +236,7 @@ export const AdminInsightsWorkspace: React.FC<AdminInsightsWorkspaceProps> = ({
 
   const TABS: { id: InsightsTab; label: string; count?: number; urgent?: boolean }[] = [
     { id: 'all', label: 'All Insights' },
+    { id: 'traffic', label: 'Website Views & Sources', count: totalWebsiteViews },
     { id: 'views', label: 'Most Viewed', count: viewedProductsOnly.length },
     { id: 'searches', label: 'Most Searched', count: searchAnalytics.length },
     { id: 'not-found', label: 'Not Found', count: missingSearches.length, urgent: missingSearches.length > 0 },
@@ -199,8 +244,31 @@ export const AdminInsightsWorkspace: React.FC<AdminInsightsWorkspaceProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 4 Clean Executive KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* 5 Clean Executive KPI Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab('traffic')}
+          className="bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-white rounded-2xl p-5 text-left shadow-sm hover:brightness-105 transition-all cursor-pointer"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-200">
+              Total Website Views
+            </span>
+            <span className="w-9 h-9 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+              <Globe className="w-4.5 h-4.5" />
+            </span>
+          </div>
+          <p className="font-display text-2xl font-extrabold text-white mt-3 tabular-nums">
+            {totalWebsiteViews.toLocaleString()}
+          </p>
+          <p className="text-xs text-blue-100 mt-1.5 truncate">
+            {topSource
+              ? `Top: ${topSource.source}${topLocation ? ` · ${topLocation.location}` : ''}`
+              : 'Live storefront visits tracked'}
+          </p>
+        </button>
+
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -401,6 +469,165 @@ export const AdminInsightsWorkspace: React.FC<AdminInsightsWorkspaceProps> = ({
           )}
         </div>
       </div>
+
+      {/* SECTION 0: WEBSITE VIEWS & WHERE VISITORS COME FROM (Sources + Locations + Recent Visits) */}
+      {(activeTab === 'all' || activeTab === 'traffic') && (
+        <section className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Traffic Sources (Google, WhatsApp, Facebook, Instagram, Direct, etc.) */}
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#1D4ED8]" />
+                  <h2 className="font-display text-sm sm:text-base font-extrabold text-slate-900">
+                    Where Visitors Come From (Sources)
+                  </h2>
+                </div>
+                <span className="text-xs font-mono font-bold text-[#1D4ED8] tabular-nums">
+                  {totalWebsiteViews.toLocaleString()} views
+                </span>
+              </div>
+              <div className="p-5 space-y-3">
+                {rankedSources.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    No website visits recorded yet. As shoppers arrive from Google, WhatsApp, Facebook, Instagram, or Direct links, they appear here live.
+                  </p>
+                ) : (
+                  rankedSources.slice(0, 8).map((item) => {
+                    const pct =
+                      totalWebsiteViews > 0
+                        ? Math.max(2, Math.round((item.count / totalWebsiteViews) * 100))
+                        : 0;
+                    return (
+                      <div key={item.source} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-slate-800">{item.source}</span>
+                          <span className="font-mono font-semibold text-slate-600 tabular-nums">
+                            {item.count.toLocaleString()} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#1D4ED8]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Visitor Locations (City & Country) + Devices */}
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-[#1D4ED8]" />
+                  <h2 className="font-display text-sm sm:text-base font-extrabold text-slate-900">
+                    Visitor Locations &amp; Devices
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2">
+                  {rankedDevices.map((d) => (
+                    <span
+                      key={d.device}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F8FF] text-[#1D4ED8] text-[10px] font-bold tabular-nums"
+                    >
+                      {d.device === 'Mobile' ? (
+                        <Smartphone className="w-3 h-3" />
+                      ) : (
+                        <Monitor className="w-3 h-3" />
+                      )}
+                      {d.device}: {d.count}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="p-5 space-y-3">
+                {rankedLocations.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    Visitor cities and countries will populate automatically as people browse your storefront.
+                  </p>
+                ) : (
+                  rankedLocations.slice(0, 8).map((item) => {
+                    const pct =
+                      totalWebsiteViews > 0
+                        ? Math.max(2, Math.round((item.count / totalWebsiteViews) * 100))
+                        : 0;
+                    return (
+                      <div key={item.location} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-slate-800 truncate pr-2">
+                            {item.location}
+                          </span>
+                          <span className="font-mono font-semibold text-slate-600 tabular-nums shrink-0">
+                            {item.count.toLocaleString()} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Recent Live Website Visits Log */}
+          {recentVisits.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <h3 className="font-display text-sm font-extrabold text-slate-900">
+                  Recent Website Visits
+                </h3>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  Latest {Math.min(recentVisits.length, activeTab === 'traffic' ? 30 : 8)} visits
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#F4F8FF] text-slate-500 uppercase tracking-wider text-[10px]">
+                      <th className="py-2.5 px-4 font-bold">Page Viewed</th>
+                      <th className="py-2.5 px-4 font-bold">Source</th>
+                      <th className="py-2.5 px-4 font-bold">Location</th>
+                      <th className="py-2.5 px-4 font-bold">Device</th>
+                      <th className="py-2.5 px-4 font-bold text-right">When</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {recentVisits
+                      .slice(0, activeTab === 'traffic' ? 30 : 8)
+                      .map((visit) => (
+                        <tr key={visit.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-4 font-mono font-semibold text-slate-800 max-w-[240px] truncate">
+                            {visit.path || '/'}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 text-[#1D4ED8] font-bold text-[11px]">
+                              {visit.source}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 text-slate-600">{visit.location}</td>
+                          <td className="py-2.5 px-4 text-slate-500">{visit.device}</td>
+                          <td className="py-2.5 px-4 text-right text-slate-400 tabular-nums whitespace-nowrap">
+                            {formatRelativeTime(visit.timestamp)}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* SECTION 1: SEARCHED & NOT FOUND (UNMET CUSTOMER DEMAND) — Shown prominently in 'all' & 'not-found' */}
       {(activeTab === 'all' || activeTab === 'not-found') && (

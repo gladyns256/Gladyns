@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -1337,119 +1338,124 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         </section>
       </div>
 
-      {/* Full-Screen Interactive Lightbox Modal */}
-      {lightboxOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#071535]/92 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-150"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${product.name} photo gallery`}
-          onClick={() => setLightboxOpen(false)}
-          onTouchStart={(e) => {
-            touchStartX.current = e.touches[0].clientX;
-          }}
-          onTouchEnd={(e) => {
-            if (touchStartX.current === null || sliderImages.length <= 1) return;
-            const diff = touchStartX.current - e.changedTouches[0].clientX;
-            if (diff > 40) {
-              setLightboxIndex((prev) => (prev + 1) % sliderImages.length);
-            } else if (diff < -40) {
-              setLightboxIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
-            }
-            touchStartX.current = null;
-          }}
-        >
-          {/* Top Bar */}
+      {/* Full-Screen Interactive Lightbox Modal (Portaled to document.body so it always centers in viewport) */}
+      {lightboxOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="flex items-center justify-between gap-4 text-white max-w-5xl w-full mx-auto"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[90] bg-[#071535]/94 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${product.name} photo gallery`}
+            onClick={() => setLightboxOpen(false)}
+            onTouchStart={(e) => {
+              touchStartX.current = e.touches[0].clientX;
+            }}
+            onTouchEnd={(e) => {
+              if (touchStartX.current === null || sliderImages.length <= 1) return;
+              const diff = touchStartX.current - e.changedTouches[0].clientX;
+              if (diff > 40) {
+                setLightboxIndex((prev) => (prev + 1) % sliderImages.length);
+              } else if (diff < -40) {
+                setLightboxIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
+              }
+              touchStartX.current = null;
+            }}
           >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-blue-200 truncate">{product.brand}</p>
-              <p className="font-display text-sm sm:text-base font-bold truncate">{product.name}</p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="text-xs font-bold text-blue-100 tabular-nums">
-                {lightboxIndex + 1} / {sliderImages.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(false)}
-                aria-label="Close gallery"
-                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Center Image Stage */}
-          <div
-            className="relative flex-1 flex items-center justify-center max-w-5xl w-full mx-auto my-4 min-h-0"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {sliderImages.length > 1 && (
-              <button
-                type="button"
-                aria-label="Previous product image"
-                onClick={() =>
-                  setLightboxIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length)
-                }
-                className="absolute left-0 sm:left-2 z-10 w-11 h-11 rounded-full bg-white/15 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-            )}
-
-            <div className="max-h-[72vh] max-w-full rounded-2xl overflow-hidden bg-white/5 ring-1 ring-white/15 shadow-2xl">
-              <ResilientImage
-                src={sliderImages[lightboxIndex] || product.image}
-                alt={`${product.name} — view ${lightboxIndex + 1}`}
-                className="max-h-[72vh] w-auto max-w-full object-contain"
-              />
-            </div>
-
-            {sliderImages.length > 1 && (
-              <button
-                type="button"
-                aria-label="Next product image"
-                onClick={() => setLightboxIndex((prev) => (prev + 1) % sliderImages.length)}
-                className="absolute right-0 sm:right-2 z-10 w-11 h-11 rounded-full bg-white/15 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            )}
-          </div>
-
-          {/* Bottom Thumbnail Switcher */}
-          {sliderImages.length > 1 && (
+            {/* Top Bar */}
             <div
-              className="flex items-center justify-center gap-2.5 max-w-5xl w-full mx-auto overflow-x-auto pb-1"
+              className="flex items-center justify-between gap-4 text-white max-w-5xl w-full mx-auto shrink-0"
               onClick={(e) => e.stopPropagation()}
             >
-              {sliderImages.map((img, idx) => (
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-blue-200 truncate">{product.brand}</p>
+                <p className="font-display text-sm sm:text-base font-bold truncate">{product.name}</p>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="text-xs font-bold text-blue-100 tabular-nums">
+                  {lightboxIndex + 1} / {sliderImages.length}
+                </span>
                 <button
-                  key={`lb-thumb-${idx}`}
                   type="button"
-                  onClick={() => setLightboxIndex(idx)}
-                  aria-label={`View image ${idx + 1}`}
-                  className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 transition-all cursor-pointer ${
-                    idx === lightboxIndex
-                      ? 'ring-2 ring-white scale-105 opacity-100'
-                      : 'ring-1 ring-white/25 opacity-55 hover:opacity-90'
-                  }`}
+                  onClick={() => setLightboxOpen(false)}
+                  aria-label="Close gallery"
+                  className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <ResilientImage
-                    src={img}
-                    alt={`${product.name} thumbnail ${idx + 1}`}
-                    className="w-full h-full object-cover"
-                  />
+                  <X className="w-5 h-5" />
                 </button>
-              ))}
+              </div>
             </div>
-          )}
-        </div>
-      )}
+
+            {/* Center Image Stage */}
+            <div
+              className="relative flex-1 flex items-center justify-center max-w-5xl w-full mx-auto my-4 min-h-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {sliderImages.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Previous product image"
+                  onClick={() =>
+                    setLightboxIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length)
+                  }
+                  className="absolute left-0 sm:left-2 z-10 w-11 h-11 rounded-full bg-white/20 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              <div className="flex items-center justify-center max-h-[74vh] max-w-[92vw] sm:max-w-[82vw] rounded-2xl overflow-hidden bg-white/10 ring-1 ring-white/20 shadow-2xl p-1 sm:p-2">
+                <ResilientImage
+                  key={`lb-img-${lightboxIndex}-${sliderImages[lightboxIndex] || product.image}`}
+                  src={sliderImages[lightboxIndex] || product.image}
+                  alt={`${product.name} — view ${lightboxIndex + 1}`}
+                  darkFallback
+                  className="block max-h-[70vh] max-w-[88vw] sm:max-w-[78vw] w-auto h-auto object-contain rounded-xl"
+                />
+              </div>
+
+              {sliderImages.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Next product image"
+                  onClick={() => setLightboxIndex((prev) => (prev + 1) % sliderImages.length)}
+                  className="absolute right-0 sm:right-2 z-10 w-11 h-11 rounded-full bg-white/20 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            {/* Bottom Thumbnail Switcher */}
+            {sliderImages.length > 1 && (
+              <div
+                className="flex items-center justify-center gap-2.5 max-w-5xl w-full mx-auto overflow-x-auto pb-1 shrink-0"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {sliderImages.map((img, idx) => (
+                  <button
+                    key={`lb-thumb-${idx}`}
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    aria-label={`View image ${idx + 1}`}
+                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 transition-all cursor-pointer ${
+                      idx === lightboxIndex
+                        ? 'ring-2 ring-white scale-105 opacity-100'
+                        : 'ring-1 ring-white/25 opacity-55 hover:opacity-90'
+                    }`}
+                  >
+                    <ResilientImage
+                      src={img}
+                      alt={`${product.name} thumbnail ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

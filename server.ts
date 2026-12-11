@@ -2593,6 +2593,8 @@ export function createApiApp(): express.Express {
   }
 
   function resolveGoogleOAuthBaseUrl(req: Request): string {
+    const envBase = (process.env.GOOGLE_OAUTH_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (envBase) return envBase;
     const rawHost = (req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`)
       .split(',')[0]
       .trim();
@@ -2603,8 +2605,7 @@ export function createApiApp(): express.Express {
     if (isLocal) {
       return `${rawProto}://${rawHost}`.replace(/\/+$/, '');
     }
-    const canonicalHost = rawHost.replace(/^www\./i, '');
-    return `https://${canonicalHost}`.replace(/\/+$/, '');
+    return `https://${rawHost}`.replace(/\/+$/, '');
   }
 
   function signGooglePayload(payload: Record<string, unknown>, secret: string): string {

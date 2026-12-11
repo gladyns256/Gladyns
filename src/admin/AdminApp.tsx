@@ -146,12 +146,15 @@ import {
   ANALYTICS_UPDATED_EVENT,
   ProductViewRecord,
   SearchAnalyticRecord,
+  SiteTrafficStats,
   clearProductViews,
   clearSearchAnalytics,
+  clearSiteTraffic,
   dismissMissingSearch,
   loadAdminDisplayName,
   loadProductViews,
   loadSearchAnalytics,
+  loadSiteTraffic,
   removeSearchAnalytic,
   saveAdminDisplayName,
 } from '../utils/storeAnalytics';
@@ -439,6 +442,7 @@ export const AdminApp: React.FC = () => {
   const [searchAnalytics, setSearchAnalytics] = useState<SearchAnalyticRecord[]>(() =>
     loadSearchAnalytics()
   );
+  const [siteTraffic, setSiteTraffic] = useState<SiteTrafficStats>(() => loadSiteTraffic());
 
   // Filters State
   const [stageFilter, setStageFilter] = useState<'all' | OrderStatus>('all');
@@ -495,6 +499,7 @@ export const AdminApp: React.FC = () => {
       if (e.key === STORAGE_KEYS.activityLogs) setActivityLogs(loadActivityLogs());
       if (e.key === STORAGE_KEYS.productViews) setProductViews(loadProductViews());
       if (e.key === STORAGE_KEYS.searchAnalytics) setSearchAnalytics(loadSearchAnalytics());
+      if (e.key === STORAGE_KEYS.siteTraffic) setSiteTraffic(loadSiteTraffic());
       if (e.key === STORAGE_KEYS.adminName) setAdminDisplayName(loadAdminDisplayName());
     };
     const handleActivityUpdated = () => {
@@ -503,6 +508,7 @@ export const AdminApp: React.FC = () => {
     const handleAnalyticsUpdated = () => {
       setProductViews(loadProductViews());
       setSearchAnalytics(loadSearchAnalytics());
+      setSiteTraffic(loadSiteTraffic());
     };
     const handleWindowFocus = () => {
       void hydrateStoreFromSupabase();
@@ -510,6 +516,7 @@ export const AdminApp: React.FC = () => {
       setActivityLogs(loadActivityLogs());
       setProductViews(loadProductViews());
       setSearchAnalytics(loadSearchAnalytics());
+      setSiteTraffic(loadSiteTraffic());
     };
     const handleCloudSync = (event: Event) => {
       const detail = (event as CustomEvent<{ keys?: string[] }>).detail;
@@ -534,6 +541,7 @@ export const AdminApp: React.FC = () => {
       if (keys.has(STORAGE_KEYS.activityLogs)) setActivityLogs(loadActivityLogs());
       if (keys.has(STORAGE_KEYS.productViews)) setProductViews(loadProductViews());
       if (keys.has(STORAGE_KEYS.searchAnalytics)) setSearchAnalytics(loadSearchAnalytics());
+      if (keys.has(STORAGE_KEYS.siteTraffic)) setSiteTraffic(loadSiteTraffic());
       if (keys.has(STORAGE_KEYS.adminName)) {
         const syncedName = loadAdminDisplayName();
         setAdminDisplayName(syncedName);
@@ -3445,11 +3453,13 @@ export const AdminApp: React.FC = () => {
               products={allProducts}
               productViews={productViews}
               searchAnalytics={searchAnalytics}
+              siteTraffic={siteTraffic}
               fcfaRate={siteSettings.fcfaRate}
               onRefresh={() => {
                 setProductViews(loadProductViews());
                 setSearchAnalytics(loadSearchAnalytics());
-                showToast('Refreshed live product views & search insights');
+                setSiteTraffic(loadSiteTraffic());
+                showToast('Refreshed live website views, traffic sources & search insights');
               }}
               onDismissMissingSearch={(key) => {
                 setSearchAnalytics(dismissMissingSearch(key));
@@ -3462,9 +3472,11 @@ export const AdminApp: React.FC = () => {
               onClearAnalytics={() => {
                 clearProductViews();
                 clearSearchAnalytics();
+                clearSiteTraffic();
                 setProductViews({});
                 setSearchAnalytics([]);
-                showToast('Reset product views & search insights');
+                setSiteTraffic(loadSiteTraffic());
+                showToast('Reset website traffic, product views & search insights');
               }}
               onAddMissingProduct={(suggestedName) => {
                 selectSection('products', {
