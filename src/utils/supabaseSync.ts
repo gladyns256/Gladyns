@@ -170,6 +170,23 @@ export function flushAllPendingCloudWrites(): void {
 }
 
 /**
+ * Immediately marks a key as locally written and pushes it to Supabase,
+ * protecting it from being overwritten by any in-flight hydration or tab-focus refresh.
+ */
+export function pushKeyToSupabaseNow(key: string, value: unknown): void {
+  if (!CLOUD_SYNC_KEYS.has(key)) return;
+  recentLocalWriteAt.set(key, Date.now());
+  if (!isSupabaseConfigured() || tableReadyState === false) return;
+  pendingPushValues.set(key, value);
+  const existingTimer = pendingPushTimers.get(key);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    pendingPushTimers.delete(key);
+  }
+  void flushKeyToSupabase(key);
+}
+
+/**
  * Schedules a fast debounced upsert for a synced store key into Supabase.
  * Guarded by `hasCompletedInitialHydration` so a newly opened browser never overwrites
  * cloud data with default initial state during its first React mount.

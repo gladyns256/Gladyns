@@ -108,6 +108,7 @@ import {
   CLOUD_SYNC_UPDATED_EVENT,
   ensureCloudWriteHook,
   hydrateStoreFromSupabase,
+  pushKeyToSupabaseNow,
   startSupabaseRealtimeSync,
 } from './utils/supabaseSync';
 import {
@@ -328,19 +329,29 @@ export default function App() {
   const activeBucketId = isAuthenticated ? resolvedCustomerId : GUEST_BUCKET_ID;
   const displayCustomerId = isAuthenticated ? resolvedCustomerId : GUEST_BUCKET_ID;
 
-  const userProfile: UserProfile = isAuthenticated
-    ? {
-        fullName: activeCustomer.fullName,
-        email: activeCustomer.email,
-        phone: activeCustomer.phone,
-        avatar: activeCustomer.avatar,
-      }
-    : {
-        fullName: '',
-        email: '',
-        phone: '',
-        avatar: undefined,
-      };
+  const userProfile = useMemo<UserProfile>(
+    () =>
+      isAuthenticated
+        ? {
+            fullName: activeCustomer.fullName,
+            email: activeCustomer.email,
+            phone: activeCustomer.phone,
+            avatar: activeCustomer.avatar,
+          }
+        : {
+            fullName: '',
+            email: '',
+            phone: '',
+            avatar: undefined,
+          },
+    [
+      isAuthenticated,
+      activeCustomer.fullName,
+      activeCustomer.email,
+      activeCustomer.phone,
+      activeCustomer.avatar,
+    ]
+  );
 
   // Strictly Customer-Isolated Data Buckets
   const [cartByCustomer, setCartByCustomer] = useState<Record<string, CartItem[]>>(() => {
@@ -548,6 +559,7 @@ export default function App() {
       if (e.key === STORAGE_KEYS.heroAds) setHeroAds(loadHeroAds());
       if (e.key === STORAGE_KEYS.siteSettings) setSiteSettings(loadSiteSettings());
       if (e.key === STORAGE_KEYS.reviews) setManagedReviews(loadManagedReviews());
+      if (e.key === STORAGE_KEYS.customers) setCustomers(loadNormalizedCustomers());
       if (e.key === STORAGE_KEYS.isAuthenticated) {
         setIsAuthenticated(readStorage<boolean>(STORAGE_KEYS.isAuthenticated, false));
       }
@@ -1102,19 +1114,22 @@ export default function App() {
   };
 
   const handleSaveProfile = (updated: UserProfile) => {
-    setCustomers((prev) =>
-      prev.map((c) =>
+    setCustomers((prev) => {
+      const next = prev.map((c) =>
         c.id === resolvedCustomerId
           ? {
               ...c,
               fullName: updated.fullName,
               email: updated.email,
               phone: updated.phone,
-              avatar: updated.avatar,
+              avatar: 'avatar' in updated ? updated.avatar : c.avatar,
             }
           : c
-      )
-    );
+      );
+      writeStorage(STORAGE_KEYS.customers, next);
+      pushKeyToSupabaseNow(STORAGE_KEYS.customers, next);
+      return next;
+    });
     logStorefrontEvent(
       'auth',
       'Updated Profile',

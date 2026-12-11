@@ -30,10 +30,16 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
   dark = false,
   className = '',
 }) => {
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [avatar]);
+
   const shapeClass = shape === 'circle' ? 'rounded-full' : 'rounded-2xl';
   const sizeClass = SIZE_CLASSES[size];
 
-  if (avatar && avatar.trim().length > 0) {
+  if (avatar && avatar.trim().length > 0 && !imgFailed) {
     return (
       <span
         className={`relative inline-flex items-center justify-center overflow-hidden shrink-0 ${sizeClass} ${shapeClass} ${
@@ -45,6 +51,7 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
           alt={name}
           className="w-full h-full object-cover"
           loading="lazy"
+          onError={() => setImgFailed(true)}
         />
       </span>
     );
@@ -133,13 +140,11 @@ export function compressAvatarFile(file: File): Promise<string> {
         }
         uploadToCloudinary(compressed, 'avatars')
           .then((cloudUrl) => resolve(cloudUrl))
-          .catch((uploadErr) =>
-            reject(
-              uploadErr instanceof Error
-                ? uploadErr
-                : new Error('Could not save profile photo to Cloudinary.')
-            )
-          );
+          .catch(() => {
+            // Fallback to the lightweight 256x256 compressed data URL so the profile photo
+            // still saves reliably even if Cloudinary is temporarily unreachable.
+            resolve(compressed);
+          });
       };
       img.src = src;
     };

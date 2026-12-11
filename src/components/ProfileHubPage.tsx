@@ -283,7 +283,7 @@ export const ProfileHubPage: React.FC<ProfileHubPageProps> = ({
   useEffect(() => {
     setFormState(profile);
     setAddrPhone(profile.phone);
-  }, [profile]);
+  }, [profile.fullName, profile.email, profile.phone, profile.avatar]);
 
   const handleCopyCustomerId = () => {
     navigator.clipboard?.writeText(customerId);
@@ -367,6 +367,7 @@ export const ProfileHubPage: React.FC<ProfileHubPageProps> = ({
       fullName: formState.fullName.trim() || profile.fullName,
       email: formState.email.trim() || profile.email,
       phone: formState.phone.trim() || profile.phone,
+      avatar: formState.avatar,
     });
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2400);
