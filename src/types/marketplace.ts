@@ -122,6 +122,8 @@ export interface BrandInfo {
   accentColor: string;
   founded: string;
   productCount: number;
+  /** Optional custom brand logo image URL (Cloudinary or HTTPS) uploaded in Admin */
+  logo?: string;
 }
 
 export interface ProductReview {

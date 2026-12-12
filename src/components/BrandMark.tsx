@@ -1,13 +1,128 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import { BrandName } from '../types/marketplace';
+import { loadManagedBrands } from '../utils/marketplaceStorage';
 
 interface BrandMarkProps {
   brand: BrandName;
+  logo?: string;
   className?: string;
 }
 
-export const BrandMark: React.FC<BrandMarkProps> = ({ brand, className = '' }) => {
+/**
+ * Official real brand vector icon slugs (served crisply via Simple Icons CDN).
+ * Each entry maps lowercase brand name -> { slug, brandHex, iconOnly? }.
+ */
+const OFFICIAL_BRAND_ICONS: Record<string, { slug: string; hex: string }> = {
+  apple: { slug: 'apple', hex: '0F172A' },
+  samsung: { slug: 'samsung', hex: '1428A0' },
+  hp: { slug: 'hp', hex: '0096D6' },
+  jbl: { slug: 'jbl', hex: 'FF3300' },
+  sony: { slug: 'sony', hex: '0F172A' },
+  lenovo: { slug: 'lenovo', hex: 'E2231A' },
+  acer: { slug: 'acer', hex: '83B81A' },
+  asus: { slug: 'asus', hex: '00539B' },
+  bose: { slug: 'bose', hex: '0F172A' },
+  dell: { slug: 'dell', hex: '007DB8' },
+  lg: { slug: 'lg', hex: 'A50034' },
+  logitech: { slug: 'logitech', hex: '00B8FC' },
+  xiaomi: { slug: 'xiaomi', hex: 'FF6900' },
+  huawei: { slug: 'huawei', hex: 'CF0A2C' },
+  google: { slug: 'google', hex: '4285F4' },
+  microsoft: { slug: 'microsoft', hex: '00A4EF' },
+  playstation: { slug: 'playstation', hex: '003791' },
+  xbox: { slug: 'xbox', hex: '107C10' },
+  nintendo: { slug: 'nintendo', hex: 'E60012' },
+  canon: { slug: 'canon', hex: 'BC0024' },
+  nikon: { slug: 'nikon', hex: 'FFE100' },
+  intel: { slug: 'intel', hex: '0071C5' },
+  amd: { slug: 'amd', hex: 'ED1C24' },
+  nvidia: { slug: 'nvidia', hex: '76B900' },
+  oneplus: { slug: 'oneplus', hex: 'F5010C' },
+  motorola: { slug: 'motorola', hex: '0F172A' },
+  beats: { slug: 'beats', hex: 'E01F3D' },
+  garmin: { slug: 'garmin', hex: '007CC3' },
+  dyson: { slug: 'dyson', hex: '0F172A' },
+  philips: { slug: 'philips', hex: '0B5ED7' },
+  anker: { slug: 'anker', hex: '00A7E1' },
+  'western digital': { slug: 'westerndigital', hex: '005195' },
+  sandisk: { slug: 'sandisk', hex: 'D71920' },
+  seagate: { slug: 'seagate', hex: '6EBE49' },
+  'tp-link': { slug: 'tplink', hex: '4ACBD6' },
+  razer: { slug: 'razer', hex: '44D62C' },
+  corsair: { slug: 'corsair', hex: '0F172A' },
+  nokia: { slug: 'nokia', hex: '124191' },
+  oppo: { slug: 'oppo', hex: '046A38' },
+  vivo: { slug: 'vivo', hex: '415FFF' },
+  nothing: { slug: 'nothing', hex: '0F172A' },
+  hisense: { slug: 'hisense', hex: '00AAA6' },
+  tcl: { slug: 'tcl', hex: 'E31D1A' },
+  dji: { slug: 'dji', hex: '0F172A' },
+};
+
+function resolveCustomBrandLogo(brand: string, explicitLogo?: string): string {
+  if (explicitLogo && explicitLogo.trim()) return explicitLogo.trim();
+  const lower = brand.trim().toLowerCase();
+  if (!lower) return '';
+  try {
+    const managed = loadManagedBrands();
+    const match = managed.find((b) => b.name.trim().toLowerCase() === lower);
+    if (match?.logo && match.logo.trim()) return match.logo.trim();
+  } catch {
+    // Ignore storage read errors
+  }
+  return '';
+}
+
+export const BrandMark: React.FC<BrandMarkProps> = ({ brand, logo, className = '' }) => {
+  const customLogoUrl = resolveCustomBrandLogo(brand, logo);
+  const officialEntry = OFFICIAL_BRAND_ICONS[brand.trim().toLowerCase()];
+  const isLightOnDark = /\btext-white\b|\btext-\[#FACC15\]\b/.test(className);
+
+  const officialIconUrl = officialEntry
+    ? `https://cdn.simpleicons.org/${officialEntry.slug}/${isLightOnDark ? 'FFFFFF' : officialEntry.hex}`
+    : '';
+
+  const activeImgUrl = customLogoUrl || officialIconUrl;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [activeImgUrl]);
+
+  // 1. Admin-uploaded custom brand logo image
+  if (customLogoUrl && !imgFailed) {
+    return (
+      <span className={`inline-flex items-center gap-2 ${className}`}>
+        <img
+          src={customLogoUrl}
+          alt={`${brand} logo`}
+          onError={() => setImgFailed(true)}
+          className="h-6 sm:h-7 max-w-[116px] w-auto object-contain rounded-md shrink-0"
+          loading="lazy"
+        />
+        <span className="font-display font-extrabold tracking-tight truncate">{brand}</span>
+      </span>
+    );
+  }
+
+  // 2. Real official vector brand logo from Simple Icons CDN
+  if (officialIconUrl && !imgFailed) {
+    return (
+      <span className={`inline-flex items-center gap-2 font-display font-extrabold tracking-tight ${className}`}>
+        <img
+          src={officialIconUrl}
+          alt={`${brand} official logo`}
+          onError={() => setImgFailed(true)}
+          className="w-5 h-5 sm:w-6 sm:h-6 object-contain shrink-0"
+          loading="lazy"
+        />
+        <span className="truncate">{brand}</span>
+      </span>
+    );
+  }
+
+  // 3. Fallback styled brand mark if offline or unknown custom brand without uploaded logo
   switch (brand) {
     case 'Apple':
       return (

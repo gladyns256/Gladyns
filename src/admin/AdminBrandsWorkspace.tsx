@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   Edit3,
+  ImagePlus,
+  Loader2,
   Plus,
   Search,
   Store,
@@ -15,6 +17,7 @@ import {
 import { BRANDS as DEFAULT_BRANDS } from '../data/marketplace';
 import { BrandInfo, Product } from '../types/marketplace';
 import { BrandMark } from '../components/BrandMark';
+import { uploadImageFileToCloudinary } from '../utils/cloudinaryMedia';
 
 interface AdminBrandsWorkspaceProps {
   brands: BrandInfo[];
@@ -87,6 +90,28 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
   const [founded, setFounded] = useState('Official Flagship Store');
   const [accentColor, setAccentColor] = useState('#1D4ED8');
   const [heroGradient, setHeroGradient] = useState(GRADIENT_PRESETS[0].value);
+  const [logo, setLogo] = useState('');
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+
+  const handleBrandLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLogoUploading(true);
+    setLogoError(null);
+    try {
+      const url = await uploadImageFileToCloudinary(file, 'brand-sections', {
+        maxDimension: 600,
+        quality: 0.9,
+      });
+      setLogo(url);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Unable to upload brand logo.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
 
   const productCountByBrand = useMemo(() => {
     const map: Record<string, number> = {};
@@ -115,6 +140,8 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
     setFounded('Official Flagship Store');
     setAccentColor('#1D4ED8');
     setHeroGradient(GRADIENT_PRESETS[0].value);
+    setLogo('');
+    setLogoError(null);
     setMode('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -127,6 +154,8 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
     setFounded(brand.founded || 'Official Flagship Store');
     setAccentColor(brand.accentColor || '#1D4ED8');
     setHeroGradient(brand.heroGradient || GRADIENT_PRESETS[0].value);
+    setLogo(brand.logo || '');
+    setLogoError(null);
     setMode('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -146,6 +175,7 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
       accentColor,
       founded: founded.trim() || 'Official Flagship Store',
       productCount: productCountByBrand[cleanName] || 0,
+      logo: logo.trim() || undefined,
     };
 
     onSaveBrand(saved, editingOriginalName || undefined);
@@ -335,6 +365,51 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Official Brand Logo (Optional — Auto-detected for major brands)
+              </label>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#F4F8FF] hover:bg-blue-100 text-[#1D4ED8] text-xs font-bold border border-blue-200/80 transition-colors cursor-pointer shrink-0">
+                  {logoUploading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-3.5 h-3.5" />
+                  )}
+                  <span>{logoUploading ? 'Uploading...' : logo ? 'Change Logo' : 'Upload Logo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBrandLogoFile}
+                    className="hidden"
+                    disabled={logoUploading}
+                  />
+                </label>
+                <input
+                  type="url"
+                  value={logo}
+                  onChange={(e) => setLogo(e.target.value)}
+                  placeholder="Or paste logo URL (https://...)"
+                  className="flex-1 min-w-[180px] h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200/80 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                />
+                {logo && (
+                  <button
+                    type="button"
+                    onClick={() => setLogo('')}
+                    className="h-10 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-[#E11D48] text-xs font-bold cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              {logoError && (
+                <p className="text-[11px] font-semibold text-[#E11D48] mt-1">{logoError}</p>
+              )}
+              <p className="text-[11px] text-slate-400 mt-1">
+                Major brands (Apple, Samsung, HP, JBL, Sony, Dell, Lenovo, Xiaomi, etc.) load their official vector logo automatically. Upload a custom PNG/SVG for any local or custom brand.
+              </p>
+            </div>
+
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="submit"
@@ -381,7 +456,11 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
                 className={`rounded-2xl bg-gradient-to-br ${heroGradient} text-white p-6 space-y-4`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <BrandMark brand={name.trim() || 'Brand'} className="text-xl text-white" />
+                  <BrandMark
+                    brand={name.trim() || 'Brand'}
+                    logo={logo.trim() || undefined}
+                    className="text-xl text-white"
+                  />
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 text-[10px] font-bold">
                     <BadgeCheck className="w-3.5 h-3.5" />
                     <span>{founded.trim() || 'Official Store'}</span>
