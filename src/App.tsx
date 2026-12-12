@@ -602,8 +602,17 @@ export default function App() {
       selectedProduct: resolvedSelectedProduct,
       selectedBrand,
       selectedCategory,
+      selectedSubCategory,
     });
-  }, [siteSettings, managedCategories, currentView, resolvedSelectedProduct, selectedBrand, selectedCategory]);
+  }, [
+    siteSettings,
+    managedCategories,
+    currentView,
+    resolvedSelectedProduct,
+    selectedBrand,
+    selectedCategory,
+    selectedSubCategory,
+  ]);
 
   // Record live website page views + visitor traffic source & location for Admin Insights
   useEffect(() => {

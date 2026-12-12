@@ -70,6 +70,7 @@ export interface StorefrontSeoInput {
   selectedProduct?: Product;
   selectedBrand?: BrandName;
   selectedCategory?: 'all' | CategorySlug;
+  selectedSubCategory?: 'all' | string;
 }
 
 /**
@@ -83,6 +84,7 @@ export function syncStorefrontSeo({
   selectedProduct,
   selectedBrand,
   selectedCategory = 'all',
+  selectedSubCategory = 'all',
 }: StorefrontSeoInput): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
@@ -182,19 +184,40 @@ export function syncStorefrontSeo({
     }
 
     schemas.push(productSchema);
+    const breadcrumbItems: Record<string, unknown>[] = [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: selectedProduct.categoryName,
+        item: `${origin}/category/${encodeURIComponent(selectedProduct.category)}`,
+      },
+    ];
+    if (selectedProduct.subCategory && selectedProduct.subCategoryName) {
+      breadcrumbItems.push({
+        '@type': 'ListItem',
+        position: 3,
+        name: selectedProduct.subCategoryName,
+        item: `${origin}/category/${encodeURIComponent(selectedProduct.category)}/${encodeURIComponent(selectedProduct.subCategory)}`,
+      });
+      breadcrumbItems.push({
+        '@type': 'ListItem',
+        position: 4,
+        name: selectedProduct.name,
+        item: canonicalUrl,
+      });
+    } else {
+      breadcrumbItems.push({
+        '@type': 'ListItem',
+        position: 3,
+        name: selectedProduct.name,
+        item: canonicalUrl,
+      });
+    }
     schemas.push({
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
-        {
-          '@type': 'ListItem',
-          position: 2,
-          name: selectedProduct.categoryName,
-          item: `${origin}/?view=categories&category=${encodeURIComponent(selectedProduct.category)}`,
-        },
-        { '@type': 'ListItem', position: 3, name: selectedProduct.name, item: canonicalUrl },
-      ],
+      itemListElement: breadcrumbItems,
     });
   } else if (view === 'brand-store' && selectedBrand) {
     title = `${selectedBrand} Official Store — ${storeName}`;
@@ -207,10 +230,51 @@ export function syncStorefrontSeo({
         ? liveCategories.find((c) => c.slug === selectedCategory) ||
           CATEGORIES.find((c) => c.slug === selectedCategory)
         : null;
-    title = cat ? `${cat.name} — ${storeName}` : `All Categories — ${storeName}`;
-    description = cat
-      ? `Browse ${cat.name} (${cat.subtitle}) on ${storeName} in ${city}, ${country}.`
-      : `Browse all tech, audio, smartphones, watches, and home categories on ${storeName}.`;
+    const sub =
+      cat && selectedSubCategory && selectedSubCategory !== 'all'
+        ? (cat.subCategories ?? []).find((s) => s.slug === selectedSubCategory) || null
+        : null;
+
+    if (cat && sub) {
+      title = `${sub.name} · ${cat.name} — ${storeName}`;
+      description = `Shop verified ${sub.name} in ${cat.name} on ${storeName} in ${city}, ${country}. Official warranty, FCFA pricing & fast delivery.`;
+      keywords = `${sub.name}, ${cat.name}, ${sub.name} ${city}, ${storeName}, ${country}`;
+      if (sub.image || cat.image) {
+        ogImage = toAbsoluteUrl(sub.image || cat.image);
+      }
+      schemas.push({
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: cat.name,
+            item: `${origin}/category/${encodeURIComponent(cat.slug)}`,
+          },
+          { '@type': 'ListItem', position: 3, name: sub.name, item: canonicalUrl },
+        ],
+      });
+    } else if (cat) {
+      title = `${cat.name} — ${storeName}`;
+      description = `Browse ${cat.name} (${cat.subtitle}) on ${storeName} in ${city}, ${country}.`;
+      keywords = `${cat.name}, ${cat.name} ${city}, ${storeName}, ${country}`;
+      if (cat.image) {
+        ogImage = toAbsoluteUrl(cat.image);
+      }
+      schemas.push({
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: cat.name, item: canonicalUrl },
+        ],
+      });
+    } else {
+      title = `All Categories — ${storeName}`;
+      description = `Browse all tech, audio, smartphones, watches, and home categories on ${storeName}.`;
+    }
   } else if (view === 'hot-deals') {
     title = `Hot Deals & Flash Offers — ${storeName}`;
     description = `Save on verified flagship tech, audio, and lifestyle hardware with limited-time deals on ${storeName} in ${city}.`;
