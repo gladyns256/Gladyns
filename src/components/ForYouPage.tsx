@@ -16,6 +16,7 @@ import {
 import { BRANDS, CATEGORIES, PRODUCTS } from '../data/marketplace';
 import { BrandInfo, BrandName, CategoryInfo, CategorySlug, Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
+import { AddToCartButton } from './AddToCartButton';
 import { BrandMark } from './BrandMark';
 import { CustomSelect } from './CustomSelect';
 import { copyTextToClipboard, getShareableStorefrontUrl } from '../utils/urlRouting';
@@ -874,36 +875,13 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
                           <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current' : ''}`} />
                         </button>
 
-                        <button
-                          type="button"
+                        <AddToCartButton
+                          added={isAdded}
                           disabled={!isAvailable}
                           onClick={() => onAddToCart(product)}
-                          className={`group/cart h-10 px-4 rounded-xl text-xs font-bold tracking-wide inline-flex items-center gap-2 transition-all duration-200 whitespace-nowrap ring-1 ring-inset active:scale-[0.98] ${
-                            !isAvailable
-                              ? 'bg-slate-100 text-slate-400 ring-slate-200 cursor-not-allowed'
-                              : isAdded
-                                ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_10px_20px_-10px_rgba(5,150,105,0.55)] cursor-pointer'
-                                : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_10px_22px_-10px_rgba(29,78,216,0.6)] hover:shadow-[0_14px_26px_-8px_rgba(29,78,216,0.75)] hover:-translate-y-0.5 cursor-pointer'
-                          }`}
-                        >
-                          {isAdded ? (
-                            <>
-                              <span className="w-5 h-5 rounded-md bg-white/15 flex items-center justify-center shrink-0">
-                                <Check className="w-3.5 h-3.5" />
-                              </span>
-                              <span>Added</span>
-                            </>
-                          ) : !isAvailable ? (
-                            <span>Sold Out</span>
-                          ) : (
-                            <>
-                              <span className="w-5 h-5 rounded-md bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-                                <ShoppingCart className="w-3.5 h-3.5" />
-                              </span>
-                              <span>Add to Cart</span>
-                            </>
-                          )}
-                        </button>
+                          disabledLabel="Sold Out"
+                          size="sm"
+                        />
                       </div>
                     </div>
                   </div>

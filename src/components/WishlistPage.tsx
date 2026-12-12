@@ -10,6 +10,7 @@ import {
 import { PRODUCTS } from '../data/marketplace';
 import { CategorySlug, Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
+import { AddToCartButton } from './AddToCartButton';
 import { CatalogProductCard } from './MarketplaceCard';
 import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { formatFCFA } from '../utils/marketplaceStorage';
@@ -256,14 +257,12 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
               </div>
 
               <div className="p-4 pt-2 flex items-center gap-2">
-                <button
-                  type="button"
+                <AddToCartButton
                   onClick={() => onMoveToCart(product)}
-                  className="flex-1 h-9 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5" />
-                  <span>Move to Cart</span>
-                </button>
+                  label="Move to Cart"
+                  size="sm"
+                  className="flex-1"
+                />
                 <button
                   type="button"
                   onClick={() => onRemoveWishlist(product.id)}

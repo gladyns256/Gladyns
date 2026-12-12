@@ -20,6 +20,7 @@ import {
 } from '../types/marketplace';
 import { BrandMark } from './BrandMark';
 import { ResilientImage } from './ResilientImage';
+import { AddToCartButton } from './AddToCartButton';
 import { formatFCFA, loadManagedBrands } from '../utils/marketplaceStorage';
 
 interface BrandSpotlightSectionProps {
@@ -486,20 +487,11 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       )}
                     </div>
 
-                    <button
-                      type="button"
+                    <AddToCartButton
+                      added={added}
                       onClick={() => onAddToCart(product)}
-                      className={`group/cart h-10 sm:h-11 px-3.5 sm:px-4 rounded-xl text-xs font-bold tracking-wide inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ring-1 ring-inset active:scale-[0.98] ${
-                        added
-                          ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_10px_22px_-10px_rgba(5,150,105,0.55)]'
-                          : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_10px_22px_-10px_rgba(29,78,216,0.6)] hover:shadow-[0_14px_26px_-8px_rgba(29,78,216,0.75)] hover:-translate-y-0.5'
-                      }`}
-                    >
-                      <span className="w-5 h-5 rounded-md bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-                        {added ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-                      </span>
-                      <span>{added ? 'Added' : 'Add to Cart'}</span>
-                    </button>
+                      size="sm"
+                    />
                   </div>
                 </article>
               );

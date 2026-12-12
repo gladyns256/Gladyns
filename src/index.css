@@ -301,4 +301,127 @@ html[data-seasonal-event="black_friday"] main select {
   border-color: rgba(250, 204, 21, 0.22);
 }
 
+/* ============================================================================
+   CLASSIC ANIMATED ADD-TO-CART BUTTON & HEADER BRAND WORDMARK ANIMATIONS
+   ============================================================================ */
+@keyframes atcSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+  }
+}
+
+@keyframes atcCheckPop {
+  0% {
+    transform: scale(0.45) rotate(-18deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.22) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.atc-classic::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.26) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  pointer-events: none;
+}
+
+.atc-classic:hover::after {
+  animation: atcSheen 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.atc-check-pop {
+  animation: atcCheckPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes brandWordmarkShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes brandBadgeBreathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 4px 12px -4px rgba(29, 78, 216, 0.45);
+  }
+  50% {
+    transform: translateY(-1.5px) scale(1.04);
+    box-shadow: 0 8px 18px -4px rgba(37, 99, 235, 0.65);
+  }
+}
+
+.brand-wordmark-shimmer {
+  background-image: linear-gradient(
+    110deg,
+    #0f172a 0%,
+    #1d4ed8 32%,
+    #60a5fa 50%,
+    #1d4ed8 68%,
+    #0f172a 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: brandWordmarkShimmer 5.5s ease-in-out infinite;
+}
+
+.brand-wordmark-shimmer-bf {
+  background-image: linear-gradient(
+    110deg,
+    #ffffff 0%,
+    #facc15 35%,
+    #fef08a 50%,
+    #facc15 65%,
+    #ffffff 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: brandWordmarkShimmer 5.5s ease-in-out infinite;
+}
+
+.brand-badge-float {
+  animation: brandBadgeBreathe 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atc-classic:hover::after,
+  .atc-check-pop,
+  .brand-wordmark-shimmer,
+  .brand-wordmark-shimmer-bf,
+  .brand-badge-float {
+    animation: none !important;
+  }
+}
+
+
 

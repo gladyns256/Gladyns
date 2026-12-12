@@ -39,6 +39,7 @@ import {
   SiteSettings,
 } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
+import { AddToCartButton } from './AddToCartButton';
 import { VerifiedBadge } from './BrandMark';
 import { CatalogProductCard } from './MarketplaceCard';
 import { CustomSelect } from './CustomSelect';
@@ -1055,24 +1056,17 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
                     {/* Primary Single-Line Add to Cart + Wishlist Row */}
                     <div className="flex items-center gap-2.5">
-                      <button
-                        type="button"
+                      <AddToCartButton
+                        added={addedBtn}
                         onClick={() => {
                           onAddToCart(product, quantity);
                           setAddedBtn(true);
                           setTimeout(() => setAddedBtn(false), 1400);
                         }}
-                        className={`group/cart flex-1 h-12 px-4 rounded-xl text-sm font-bold tracking-wide flex items-center justify-center gap-2.5 whitespace-nowrap transition-all duration-200 cursor-pointer ring-1 ring-inset active:scale-[0.98] ${
-                          addedBtn
-                            ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_12px_24px_-10px_rgba(5,150,105,0.55)]'
-                            : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_12px_26px_-10px_rgba(29,78,216,0.65)] hover:shadow-[0_16px_30px_-8px_rgba(29,78,216,0.8)] hover:-translate-y-0.5'
-                        }`}
-                      >
-                        <span className="w-7 h-7 rounded-lg bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-                          {addedBtn ? <Check className="w-4 h-4" /> : <ShoppingCart className="w-4 h-4" />}
-                        </span>
-                        <span>{addedBtn ? 'Added to Cart' : 'Add to Cart'}</span>
-                      </button>
+                        addedLabel="Added to Cart"
+                        size="lg"
+                        className="flex-1"
+                      />
 
                       <button
                         type="button"

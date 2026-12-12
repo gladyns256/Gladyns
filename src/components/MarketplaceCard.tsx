@@ -2,6 +2,7 @@ import React from 'react';
 import { Heart, ShoppingCart, Eye, Check, Flame, Sparkles, Star } from 'lucide-react';
 import { Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
+import { AddToCartButton } from './AddToCartButton';
 import { formatFCFA } from '../utils/marketplaceStorage';
 
 interface CardBaseProps {
@@ -82,20 +83,13 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
       </div>
     </div>
 
-    <button
-      type="button"
+    <AddToCartButton
+      added={justAdded}
       onClick={() => onAddToCart(product)}
-      className={`group/cart w-full h-11 rounded-xl text-xs font-bold tracking-wide flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer ring-1 ring-inset active:scale-[0.98] ${
-        justAdded
-          ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_10px_22px_-10px_rgba(5,150,105,0.55)]'
-          : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_10px_22px_-10px_rgba(29,78,216,0.6)] hover:shadow-[0_14px_26px_-8px_rgba(29,78,216,0.75)] hover:-translate-y-0.5'
-      }`}
-    >
-      <span className="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-        {justAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-      </span>
-      <span>{justAdded ? 'Added to Cart' : 'Add to Cart'}</span>
-    </button>
+      addedLabel="Added to Cart"
+      fullWidth
+      size="md"
+    />
   </article>
 );
 
@@ -182,20 +176,12 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
       <span className="text-[13.5px] sm:text-base font-extrabold text-slate-900 tabular-nums truncate">
         {formatFCFA(product.price)}
       </span>
-      <button
-        type="button"
+      <AddToCartButton
+        added={justAdded}
         onClick={() => onAddToCart(product)}
-        className={`group/cart w-full sm:w-auto justify-center px-3 sm:px-4 h-9 sm:h-10 rounded-xl text-[11px] sm:text-xs font-bold tracking-wide flex items-center gap-1.5 sm:gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ring-1 ring-inset active:scale-[0.98] ${
-          justAdded
-            ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_10px_20px_-10px_rgba(5,150,105,0.55)]'
-            : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_10px_20px_-10px_rgba(29,78,216,0.55)] hover:shadow-[0_14px_24px_-8px_rgba(29,78,216,0.72)] hover:-translate-y-0.5'
-        }`}
-      >
-        <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-          {justAdded ? <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
-        </span>
-        <span>{justAdded ? 'Added' : 'Add to Cart'}</span>
-      </button>
+        size="sm"
+        className="w-full sm:w-auto"
+      />
     </div>
   </article>
 );
@@ -285,19 +271,11 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
       </div>
     </div>
 
-    <button
-      type="button"
+    <AddToCartButton
+      added={justAdded}
       onClick={() => onAddToCart(product)}
-      className={`group/cart w-full h-11 rounded-xl text-xs font-bold tracking-wide flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer ring-1 ring-inset active:scale-[0.98] ${
-        justAdded
-          ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_10px_22px_-10px_rgba(5,150,105,0.55)]'
-          : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_10px_22px_-10px_rgba(29,78,216,0.6)] hover:shadow-[0_14px_26px_-8px_rgba(29,78,216,0.75)] hover:-translate-y-0.5'
-      }`}
-    >
-      <span className="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-        {justAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-      </span>
-      <span>{justAdded ? 'Added' : 'Add to Cart'}</span>
-    </button>
+      fullWidth
+      size="md"
+    />
   </article>
 );

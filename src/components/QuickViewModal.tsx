@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
+import { AddToCartButton } from './AddToCartButton';
 import { VerifiedBadge } from './BrandMark';
 import { formatFCFA } from '../utils/marketplaceStorage';
 import { ShareLinkButton } from './ShareLinkButton';
@@ -308,33 +309,15 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
               )}
 
               {/* Primary Add to Cart CTA */}
-              <button
-                type="button"
+              <AddToCartButton
+                added={justAdded}
                 disabled={!isAvailable}
                 onClick={handleAddClick}
-                className={`group/cart flex-1 h-11 rounded-xl text-xs font-bold tracking-wide flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap ring-1 ring-inset ${
-                  !isAvailable
-                    ? 'bg-slate-200 text-slate-500 ring-slate-200 cursor-not-allowed'
-                    : justAdded
-                      ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_10px_22px_-10px_rgba(5,150,105,0.55)] cursor-pointer'
-                      : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_10px_22px_-10px_rgba(29,78,216,0.6)] hover:shadow-[0_14px_26px_-8px_rgba(29,78,216,0.75)] hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer'
-                }`}
-              >
-                <span className="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-                  {justAdded ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : (
-                    <ShoppingCart className="w-3.5 h-3.5" />
-                  )}
-                </span>
-                <span>
-                  {!isAvailable
-                    ? 'Out of Stock'
-                    : justAdded
-                      ? 'Added to Cart'
-                      : 'Add to Cart'}
-                </span>
-              </button>
+                addedLabel="Added to Cart"
+                disabledLabel="Out of Stock"
+                size="md"
+                className="flex-1"
+              />
 
               {/* Wishlist Toggle */}
               <button

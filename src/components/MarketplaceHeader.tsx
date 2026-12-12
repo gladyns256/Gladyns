@@ -941,26 +941,23 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                   type="button"
                   onClick={() => onNavigate('home')}
                   aria-label={`${displayStoreName} Home`}
-                  className="font-display text-lg xl:text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2"
+                  className="group/brand font-display text-lg xl:text-xl font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-2"
                 >
                   <span
-                    className={`relative w-7 h-7 rounded-lg text-sm font-black flex items-center justify-center shrink-0 ${
+                    className={`brand-badge-float relative w-7 h-7 rounded-lg text-sm font-black flex items-center justify-center shrink-0 transition-transform duration-300 group-hover/brand:scale-110 group-hover/brand:-rotate-6 ${
                       isBlackFriday ? 'bg-[#FACC15] text-black' : 'bg-[#1D4ED8] text-white'
                     }`}
                   >
                     {showSantaCap && <SantaCap size="sm" />}
                     {brandInitial}
                   </span>
-                  <span className={isBlackFriday ? 'text-white' : 'text-slate-900'}>
+                  <span
+                    className={`transition-transform duration-300 group-hover/brand:translate-x-0.5 ${
+                      isBlackFriday ? 'brand-wordmark-shimmer-bf' : 'brand-wordmark-shimmer'
+                    }`}
+                  >
                     {brandPrimary}
-                    {brandSecondary && (
-                      <>
-                        {' '}
-                        <span className={isBlackFriday ? 'text-[#FACC15]' : 'text-[#1D4ED8]'}>
-                          {brandSecondary}
-                        </span>
-                      </>
-                    )}
+                    {brandSecondary ? ` ${brandSecondary}` : ''}
                   </span>
                   {isBlackFriday && (
                     <span className="hidden 2xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FACC15]/15 border border-[#FACC15]/40 text-[#FACC15] text-[9px] font-black uppercase tracking-wider">
@@ -1825,10 +1822,10 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                   type="button"
                   onClick={() => onNavigate('home')}
                   aria-label={`${displayStoreName} Home`}
-                  className="min-w-0 flex flex-col items-center justify-center cursor-pointer"
+                  className="group/brand min-w-0 flex flex-col items-center justify-center cursor-pointer"
                 >
                   <span
-                    className={`relative w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center mb-0.5 shadow-xs ${
+                    className={`brand-badge-float relative w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center mb-0.5 shadow-xs transition-transform duration-300 group-hover/brand:scale-110 group-hover/brand:-rotate-6 ${
                       isBlackFriday ? 'bg-[#FACC15] text-black' : 'bg-[#1D4ED8] text-white'
                     }`}
                   >
@@ -1837,18 +1834,11 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                   </span>
                   <span
                     className={`font-display text-[14px] font-extrabold tracking-tight leading-none truncate max-w-[155px] ${
-                      isBlackFriday ? 'text-white' : 'text-slate-900'
+                      isBlackFriday ? 'brand-wordmark-shimmer-bf' : 'brand-wordmark-shimmer'
                     }`}
                   >
                     {brandPrimary}
-                    {brandSecondary && (
-                      <>
-                        {' '}
-                        <span className={isBlackFriday ? 'text-[#FACC15]' : 'text-[#1D4ED8]'}>
-                          {brandSecondary}
-                        </span>
-                      </>
-                    )}
+                    {brandSecondary ? ` ${brandSecondary}` : ''}
                   </span>
                   <span className="flex items-center gap-1 mt-0.5">
                     <span
