@@ -612,7 +612,9 @@ export default function App() {
         ? `/product/${resolvedSelectedProduct.id}`
         : currentView === 'categories'
           ? selectedCategory && selectedCategory !== 'all'
-            ? `/category/${selectedCategory}`
+            ? selectedSubCategory && selectedSubCategory !== 'all'
+              ? `/category/${selectedCategory}/${selectedSubCategory}`
+              : `/category/${selectedCategory}`
             : '/categories'
           : currentView === 'brand-store'
             ? `/brand/${selectedBrand}`
@@ -620,7 +622,7 @@ export default function App() {
               ? '/'
               : `/${currentView}`;
     recordSiteVisit(path);
-  }, [currentView, resolvedSelectedProduct?.id, selectedBrand, selectedCategory]);
+  }, [currentView, resolvedSelectedProduct?.id, selectedBrand, selectedCategory, selectedSubCategory]);
 
   // Hydrate shared catalog/settings/orders from Supabase and subscribe to live realtime updates
   useEffect(() => {

@@ -3990,6 +3990,11 @@ ${itemsXml}
         ? second
         : params.get('category')?.trim()) || '';
 
+    const requestedSubCategory =
+      ((first === 'category' || first === 'categories') && segments[2]
+        ? segments[2]
+        : params.get('sub')?.trim()) || '';
+
     // Merge built-in + live custom products & overrides
     const allCatalog: Array<Record<string, unknown>> = [
       ...PRODUCTS.map((p) => ({ ...p })),
@@ -4077,14 +4082,41 @@ ${itemsXml}
         const catName = String(catInfo.name || requestedCategory);
         const catSub = String(catInfo.subtitle || 'Curated collection');
         const catImg = String(catInfo.image || '');
-        title = `${catName} — ${storeName}`;
-        description = `${catSub}. Explore verified ${catName} deals on ${storeName} in ${city}.`;
-        if (catImg) {
-          image = toWhatsAppOgImageUrl(catImg, baseUrl, {
-            storeName,
-            badgeLabel: catName,
-            badgeColorHex: '1D4ED8',
-          });
+        const subList = Array.isArray((catInfo as { subCategories?: unknown[] }).subCategories)
+          ? ((catInfo as { subCategories?: Array<Record<string, unknown>> }).subCategories ?? [])
+          : [];
+        const subLower = requestedSubCategory.toLowerCase();
+        const subInfo =
+          subLower && subLower !== 'all'
+            ? subList.find(
+                (s) =>
+                  String(s?.slug || '').toLowerCase() === subLower ||
+                  String(s?.name || '').toLowerCase() === subLower
+              )
+            : undefined;
+
+        if (subInfo) {
+          const subName = String(subInfo.name || requestedSubCategory);
+          const subImg = String(subInfo.image || '') || catImg;
+          title = `${subName} · ${catName} — ${storeName}`;
+          description = `Shop verified ${subName} in ${catName} on ${storeName} in ${city}. Official warranty & fast delivery.`;
+          if (subImg) {
+            image = toWhatsAppOgImageUrl(subImg, baseUrl, {
+              storeName,
+              badgeLabel: `${subName} · ${catName}`,
+              badgeColorHex: '1D4ED8',
+            });
+          }
+        } else {
+          title = `${catName} — ${storeName}`;
+          description = `${catSub}. Explore verified ${catName} deals on ${storeName} in ${city}.`;
+          if (catImg) {
+            image = toWhatsAppOgImageUrl(catImg, baseUrl, {
+              storeName,
+              badgeLabel: catName,
+              badgeColorHex: '1D4ED8',
+            });
+          }
         }
       }
     } else if (first === 'hot-deals' || params.get('view') === 'hot-deals') {

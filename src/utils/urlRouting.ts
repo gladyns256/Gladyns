@@ -344,7 +344,7 @@ export function buildStorefrontPath(route: StorefrontRouteState): string {
       if (route.category && route.category !== 'all') {
         const base = `/category/${encodeURIComponent(route.category)}`;
         if (route.subCategory && route.subCategory !== 'all') {
-          return `${base}?sub=${encodeURIComponent(route.subCategory)}`;
+          return `${base}/${encodeURIComponent(route.subCategory)}`;
         }
         return base;
       }
