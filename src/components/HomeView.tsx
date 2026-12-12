@@ -1993,23 +1993,23 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         ))}
 
       {/* SECTION D — New Arrivals (Pure white gallery grid with hairline divider) */}
-      <section className="bg-white border-t border-slate-100 py-14">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between gap-4 mb-8">
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+      <section className="bg-white border-t border-slate-100 py-10 sm:py-14">
+        <div className="max-w-[1360px] mx-auto px-3.5 sm:px-6">
+          <div className="flex items-center justify-between gap-4 mb-5 sm:mb-8">
+            <h2 className="font-display text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">
               New Arrivals
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('new-arrivals')}
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1D4ED8] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#1D4ED8] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>View All</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-7">
             {newArrivals.slice(0, HOME_NEW_ARRIVALS_GRID_LIMIT).map((product) => (
               <NewArrivalCard
                 key={product.id}

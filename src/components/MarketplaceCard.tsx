@@ -99,7 +99,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
   </article>
 );
 
-// Relaxed, spacious, edgeless showcase card for New Arrivals
+// Responsive showcase card for New Arrivals (crisp 2-col mobile, spacious gallery desktop)
 export const NewArrivalCard: React.FC<CardBaseProps> = ({
   product,
   isWishlisted,
@@ -109,22 +109,22 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
   onOpenProduct,
   onQuickView,
 }) => (
-  <article className="group flex flex-col justify-between transition-all duration-300 hover:-translate-y-1">
+  <article className="group flex flex-col justify-between bg-white rounded-2xl sm:rounded-none p-2 sm:p-0 ring-1 ring-slate-100 sm:ring-0 transition-all duration-300 hover:-translate-y-1">
     <div>
-      <div className="relative aspect-[4/3] rounded-3xl bg-[#F4F8FF]/70 ring-1 ring-blue-100/80 overflow-hidden mb-4">
-        <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-2 py-1 rounded-md shadow-xs">
+      <div className="relative aspect-square sm:aspect-[4/3] rounded-xl sm:rounded-3xl bg-[#F4F8FF]/70 ring-1 ring-blue-100/80 overflow-hidden mb-2.5 sm:mb-4">
+        <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs">
           <Sparkles className="w-2.5 h-2.5 shrink-0" />
           <span>New</span>
         </span>
 
-        <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1.5">
+        <div className="absolute top-2 right-2 sm:top-3.5 sm:right-3.5 z-10 flex items-center gap-1.5">
           {onQuickView && (
             <button
               type="button"
               onClick={() => onQuickView(product)}
               title="Quick View"
               aria-label={`Quick view ${product.name}`}
-              className="w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs ring-1 ring-blue-100 text-slate-600 hover:bg-[#1D4ED8] hover:text-white hover:ring-[#1D4ED8] shadow-xs flex items-center justify-center transition-all cursor-pointer"
+              className="hidden sm:flex w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs ring-1 ring-blue-100 text-slate-600 hover:bg-[#1D4ED8] hover:text-white hover:ring-[#1D4ED8] shadow-xs items-center justify-center transition-all cursor-pointer"
             >
               <Eye className="w-4 h-4" />
             </button>
@@ -133,13 +133,13 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
             type="button"
             onClick={() => onToggleWishlist(product.id)}
             aria-label={`Save ${product.name} to wishlist`}
-            className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full backdrop-blur-xs flex items-center justify-center transition-colors cursor-pointer ${
               isWishlisted
                 ? 'bg-rose-50/95 text-[#E11D48]'
                 : 'bg-white/90 text-slate-600 hover:text-[#E11D48]'
             }`}
           >
-            <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current' : ''}`} />
+            <Heart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isWishlisted ? 'fill-current' : ''}`} />
           </button>
         </div>
 
@@ -156,10 +156,10 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
         </button>
       </div>
 
-      <div className="px-1">
-        <div className="flex items-center justify-between gap-2 text-xs text-slate-400 mb-1">
-          <span className="font-semibold text-[#1D4ED8]">{product.brand}</span>
-          <span className="truncate">{product.keySpec}</span>
+      <div className="px-0.5 sm:px-1">
+        <div className="flex items-center justify-between gap-2 text-[10.5px] sm:text-xs text-slate-400 mb-0.5 sm:mb-1">
+          <span className="font-bold text-[#1D4ED8] truncate">{product.brand}</span>
+          <span className="hidden sm:inline truncate">{product.keySpec}</span>
         </div>
 
         <button
@@ -167,32 +167,32 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
           onClick={() => onOpenProduct(product)}
           className="text-left w-full cursor-pointer"
         >
-          <h3 className="font-display text-base font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-1">
+          <h3 className="font-display text-[13px] sm:text-base font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 sm:line-clamp-1 leading-snug min-h-[2.25rem] sm:min-h-0">
             {product.name}
           </h3>
         </button>
 
-        <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+        <p className="hidden sm:block text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
           {product.shortDesc}
         </p>
       </div>
     </div>
 
-    <div className="px-1 mt-4 flex items-center justify-between gap-3">
-      <span className="text-base font-extrabold text-slate-900 tabular-nums">
+    <div className="px-0.5 sm:px-1 mt-2.5 sm:mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+      <span className="text-[13.5px] sm:text-base font-extrabold text-slate-900 tabular-nums truncate">
         {formatFCFA(product.price)}
       </span>
       <button
         type="button"
         onClick={() => onAddToCart(product)}
-        className={`group/cart px-4 h-10 rounded-xl text-xs font-bold tracking-wide flex items-center gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ring-1 ring-inset active:scale-[0.98] ${
+        className={`group/cart w-full sm:w-auto justify-center px-3 sm:px-4 h-9 sm:h-10 rounded-xl text-[11px] sm:text-xs font-bold tracking-wide flex items-center gap-1.5 sm:gap-2 transition-all duration-200 whitespace-nowrap cursor-pointer ring-1 ring-inset active:scale-[0.98] ${
           justAdded
             ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white ring-white/25 shadow-[0_10px_20px_-10px_rgba(5,150,105,0.55)]'
             : 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#1E40AF] hover:from-[#1E40AF] hover:via-[#1D4ED8] hover:to-[#1E3A8A] text-white ring-white/20 shadow-[0_10px_20px_-10px_rgba(29,78,216,0.55)] hover:shadow-[0_14px_24px_-8px_rgba(29,78,216,0.72)] hover:-translate-y-0.5'
         }`}
       >
-        <span className="w-5 h-5 rounded-md bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
-          {justAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingCart className="w-3.5 h-3.5" />}
+        <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/cart:scale-105">
+          {justAdded ? <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
         </span>
         <span>{justAdded ? 'Added' : 'Add to Cart'}</span>
       </button>

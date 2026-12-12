@@ -2148,12 +2148,12 @@ export const NewArrivalsPage: React.FC<NewArrivalsPageProps> = ({
         </div>
       </section>
 
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8">
-        <div className="flex flex-wrap items-center gap-2 mb-7">
+      <div className="max-w-[1360px] mx-auto px-3.5 sm:px-6 py-6 sm:py-8">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 mb-5 sm:mb-7 overflow-x-auto pb-1.5 sm:pb-0">
           <button
             type="button"
             onClick={() => setCatFilter('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
               catFilter === 'all'
                 ? 'bg-[#1D4ED8] text-white'
                 : 'bg-[#F4F8FF] text-slate-700 hover:bg-slate-100'
@@ -2166,7 +2166,7 @@ export const NewArrivalsPage: React.FC<NewArrivalsPageProps> = ({
               key={cat.slug}
               type="button"
               onClick={() => setCatFilter(cat.slug)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                 catFilter === cat.slug
                   ? 'bg-[#1D4ED8] text-white'
                   : 'bg-[#F4F8FF] text-slate-700 hover:bg-slate-100'
@@ -2177,7 +2177,7 @@ export const NewArrivalsPage: React.FC<NewArrivalsPageProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-7">
           {arrivals.map((product) => (
             <NewArrivalCard
               key={product.id}
