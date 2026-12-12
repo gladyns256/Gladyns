@@ -345,17 +345,64 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   };
 
   const relatedProducts = useMemo(() => {
-    const sameAffinity = catalogProducts.filter(
-      (p) => p.id !== product.id && (p.category === product.category || p.brand === product.brand)
+    const prodCat = (product.category || '').trim().toLowerCase();
+    const prodSub = (product.subCategory || '').trim().toLowerCase();
+    const prodBrand = (product.brand || '').trim().toLowerCase();
+
+    const candidates = catalogProducts.filter((p) => p.id !== product.id);
+
+    // Tier 1: Same category + same sub-category (closest match)
+    const sameSubCategory = prodSub
+      ? candidates.filter(
+          (p) =>
+            (p.category || '').trim().toLowerCase() === prodCat &&
+            (p.subCategory || '').trim().toLowerCase() === prodSub
+        )
+      : [];
+
+    // Tier 2: Same category (same brand ranked first)
+    const sameCategory = candidates.filter(
+      (p) =>
+        (p.category || '').trim().toLowerCase() === prodCat &&
+        (!prodSub || (p.subCategory || '').trim().toLowerCase() !== prodSub)
     );
-    const seen = new Set<string>([product.id, ...sameAffinity.map((p) => p.id)]);
-    const remainingInStock = catalogProducts.filter(
-      (p) => !seen.has(p.id) && p.inStock && p.stockCount > 0
-    );
-    const remainingOther = catalogProducts.filter(
-      (p) => !seen.has(p.id) && (!p.inStock || p.stockCount <= 0)
-    );
-    return [...sameAffinity, ...remainingInStock, ...remainingOther].slice(0, 24);
+
+    // Tier 3: Same brand (only used if the category itself has fewer than 4 related items)
+    const sameBrand =
+      sameSubCategory.length + sameCategory.length < 4 && prodBrand
+        ? candidates.filter(
+            (p) =>
+              (p.category || '').trim().toLowerCase() !== prodCat &&
+              (p.brand || '').trim().toLowerCase() === prodBrand
+          )
+        : [];
+
+    const sortByRelevance = (list: Product[]) =>
+      [...list].sort((a, b) => {
+        const aInStock = a.inStock && a.stockCount > 0 ? 1 : 0;
+        const bInStock = b.inStock && b.stockCount > 0 ? 1 : 0;
+        if (bInStock !== aInStock) return bInStock - aInStock;
+        const aSameBrand = (a.brand || '').trim().toLowerCase() === prodBrand ? 1 : 0;
+        const bSameBrand = (b.brand || '').trim().toLowerCase() === prodBrand ? 1 : 0;
+        if (bSameBrand !== aSameBrand) return bSameBrand - aSameBrand;
+        return Math.abs(a.price - product.price) - Math.abs(b.price - product.price);
+      });
+
+    const combined = [
+      ...sortByRelevance(sameSubCategory),
+      ...sortByRelevance(sameCategory),
+      ...sortByRelevance(sameBrand),
+    ];
+
+    const seen = new Set<string>();
+    const unique: Product[] = [];
+    for (const item of combined) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      unique.push(item);
+      if (unique.length >= 12) break;
+    }
+    return unique;
   }, [catalogProducts, product]);
 
   const handleSubmitReview = (e: React.FormEvent) => {
@@ -1307,35 +1354,39 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </aside>
         </div>
 
-        {/* Related Products & More to Love */}
-        <section className="mt-14 pt-8 border-t border-blue-100/80">
-          <div className="flex items-end justify-between gap-3 mb-6">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-[#1D4ED8]">
-                More to Love
-              </p>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
-                Related Products You May Like
-              </h2>
+        {/* Related Products (Strictly Same Sub-Category / Category / Brand) */}
+        {relatedProducts.length > 0 && (
+          <section className="mt-14 pt-8 border-t border-blue-100/80">
+            <div className="flex items-end justify-between gap-3 mb-6">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#1D4ED8]">
+                  {product.subCategoryName
+                    ? `More in ${product.subCategoryName}`
+                    : `More in ${product.categoryName}`}
+                </p>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
+                  Related Products
+                </h2>
+              </div>
+              <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                {relatedProducts.length} {relatedProducts.length === 1 ? 'item' : 'items'}
+              </span>
             </div>
-            <span className="text-xs font-semibold text-slate-400 tabular-nums">
-              {relatedProducts.length} picks
-            </span>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-            {relatedProducts.map((item) => (
-              <CatalogProductCard
-                key={item.id}
-                product={item}
-                isWishlisted={wishlistIds.includes(item.id)}
-                justAdded={justAddedId === item.id}
-                onAddToCart={(p) => onAddToCart(p, 1)}
-                onToggleWishlist={onToggleWishlist}
-                onOpenProduct={onOpenProduct}
-              />
-            ))}
-          </div>
-        </section>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+              {relatedProducts.map((item) => (
+                <CatalogProductCard
+                  key={item.id}
+                  product={item}
+                  isWishlisted={wishlistIds.includes(item.id)}
+                  justAdded={justAddedId === item.id}
+                  onAddToCart={(p) => onAddToCart(p, 1)}
+                  onToggleWishlist={onToggleWishlist}
+                  onOpenProduct={onOpenProduct}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Full-Screen Interactive Lightbox Modal (Portaled to document.body so it always centers in viewport) */}
