@@ -37,7 +37,7 @@ export type BrandSectionStyle =
   | 'atelier-split'
   | 'gallery-showcase'
   | 'editorial-runway';
-export type BrandSectionTheme = 'obsidian' | 'royal' | 'alabaster';
+export type BrandSectionTheme = 'brand-native' | 'obsidian' | 'royal' | 'alabaster';
 export type BrandSectionPlacement = 'after-brands' | 'after-deals' | 'after-new-arrivals';
 
 export interface CustomBrandSection {
@@ -50,6 +50,8 @@ export interface CustomBrandSection {
   active?: boolean;
   layoutStyle: BrandSectionStyle;
   accentTheme: BrandSectionTheme;
+  /** Optional custom hex color override for this brand showcase section */
+  customColor?: string;
   placement: BrandSectionPlacement;
   createdAt: number;
 }

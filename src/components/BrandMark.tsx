@@ -60,6 +60,15 @@ const OFFICIAL_BRAND_ICONS: Record<string, { slug: string; hex: string }> = {
   dji: { slug: 'dji', hex: '0F172A' },
 };
 
+const BRAND_FALLBACK_COLORS: Record<string, string> = {
+  oraimo: '#16A34A',
+  infinix: '#00B140',
+  tecno: '#0066FF',
+  itel: '#E11D48',
+  realme: '#EAB308',
+  redmi: '#EA580C',
+};
+
 function resolveCustomBrandLogo(brand: string, explicitLogo?: string): string {
   if (explicitLogo && explicitLogo.trim()) return explicitLogo.trim();
   const lower = brand.trim().toLowerCase();
@@ -210,17 +219,22 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ brand, logo, className = '
         </span>
       );
     default: {
+      const lower = brand.trim().toLowerCase();
       const initials = brand
         .split(/\s+/)
         .filter(Boolean)
         .slice(0, 2)
         .map((w) => w[0]?.toUpperCase() || '')
         .join('');
+      const badgeColor = BRAND_FALLBACK_COLORS[lower] || '#1D4ED8';
       return (
         <span
           className={`font-display font-extrabold tracking-tight inline-flex items-center gap-1.5 ${className}`}
         >
-          <span className="w-6 h-6 rounded-lg bg-[#1D4ED8] text-white flex items-center justify-center text-[10px] font-black leading-none shrink-0">
+          <span
+            style={{ backgroundColor: badgeColor }}
+            className="w-6 h-6 rounded-lg text-white flex items-center justify-center text-[10px] font-black leading-none shrink-0"
+          >
             {initials || 'BR'}
           </span>
           <span className="truncate">{brand}</span>

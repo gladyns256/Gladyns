@@ -31,6 +31,7 @@ import { CustomSelect } from '../components/CustomSelect';
 import { ResilientImage } from '../components/ResilientImage';
 import { CURATED_STUDIO_IMAGES } from './AdminProductsWorkspace';
 import { uploadImageFileToCloudinary } from '../utils/cloudinaryMedia';
+import { resolveBrandSignaturePalette } from '../utils/brandThemes';
 
 interface AdminBrandSectionsWorkspaceProps {
   brandSections: CustomBrandSection[];
@@ -49,6 +50,12 @@ const THEME_OPTIONS: {
   desc: string;
   swatchClass: string;
 }[] = [
+  {
+    value: 'brand-native',
+    label: 'Brand Color',
+    desc: 'Uses the official color & design of the chosen brand (e.g. Oraimo Green, JBL Orange)',
+    swatchClass: 'text-white',
+  },
   {
     value: 'alabaster',
     label: 'Crisp White',
@@ -122,7 +129,8 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
     () => brands.find((b) => b.name === initialBrand)?.tagline || ''
   );
   const [secCtaLabel, setSecCtaLabel] = useState(`Visit ${initialBrand} Store`);
-  const [secTheme, setSecTheme] = useState<BrandSectionTheme>('alabaster');
+  const [secTheme, setSecTheme] = useState<BrandSectionTheme>('brand-native');
+  const [secCustomColor, setSecCustomColor] = useState<string>('');
   const [secPlacement, setSecPlacement] = useState<BrandSectionPlacement>('after-brands');
   const [banners, setBanners] = useState<BrandSectionBanner[]>(() => [
     getDefaultBannerForBrand(initialBrand),
@@ -167,6 +175,20 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
     return list;
   }, [selectedBrandProducts]);
 
+  const activeBrandObj = useMemo(
+    () => brands.find((b) => b.name === secBrand),
+    [brands, secBrand]
+  );
+
+  const activeBrandPalette = useMemo(
+    () =>
+      resolveBrandSignaturePalette(secBrand, {
+        customSectionColor: secCustomColor,
+        brandAccentColor: activeBrandObj?.accentColor,
+      }),
+    [secBrand, secCustomColor, activeBrandObj?.accentColor]
+  );
+
   const handleSelectBrand = (brand: BrandName) => {
     setSecBrand(brand);
     const info = brands.find((b) => b.name === brand);
@@ -174,6 +196,8 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
       setSecTitle(`${brand} Official Collection`);
       setSecSubtitle(info?.tagline || info?.description || `Shop all verified ${brand} items.`);
       setSecCtaLabel(`Visit ${brand} Store`);
+      setSecTheme('brand-native');
+      setSecCustomColor('');
       setBanners([getDefaultBannerForBrand(brand)]);
     }
   };
@@ -262,7 +286,8 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
     setSecTitle(sec.title);
     setSecSubtitle(sec.subtitle);
     setSecCtaLabel(sec.ctaLabel || `Visit ${sec.brand} Store`);
-    setSecTheme(sec.accentTheme || 'alabaster');
+    setSecTheme(sec.accentTheme || 'brand-native');
+    setSecCustomColor(sec.customColor || '');
     setSecPlacement(sec.placement || 'after-brands');
     setBanners(
       sec.banners && sec.banners.length > 0
@@ -275,7 +300,8 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
   const handleCancelEdit = () => {
     setEditingId(null);
     handleSelectBrand(initialBrand);
-    setSecTheme('alabaster');
+    setSecTheme('brand-native');
+    setSecCustomColor('');
     setSecPlacement('after-brands');
   };
 
@@ -293,10 +319,22 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
       active: true,
       layoutStyle: 'banner-grid-2',
       accentTheme: secTheme,
+      customColor: secCustomColor.trim() || undefined,
       placement: secPlacement,
       createdAt: Date.now(),
     }),
-    [editingId, secBrand, secTitle, secSubtitle, banners, secCtaLabel, secTheme, secPlacement, brands]
+    [
+      editingId,
+      secBrand,
+      secTitle,
+      secSubtitle,
+      banners,
+      secCtaLabel,
+      secTheme,
+      secCustomColor,
+      secPlacement,
+      brands,
+    ]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -316,6 +354,7 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
       active: existing ? existing.active !== false : true,
       layoutStyle: 'banner-grid-2',
       accentTheme: secTheme,
+      customColor: secCustomColor.trim() || undefined,
       placement: secPlacement,
       createdAt: existing?.createdAt || Date.now(),
     };
@@ -664,25 +703,66 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
                   Section Color Theme
                 </label>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {THEME_OPTIONS.map((t) => {
                     const active = secTheme === t.value;
+                    const isNative = t.value === 'brand-native';
                     return (
                       <button
                         key={t.value}
                         type="button"
                         onClick={() => setSecTheme(t.value)}
-                        className={`h-9 rounded-xl text-[10px] font-bold transition-all cursor-pointer flex items-center justify-center ${
+                        style={
+                          isNative
+                            ? {
+                                background: `linear-gradient(135deg, ${activeBrandPalette.darkHex}, ${activeBrandPalette.primaryHex})`,
+                              }
+                            : undefined
+                        }
+                        className={`h-9 rounded-xl text-[10px] font-bold transition-all cursor-pointer flex items-center justify-center px-1.5 ${
                           t.swatchClass
                         } ${
                           active ? 'ring-2 ring-offset-2 ring-[#1D4ED8]' : 'opacity-80 hover:opacity-100'
                         }`}
                       >
-                        {t.label}
+                        {isNative ? activeBrandPalette.designLabel.split(' ')[0] + ' Theme' : t.label}
                       </button>
                     );
                   })}
                 </div>
+                {secTheme === 'brand-native' && (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#F4F8FF] border border-blue-100 px-3 py-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        style={{ backgroundColor: activeBrandPalette.primaryHex }}
+                        className="w-4 h-4 rounded-full shrink-0 ring-1 ring-black/10"
+                      />
+                      <span className="text-[11px] font-semibold text-slate-700 truncate">
+                        {activeBrandPalette.designLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <label className="text-[10px] font-bold text-slate-500 cursor-pointer flex items-center gap-1">
+                        <span>Custom:</span>
+                        <input
+                          type="color"
+                          value={secCustomColor || activeBrandPalette.primaryHex}
+                          onChange={(e) => setSecCustomColor(e.target.value)}
+                          className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer p-0"
+                        />
+                      </label>
+                      {secCustomColor && (
+                        <button
+                          type="button"
+                          onClick={() => setSecCustomColor('')}
+                          className="text-[10px] font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                        >
+                          Auto
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -742,6 +822,7 @@ export const AdminBrandSectionsWorkspace: React.FC<AdminBrandSectionsWorkspacePr
             <div className="rounded-2xl overflow-hidden border border-blue-100">
               <BrandSpotlightSection
                 section={previewSectionObject}
+                brands={brands}
                 brandProducts={selectedBrandProducts}
                 wishlistIds={[]}
                 justAddedId={null}

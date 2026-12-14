@@ -10,6 +10,8 @@ interface AddToCartButtonProps {
   disabledLabel?: string;
   size?: 'sm' | 'md' | 'lg';
   fullWidth?: boolean;
+  /** Optional brand signature hex color (defaults to Gladyns Royal Blue) */
+  accentHex?: string;
   className?: string;
 }
 
@@ -26,6 +28,7 @@ export const AddToCartButton: React.FC<AddToCartButtonProps> = ({
   disabledLabel = 'Out of Stock',
   size = 'md',
   fullWidth = false,
+  accentHex,
   className = '',
 }) => {
   const sizeClasses =
@@ -42,17 +45,22 @@ export const AddToCartButton: React.FC<AddToCartButtonProps> = ({
         ? 'w-3.5 h-3.5'
         : 'w-3.5 h-3.5 sm:w-4 sm:h-4';
 
+  const useCustomAccent = Boolean(accentHex && !disabled && !added);
+
   const stateClasses = disabled
     ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
     : added
       ? 'bg-emerald-600 text-white shadow-[0_8px_20px_-8px_rgba(5,150,105,0.65)] cursor-pointer'
-      : 'atc-classic bg-[#1D4ED8] hover:bg-[#1E40AF] text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,0.55)] hover:shadow-[0_14px_26px_-8px_rgba(29,78,216,0.7)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] cursor-pointer';
+      : useCustomAccent
+        ? 'atc-classic text-white hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] cursor-pointer shadow-md'
+        : 'atc-classic bg-[#1D4ED8] hover:bg-[#1E40AF] text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,0.55)] hover:shadow-[0_14px_26px_-8px_rgba(29,78,216,0.7)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] cursor-pointer';
 
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
+      style={useCustomAccent ? { backgroundColor: accentHex } : undefined}
       className={`group/atc relative overflow-hidden inline-flex items-center justify-center font-semibold tracking-tight whitespace-nowrap transition-all duration-300 ${
         fullWidth ? 'w-full' : ''
       } ${sizeClasses} ${stateClasses} ${className}`}

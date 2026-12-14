@@ -36,33 +36,33 @@ const GRADIENT_PRESETS: { label: string; value: string; accent: string }[] = [
     accent: '#1D4ED8',
   },
   {
-    label: 'Cobalt Horizon',
-    value: 'from-[#1E3A8A] via-[#2563EB] to-[#93C5FD]',
-    accent: '#2563EB',
+    label: 'Oraimo Pulse Green',
+    value: 'from-[#052E16] via-[#16A34A] to-[#4ADE80]',
+    accent: '#16A34A',
   },
   {
-    label: 'Midnight Navy',
-    value: 'from-[#0B1F4D] via-[#1E40AF] to-[#3B82F6]',
-    accent: '#1E40AF',
+    label: 'JBL / Xiaomi Orange',
+    value: 'from-[#431407] via-[#EA580C] to-[#FB923C]',
+    accent: '#EA580C',
   },
   {
-    label: 'Azure Glaze',
-    value: 'from-[#1D4ED8] via-[#3B82F6] to-[#93C5FD]',
-    accent: '#3B82F6',
+    label: 'Crimson Studio',
+    value: 'from-[#4C0519] via-[#E11D48] to-[#FB7185]',
+    accent: '#E11D48',
   },
   {
-    label: 'Deep Imperial Blue',
-    value: 'from-[#172554] via-[#1D4ED8] to-[#60A5FA]',
-    accent: '#1E3A8A',
+    label: 'Titanium Obsidian',
+    value: 'from-[#09090B] via-[#18181B] to-[#3F3F46]',
+    accent: '#18181B',
   },
   {
-    label: 'Indigo Royal',
-    value: 'from-[#312E81] via-[#1D4ED8] to-[#60A5FA]',
-    accent: '#4F46E5',
+    label: 'Acoustic Cyan',
+    value: 'from-[#082F49] via-[#0284C7] to-[#38BDF8]',
+    accent: '#0284C7',
   },
 ];
 
-const ACCENT_SWATCHES = ['#1D4ED8', '#2563EB', '#1E40AF', '#3B82F6', '#0F2A6B', '#1E3A8A', '#4F46E5'];
+const ACCENT_SWATCHES = ['#16A34A', '#1D4ED8', '#EA580C', '#E11D48', '#0284C7', '#18181B', '#EAB308'];
 
 const DEFAULT_BRAND_NAMES = new Set(DEFAULT_BRANDS.map((b) => b.name.toLowerCase()));
 
@@ -359,9 +359,15 @@ export const AdminBrandsWorkspace: React.FC<AdminBrandsWorkspaceProps> = ({
                     {accentColor === hex && <Check className="w-3.5 h-3.5 text-white" />}
                   </button>
                 ))}
-                <span className="font-mono text-xs font-bold text-slate-500 ml-1">
-                  {accentColor}
-                </span>
+                <label className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="color"
+                    value={accentColor}
+                    onChange={(e) => setAccentColor(e.target.value)}
+                    className="w-4 h-4 rounded border-0 bg-transparent cursor-pointer p-0"
+                  />
+                  <span className="font-mono">{accentColor}</span>
+                </label>
               </div>
             </div>
 
