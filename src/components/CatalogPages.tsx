@@ -123,6 +123,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
   const [categoryLinkCopied, setCategoryLinkCopied] = useState(false);
   const [isGridLoading, setIsGridLoading] = useState(false);
   const isFirstFilterMount = useRef(true);
+  const isFocusedCategory = selectedCategory !== 'all';
 
   const sliderRef = useRef<HTMLDivElement>(null);
 
@@ -319,6 +320,18 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
       ? null
       : liveCategories.find((c) => c.slug === selectedCategory) || null;
 
+  // Only show brands that actually appear in the active category when inside a focused category page
+  const scopedBrands = useMemo(() => {
+    if (!activeCategoryInfo) return liveBrands;
+    const catBrandSet = new Set(
+      catalogProducts
+        .filter((p) => p.category === activeCategoryInfo.slug)
+        .map((p) => p.brand)
+    );
+    const matching = liveBrands.filter((b) => catBrandSet.has(b.name));
+    return matching.length > 0 ? matching : liveBrands;
+  }, [activeCategoryInfo, catalogProducts, liveBrands]);
+
   // Build dynamic Sub-Categories showcase dock for the focused category (merging Admin sub-categories + any product-assigned sub-categories)
   const activeSubCategoryTiles = useMemo(() => {
     if (!activeCategoryInfo) return [];
@@ -432,25 +445,100 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
           }
         />
 
-        <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-6 py-10 sm:py-13">
-          <p
-            className={`text-[11px] font-bold uppercase tracking-widest mb-2 ${
-              isBlackFriday ? 'text-[#FACC15]' : 'text-blue-200'
-            }`}
-          >
-            {isBlackFriday ? 'Black Friday Directory' : 'Marketplace Directory'}
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight text-balance mb-2.5">
-            {searchQuery.trim()
-              ? `Search: "${searchQuery.trim()}"`
-              : activeCategoryInfo
-                ? activeSubCategoryObj
-                  ? `${activeCategoryInfo.name} · ${activeSubCategoryObj.name}`
-                  : activeCategoryInfo.name
-                : isBlackFriday
-                  ? 'Black Friday Categories'
-                  : 'Explore All Categories'}
-          </h1>
+        <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-6 py-7 sm:py-12">
+          {activeCategoryInfo && (
+            <div className="flex items-center justify-between gap-3 mb-4 sm:mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setSelectedSubCategory('all');
+                  onCategoryChange?.('all', 'all');
+                  setSelectedBrands([]);
+                  setActiveLetter(null);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                  isBlackFriday ? 'text-[#FACC15] hover:text-white' : 'text-blue-200 hover:text-white'
+                }`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>All Categories</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyCategoryLink}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-sm transition-colors cursor-pointer ${
+                  categoryLinkCopied
+                    ? 'bg-emerald-500/90 text-white'
+                    : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                }`}
+              >
+                {categoryLinkCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Share</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {activeCategoryInfo ? (
+            <div className="flex items-center gap-3.5 sm:gap-4 mb-2.5">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-white/15 ring-2 ring-white/25 shrink-0 shadow-md">
+                <ResilientImage
+                  src={activeSubCategoryObj?.image || activeCategoryInfo.image}
+                  alt={activeSubCategoryObj?.name || activeCategoryInfo.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="min-w-0">
+                <p
+                  className={`text-[10.5px] sm:text-[11px] font-bold uppercase tracking-widest mb-1 ${
+                    isBlackFriday ? 'text-[#FACC15]' : 'text-blue-200'
+                  }`}
+                >
+                  {activeSubCategoryObj
+                    ? `${activeCategoryInfo.name} · Section`
+                    : isBlackFriday
+                      ? 'Black Friday Department'
+                      : 'Official Department'}
+                </p>
+                <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white tracking-tight text-balance leading-tight">
+                  {searchQuery.trim()
+                    ? `Search: "${searchQuery.trim()}"`
+                    : activeSubCategoryObj
+                      ? activeSubCategoryObj.name
+                      : activeCategoryInfo.name}
+                </h1>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p
+                className={`text-[11px] font-bold uppercase tracking-widest mb-2 ${
+                  isBlackFriday ? 'text-[#FACC15]' : 'text-blue-200'
+                }`}
+              >
+                {isBlackFriday ? 'Black Friday Directory' : 'Marketplace Directory'}
+              </p>
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight text-balance mb-2.5">
+                {searchQuery.trim()
+                  ? `Search: "${searchQuery.trim()}"`
+                  : isBlackFriday
+                    ? 'Black Friday Categories'
+                    : 'Explore All Categories'}
+              </h1>
+            </>
+          )}
+
           <p className="text-xs sm:text-sm text-slate-200 max-w-xl leading-relaxed">
             {activeSubCategoryObj?.subtitle
               ? activeSubCategoryObj.subtitle
@@ -459,172 +547,164 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                 : 'Browse curated departments & sub-categories of factory-sealed laptops, studio audio, flagship phones, screens, batteries, and smart wearables.'}
           </p>
           <div
-            className={`mt-4 flex flex-wrap items-center gap-2 text-xs tabular-nums ${
+            className={`mt-3.5 flex flex-wrap items-center gap-2 text-[11px] sm:text-xs tabular-nums ${
               isBlackFriday ? 'text-zinc-300' : 'text-blue-100/90'
             }`}
           >
-            <span>{liveCategories.length} Departments</span>
+            {!activeCategoryInfo && (
+              <>
+                <span>{liveCategories.length} Departments</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <span>
+              {filtered.length} {filtered.length === 1 ? 'Product' : 'Products'}
+            </span>
             <span aria-hidden="true">·</span>
-            <span>{filtered.length} Matching Products</span>
+            <span>Official Warranty</span>
             <span aria-hidden="true">·</span>
-            <span>Payment on Delivery Available</span>
+            <span>Cash on Delivery</span>
           </div>
         </div>
       </section>
 
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-7 sm:py-9">
-        {/* Clean Slider Header */}
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-            Browse Departments
-          </h2>
+      <div className="max-w-[1360px] mx-auto px-3.5 sm:px-6 py-5 sm:py-8">
+        {/* ALL-CATEGORIES DIRECTORY STRIP (Hidden when viewing a dedicated single category page) */}
+        {!isFocusedCategory && (
+          <>
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                Browse Departments
+              </h2>
 
-          <div className="hidden sm:flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Slide categories left"
-              onClick={() => scrollSlider(-1)}
-              className="w-9 h-9 rounded-full bg-[#F4F8FF] hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyCategoryLink}
-              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
-                categoryLinkCopied
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-              }`}
-            >
-              {categoryLinkCopied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Link2 className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                  <span>Copy Link</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              aria-label="Slide categories right"
-              onClick={() => scrollSlider(1)}
-              className="w-9 h-9 rounded-full bg-[#F4F8FF] hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* REFINED EDITORIAL CATEGORY STRIP */}
-        <div
-          ref={sliderRef}
-          className="flex gap-3 overflow-x-auto py-1.5 px-0.5 mb-7 snap-x snap-mandatory scroll-smooth no-scrollbar"
-        >
-          {slideCategories.map((item) => {
-            const isActive = selectedCategory === item.slug;
-            const countLabel =
-              item.count === 1 ? '1 item' : `${item.count} items`;
-            return (
-              <button
-                key={item.slug}
-                type="button"
-                onClick={() => {
-                  setSelectedCategory(item.slug);
-                  setSelectedSubCategory('all');
-                  onCategoryChange?.(item.slug, 'all');
-                  setActiveLetter(null);
-                }}
-                className={`group shrink-0 w-[176px] sm:w-[196px] rounded-2xl p-2 text-left snap-start transition-all duration-200 cursor-pointer flex flex-col justify-between ${
-                  isActive
-                    ? 'bg-[#EFF6FF] ring-2 ring-[#1D4ED8] shadow-[0_12px_26px_-14px_rgba(29,78,216,0.4)]'
-                    : 'bg-white ring-1 ring-slate-200/85 hover:ring-[#1D4ED8]/45 hover:-translate-y-0.5 shadow-[0_6px_18px_-14px_rgba(15,23,42,0.14)]'
-                }`}
-              >
-                <div className="relative h-[74px] w-full rounded-xl overflow-hidden bg-[#F4F8FF] mb-2.5">
-                  {item.image ? (
-                    <ResilientImage
-                      src={item.image}
-                      alt={item.name}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
+              <div className="hidden sm:flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Slide categories left"
+                  onClick={() => scrollSlider(-1)}
+                  className="w-9 h-9 rounded-full bg-[#F4F8FF] hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyCategoryLink}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
+                    categoryLinkCopied
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  {categoryLinkCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Copied</span>
+                    </>
                   ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-[#1D4ED8] to-[#0B1F4D] flex items-center justify-center">
-                      <span className="font-display text-xs font-extrabold uppercase tracking-wider text-white/90">
-                        All
-                      </span>
-                    </div>
+                    <>
+                      <Link2 className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                      <span>Copy Link</span>
+                    </>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent" />
-                  <span className="absolute bottom-1.5 left-2 px-2 py-0.5 rounded-full bg-white/92 backdrop-blur-xs text-[10px] font-bold text-slate-800 tabular-nums shadow-2xs">
-                    {countLabel}
-                  </span>
-                  {isActive && (
-                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center shadow-xs">
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </span>
-                  )}
-                </div>
-                <div className="px-1 pb-0.5 flex items-center justify-between gap-1.5">
-                  <span
-                    className={`font-display text-xs sm:text-[13px] font-bold leading-snug truncate ${
-                      isActive ? 'text-[#1D4ED8]' : 'text-slate-900 group-hover:text-[#1D4ED8]'
+                </button>
+                <button
+                  type="button"
+                  aria-label="Slide categories right"
+                  onClick={() => scrollSlider(1)}
+                  className="w-9 h-9 rounded-full bg-[#F4F8FF] hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={sliderRef}
+              className="flex gap-3 overflow-x-auto py-1.5 px-0.5 mb-7 snap-x snap-mandatory scroll-smooth no-scrollbar"
+            >
+              {slideCategories.map((item) => {
+                const isActive = selectedCategory === item.slug;
+                const countLabel =
+                  item.count === 1 ? '1 item' : `${item.count} items`;
+                return (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(item.slug);
+                      setSelectedSubCategory('all');
+                      onCategoryChange?.(item.slug, 'all');
+                      setActiveLetter(null);
+                    }}
+                    className={`group shrink-0 w-[176px] sm:w-[196px] rounded-2xl p-2 text-left snap-start transition-all duration-200 cursor-pointer flex flex-col justify-between ${
+                      isActive
+                        ? 'bg-[#EFF6FF] ring-2 ring-[#1D4ED8] shadow-[0_12px_26px_-14px_rgba(29,78,216,0.4)]'
+                        : 'bg-white ring-1 ring-slate-200/85 hover:ring-[#1D4ED8]/45 hover:-translate-y-0.5 shadow-[0_6px_18px_-14px_rgba(15,23,42,0.14)]'
                     }`}
                   >
-                    {item.name}
-                  </span>
-                  <ArrowRight
-                    className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                      isActive ? 'text-[#1D4ED8]' : 'text-slate-400 group-hover:text-[#1D4ED8]'
-                    }`}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                    <div className="relative h-[74px] w-full rounded-xl overflow-hidden bg-[#F4F8FF] mb-2.5">
+                      {item.image ? (
+                        <ResilientImage
+                          src={item.image}
+                          alt={item.name}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-[#1D4ED8] to-[#0B1F4D] flex items-center justify-center">
+                          <span className="font-display text-xs font-extrabold uppercase tracking-wider text-white/90">
+                            All
+                          </span>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent" />
+                      <span className="absolute bottom-1.5 left-2 px-2 py-0.5 rounded-full bg-white/92 backdrop-blur-xs text-[10px] font-bold text-slate-800 tabular-nums shadow-2xs">
+                        {countLabel}
+                      </span>
+                      {isActive && (
+                        <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center shadow-xs">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-1 pb-0.5 flex items-center justify-between gap-1.5">
+                      <span
+                        className={`font-display text-xs sm:text-[13px] font-bold leading-snug truncate ${
+                          isActive ? 'text-[#1D4ED8]' : 'text-slate-900 group-hover:text-[#1D4ED8]'
+                        }`}
+                      >
+                        {item.name}
+                      </span>
+                      <ArrowRight
+                        className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                          isActive ? 'text-[#1D4ED8]' : 'text-slate-400 group-hover:text-[#1D4ED8]'
+                        }`}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
-        {/* INTERACTIVE SUB-CATEGORY VISUAL SHOWCASE DOCK (Smoothly unfurls when a Department with Sub-Categories is selected) */}
+        {/* FOCUSED SUB-CATEGORY STRIP (Sleek & compact on mobile, detailed showcase on larger screens) */}
         <AnimatePresence mode="wait">
           {activeCategoryInfo && activeSubCategoryTiles.length > 0 && (
             <motion.div
               key={`sub-dock-${activeCategoryInfo.slug}`}
-              initial={{ opacity: 0, y: -10 }}
+              initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-              className="mb-6 rounded-3xl bg-gradient-to-br from-[#F4F8FF] via-white to-[#EFF6FF] ring-1 ring-blue-200/75 shadow-[0_14px_34px_-18px_rgba(29,78,216,0.22)] p-4 sm:p-5"
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="mb-4 sm:mb-6"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-[#1D4ED8] text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <Layers className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-display text-sm sm:text-base font-extrabold text-slate-900">
-                        {activeCategoryInfo.name} Sub-Categories &amp; Parts
-                      </h3>
-                      <span className="px-2 py-0.5 rounded-full bg-blue-100/80 text-[#1D4ED8] text-[10px] font-extrabold uppercase tracking-wider">
-                        {activeSubCategoryTiles.length} Sections
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {activeSubCategoryObj
-                        ? `Showing ${activeSubCategoryObj.name}${
-                            activeSubCategoryObj.subtitle
-                              ? ` — ${activeSubCategoryObj.subtitle}`
-                              : ''
-                          }`
-                        : `Tap any part or sub-category below to filter ${activeCategoryInfo.name} instantly`}
-                    </p>
-                  </div>
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Layers className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+                  <h3 className="font-display text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                    {activeCategoryInfo.name} Sections
+                  </h3>
                 </div>
-
                 {selectedSubCategory !== 'all' && (
                   <button
                     type="button"
@@ -633,17 +713,16 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                       onCategoryChange?.(selectedCategory, 'all');
                       setActiveLetter(null);
                     }}
-                    className="inline-flex items-center gap-1 px-3 h-8 rounded-full bg-white hover:bg-blue-50 ring-1 ring-blue-200 text-xs font-bold text-[#1D4ED8] transition-colors cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full bg-[#F4F8FF] hover:bg-blue-100 text-[11px] font-bold text-[#1D4ED8] transition-colors cursor-pointer shrink-0"
                   >
                     <X className="w-3 h-3" />
-                    <span>All {activeCategoryInfo.name.split(' ')[0]}</span>
+                    <span>Show All</span>
                   </button>
                 )}
               </div>
 
-              {/* Horizontal Visual Sub-Category Showcase Tiles */}
-              <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 no-scrollbar snap-x">
-                {/* "All in Category" Tile */}
+              {/* Clean Horizontal Pill/Avatar Scroller */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1.5 no-scrollbar snap-x">
                 <button
                   type="button"
                   onClick={() => {
@@ -651,17 +730,15 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                     onCategoryChange?.(selectedCategory, 'all');
                     setActiveLetter(null);
                   }}
-                  className={`relative shrink-0 snap-start rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left transition-all cursor-pointer ${
+                  className={`shrink-0 snap-start rounded-full pl-1.5 pr-3.5 py-1.5 flex items-center gap-2 text-left transition-all cursor-pointer ${
                     selectedSubCategory === 'all'
-                      ? 'bg-[#1D4ED8] text-white shadow-[0_10px_24px_-10px_rgba(29,78,216,0.65)]'
-                      : 'bg-white hover:bg-blue-50/70 ring-1 ring-slate-200/85 hover:ring-[#1D4ED8]/40 text-slate-800'
+                      ? 'bg-[#1D4ED8] text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,0.65)]'
+                      : 'bg-[#F4F8FF] hover:bg-blue-50 ring-1 ring-slate-200/80 text-slate-800'
                   }`}
                 >
-                  <div
-                    className={`w-10 h-10 rounded-xl overflow-hidden shrink-0 ring-1 ${
-                      selectedSubCategory === 'all'
-                        ? 'ring-white/30 bg-white/15'
-                        : 'ring-slate-200/80 bg-[#F4F8FF]'
+                  <span
+                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden shrink-0 ring-1 ${
+                      selectedSubCategory === 'all' ? 'ring-white/35' : 'ring-slate-200 bg-white'
                     }`}
                   >
                     <ResilientImage
@@ -669,26 +746,12 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                       alt={activeCategoryInfo.name}
                       className="w-full h-full object-cover"
                     />
-                  </div>
-                  <div className="min-w-0 pr-1">
-                    <p
-                      className={`font-display text-xs font-extrabold whitespace-nowrap ${
-                        selectedSubCategory === 'all' ? 'text-white' : 'text-slate-900'
-                      }`}
-                    >
-                      All {activeCategoryInfo.name}
-                    </p>
-                    <p
-                      className={`text-[10.5px] font-semibold tabular-nums mt-0.5 ${
-                        selectedSubCategory === 'all' ? 'text-blue-100' : 'text-slate-500'
-                      }`}
-                    >
-                      {categoryCounts[activeCategoryInfo.slug] ?? 0} total items
-                    </p>
-                  </div>
+                  </span>
+                  <span className="font-display text-xs font-bold whitespace-nowrap">
+                    All ({categoryCounts[activeCategoryInfo.slug] ?? 0})
+                  </span>
                 </button>
 
-                {/* Individual Sub-Category Visual Tiles */}
                 {activeSubCategoryTiles.map((sub) => {
                   const isSubActive = selectedSubCategory === sub.slug;
                   return (
@@ -701,17 +764,15 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                         onCategoryChange?.(selectedCategory, next);
                         setActiveLetter(null);
                       }}
-                      className={`group/sub relative shrink-0 snap-start rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left transition-all cursor-pointer ${
+                      className={`group/sub shrink-0 snap-start rounded-full pl-1.5 pr-3.5 py-1.5 flex items-center gap-2 text-left transition-all cursor-pointer ${
                         isSubActive
-                          ? 'bg-[#1D4ED8] text-white shadow-[0_10px_24px_-10px_rgba(29,78,216,0.65)]'
-                          : 'bg-white hover:bg-blue-50/70 ring-1 ring-slate-200/85 hover:ring-[#1D4ED8]/45 text-slate-800 hover:-translate-y-0.5'
+                          ? 'bg-[#1D4ED8] text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,0.65)]'
+                          : 'bg-[#F4F8FF] hover:bg-blue-50 ring-1 ring-slate-200/80 hover:ring-[#1D4ED8]/45 text-slate-800'
                       }`}
                     >
-                      <div
-                        className={`w-10 h-10 rounded-xl overflow-hidden shrink-0 ring-1 ${
-                          isSubActive
-                            ? 'ring-white/35 bg-white/15'
-                            : 'ring-slate-200/80 bg-[#F4F8FF]'
+                      <span
+                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden shrink-0 ring-1 ${
+                          isSubActive ? 'ring-white/35' : 'ring-slate-200 bg-white'
                         }`}
                       >
                         <ResilientImage
@@ -719,39 +780,19 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                           alt={sub.name}
                           className="w-full h-full object-cover transition-transform duration-300 group-hover/sub:scale-108"
                         />
-                      </div>
-                      <div className="min-w-0 max-w-[175px]">
-                        <div className="flex items-center gap-1.5">
-                          <p
-                            className={`font-display text-xs font-extrabold truncate ${
-                              isSubActive
-                                ? 'text-white'
-                                : 'text-slate-900 group-hover/sub:text-[#1D4ED8]'
-                            }`}
-                          >
-                            {sub.name}
-                          </p>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums shrink-0 ${
-                              isSubActive
-                                ? 'bg-white/20 text-white'
-                                : sub.count > 0
-                                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                                  : 'bg-slate-100 text-slate-400'
-                            }`}
-                          >
-                            {sub.count}
-                          </span>
-                        </div>
-                        <p
-                          className={`text-[10.5px] truncate mt-0.5 ${
-                            isSubActive ? 'text-blue-100' : 'text-slate-400'
-                          }`}
-                        >
-                          {sub.subtitle ||
-                            (sub.count === 1 ? '1 verified item' : `${sub.count} verified items`)}
-                        </p>
-                      </div>
+                      </span>
+                      <span className="font-display text-xs font-bold whitespace-nowrap">
+                        {sub.name}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                          isSubActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-white text-[#1D4ED8]'
+                        }`}
+                      >
+                        {sub.count}
+                      </span>
                     </button>
                   );
                 })}
@@ -759,6 +800,40 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* QUICK SCOPED BRAND FILTER PILLS FOR THIS CATEGORY */}
+        {isFocusedCategory && scopedBrands.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 mb-4 no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setSelectedBrands([])}
+              className={`px-3 h-8 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                selectedBrands.length === 0
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white ring-1 ring-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              All Brands
+            </button>
+            {scopedBrands.map((brand) => {
+              const active = selectedBrands.includes(brand.name);
+              return (
+                <button
+                  key={brand.name}
+                  type="button"
+                  onClick={() => toggleBrand(brand.name)}
+                  className={`px-3 h-8 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#1D4ED8] text-white'
+                      : 'bg-white ring-1 ring-slate-200 text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8]'
+                  }`}
+                >
+                  {brand.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
       {/* CLEAN SETTINGS & FILTER BAR */}
       <div className="bg-[#F4F8FF] rounded-2xl p-3.5 sm:p-4 mb-6 space-y-4">
@@ -825,7 +900,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                 Brands
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {liveBrands.map((brand) => {
+                {scopedBrands.map((brand) => {
                   const active = selectedBrands.includes(brand.name);
                   return (
                     <button
@@ -918,8 +993,8 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
           </div>
         )}
 
-        {/* A–Z Letter Quick Jump Bar (Smooth-scrolls to letter while keeping ALL letters visible) */}
-        {sortBy === 'alpha' && activeLettersList.length > 0 && (
+        {/* A–Z Letter Quick Jump Bar (All-Categories Directory mode only) */}
+        {sortBy === 'alpha' && !isFocusedCategory && activeLettersList.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
             <button
               type="button"
@@ -994,6 +1069,21 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
               Reset Settings
             </button>
           </div>
+        </div>
+      ) : isFocusedCategory ? (
+        /* DEDICATED SINGLE-CATEGORY PRODUCT GRID (Clean 2-column mobile & up to 4-column desktop storefront) */
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+          {filtered.map((product) => (
+            <CatalogProductCard
+              key={product.id}
+              product={product}
+              isWishlisted={wishlistIds.includes(product.id)}
+              justAdded={justAddedId === product.id}
+              onAddToCart={onAddToCart}
+              onToggleWishlist={onToggleWishlist}
+              onOpenProduct={onOpenProduct}
+            />
+          ))}
         </div>
       ) : sortBy === 'alpha' && selectedCategory === 'all' ? (
         /* CLEAN EDITORIAL CATEGORY DIRECTORY (All categories flow cleanly with A–Z jump anchors, zero clunky letter boxes) */
@@ -1152,7 +1242,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
         </div>
       ) : (
         /* SORTED FLAT GRID (Price / Rating) */
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
           {filtered.map((product) => (
             <CatalogProductCard
               key={product.id}
