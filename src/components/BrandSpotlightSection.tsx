@@ -505,26 +505,52 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
             in Products Management and they will appear here automatically (2 per row).
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:gap-6">
+          <div className="grid grid-cols-2 gap-3.5 sm:gap-6">
             {displayedProducts.map((product) => {
               const wishlisted = wishlistIds.includes(product.id);
               const added = justAddedId === product.id;
               return (
                 <article
                   key={product.id}
-                  className={`group rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${
+                  style={
                     isBrandNative
-                      ? 'bg-white text-slate-900 ring-1 ring-white/20 shadow-[0_18px_38px_-18px_rgba(0,0,0,0.45)] hover:-translate-y-1'
-                      : theme.cardSurface
+                      ? {
+                          background: `linear-gradient(160deg, ${hexWithAlpha(
+                            brandPalette.darkHex,
+                            0.94
+                          )} 0%, ${hexWithAlpha(brandPalette.primaryHex, 0.38)} 100%)`,
+                          border: `1px solid ${hexWithAlpha(brandPalette.accentHex, 0.34)}`,
+                          boxShadow: `0 20px 42px -22px ${hexWithAlpha(
+                            brandPalette.darkHex,
+                            0.85
+                          )}, inset 0 1px 0 ${hexWithAlpha(brandPalette.accentHex, 0.22)}`,
+                        }
+                      : undefined
+                  }
+                  className={`group relative rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col justify-between transition-all duration-250 hover:-translate-y-1 ${
+                    isBrandNative ? 'text-white' : theme.cardSurface
                   }`}
                 >
+                  {isBrandNative && (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        background: `linear-gradient(90deg, ${brandPalette.accentHex}, ${brandPalette.primaryHex})`,
+                      }}
+                      className="h-1 w-full shrink-0"
+                    />
+                  )}
                   <div>
                     {/* Product Photography */}
                     <div
                       onClick={() => onOpenProduct(product)}
-                      style={isBrandNative ? { backgroundColor: brandPalette.tintHex } : undefined}
+                      style={
+                        isBrandNative
+                          ? { backgroundColor: hexWithAlpha(brandPalette.accentHex, 0.12) }
+                          : undefined
+                      }
                       className={`relative aspect-square sm:aspect-[4/3] overflow-hidden cursor-pointer ${
-                        isBrandNative ? '' : theme.imageFrame
+                        isBrandNative ? 'm-2 sm:m-3 rounded-xl sm:rounded-2xl ring-1 ring-white/15' : theme.imageFrame
                       }`}
                     >
                       <ResilientImage
@@ -537,7 +563,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                         <span
                           style={isBrandNative ? { backgroundColor: brandPalette.primaryHex } : undefined}
                           className={`absolute top-2.5 left-2.5 z-10 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md tabular-nums shadow-xs ${
-                            isBrandNative ? '' : 'bg-[#1D4ED8]'
+                            isBrandNative ? 'ring-1 ring-white/25' : 'bg-[#1D4ED8]'
                           }`}
                         >
                           -{product.discountPercent}%
@@ -546,7 +572,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                         <span
                           style={isBrandNative ? { backgroundColor: brandPalette.primaryHex } : undefined}
                           className={`absolute top-2.5 left-2.5 z-10 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs ${
-                            isBrandNative ? '' : 'bg-[#2563EB]'
+                            isBrandNative ? 'ring-1 ring-white/25' : 'bg-[#2563EB]'
                           }`}
                         >
                           New
@@ -561,7 +587,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                             onQuickView(product);
                           }}
                           aria-label={`Quick view ${product.name}`}
-                          className="hidden sm:flex w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-600 hover:text-slate-900 backdrop-blur-xs items-center justify-center transition-colors shadow-xs cursor-pointer"
+                          className="hidden sm:flex w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-900 backdrop-blur-xs items-center justify-center transition-colors shadow-xs cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
@@ -575,7 +601,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                           className={`w-8 h-8 rounded-full backdrop-blur-xs flex items-center justify-center transition-colors shadow-xs cursor-pointer ${
                             wishlisted
                               ? 'bg-rose-50 text-[#E11D48]'
-                              : 'bg-white/90 hover:bg-white text-slate-600 hover:text-[#E11D48]'
+                              : 'bg-white/90 hover:bg-white text-slate-700 hover:text-[#E11D48]'
                           }`}
                         >
                           <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-current' : ''}`} />
@@ -584,16 +610,16 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                     </div>
 
                     {/* Product Info */}
-                    <div className="p-3.5 sm:p-5 pb-2 sm:pb-3">
+                    <div className="px-3.5 sm:px-5 pt-1 sm:pt-1.5 pb-2 sm:pb-3">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
                         <span
-                          style={isBrandNative ? { color: brandPalette.primaryHex } : undefined}
-                          className={`truncate font-semibold ${isBrandNative ? '' : theme.cardMeta}`}
+                          style={isBrandNative ? { color: brandPalette.accentHex } : undefined}
+                          className={`truncate font-bold ${isBrandNative ? '' : theme.cardMeta}`}
                         >
                           {product.brand} · {product.categoryName}
                         </span>
                         {product.reviewCount > 0 && product.rating > 0 && (
-                          <span className="hidden sm:inline-flex items-center gap-1 text-amber-500 font-semibold tabular-nums shrink-0">
+                          <span className="hidden sm:inline-flex items-center gap-1 text-amber-400 font-semibold tabular-nums shrink-0">
                             <Star className="w-3 h-3 fill-current" />
                             <span>{product.rating.toFixed(1)}</span>
                           </span>
@@ -607,7 +633,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       >
                         <h4
                           className={`font-display text-sm sm:text-base lg:text-lg font-bold leading-snug line-clamp-1 transition-colors ${
-                            isBrandNative ? 'text-slate-900' : theme.cardTitle
+                            isBrandNative ? 'text-white group-hover:text-white/90' : theme.cardTitle
                           }`}
                         >
                           {product.name}
@@ -616,7 +642,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
 
                       <p
                         className={`text-[11px] sm:text-xs mt-1 line-clamp-1 ${
-                          isBrandNative ? 'text-slate-500' : theme.cardMeta
+                          isBrandNative ? 'text-white/75' : theme.cardMeta
                         }`}
                       >
                         {product.keySpec || product.shortDesc}
@@ -625,10 +651,14 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                   </div>
 
                   {/* Price & Add to Cart */}
-                  <div className="p-3.5 sm:p-5 pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div
+                    className={`p-3.5 sm:p-5 pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                      isBrandNative ? 'border-t border-white/10 mt-1' : ''
+                    }`}
+                  >
                     <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
                       <span
-                        style={isBrandNative ? { color: brandPalette.primaryHex } : undefined}
+                        style={isBrandNative ? { color: brandPalette.accentHex } : undefined}
                         className={`font-display text-sm sm:text-lg font-extrabold tabular-nums ${
                           isBrandNative ? '' : theme.priceColor
                         }`}
@@ -638,7 +668,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       {product.originalPrice && (
                         <span
                           className={`text-[11px] sm:text-xs line-through tabular-nums ${
-                            isBrandNative ? 'text-slate-400' : theme.strikeColor
+                            isBrandNative ? 'text-white/45' : theme.strikeColor
                           }`}
                         >
                           {formatFCFA(product.originalPrice)}
@@ -651,6 +681,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       onClick={() => onAddToCart(product)}
                       accentHex={isBrandNative ? brandPalette.primaryHex : undefined}
                       size="sm"
+                      className={isBrandNative ? 'w-full sm:w-auto ring-1 ring-white/25' : ''}
                     />
                   </div>
                 </article>

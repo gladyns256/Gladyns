@@ -33,6 +33,7 @@ import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from '
 import { CustomSelect } from './CustomSelect';
 import { copyTextToClipboard, getShareableStorefrontUrl } from '../utils/urlRouting';
 import { ShareLinkButton } from './ShareLinkButton';
+import { hexWithAlpha, resolveBrandSignaturePalette } from '../utils/brandThemes';
 import { formatFCFA } from '../utils/marketplaceStorage';
 import { ProductGridSkeleton } from './StorefrontSkeletons';
 
@@ -1738,6 +1739,14 @@ export const BrandStorefrontPage: React.FC<BrandStorefrontProps> = ({
 
   const [brandLinkCopied, setBrandLinkCopied] = useState(false);
 
+  const brandPalette = useMemo(
+    () =>
+      resolveBrandSignaturePalette(brand.name, {
+        brandAccentColor: brand.accentColor,
+      }),
+    [brand.name, brand.accentColor]
+  );
+
   const handleCopyBrandLink = async () => {
     const url = getShareableStorefrontUrl({ view: 'brand-store', brand: brand.name });
     const ok = await copyTextToClipboard(url);
@@ -1749,13 +1758,33 @@ export const BrandStorefrontPage: React.FC<BrandStorefrontProps> = ({
 
   return (
     <div>
-      {/* Full-Bleed Edge-to-Edge Brand Hero Banner (Flip-3D transition) */}
-      <section className="relative w-full overflow-hidden bg-[#0B1F4D] text-white">
+      {/* Full-Bleed Edge-to-Edge Brand Hero Banner (Flip-3D transition + Signature Brand Color) */}
+      <section
+        style={{ backgroundColor: brandPalette.darkHex }}
+        className="relative w-full overflow-hidden text-white"
+      >
+        <div
+          aria-hidden="true"
+          style={{
+            background: `linear-gradient(90deg, ${brandPalette.accentHex}, ${brandPalette.primaryHex})`,
+          }}
+          className="h-1 w-full relative z-20"
+        />
         <HeroBackdropSlider
           images={brandStoreHeroImages}
           transitionStyle="flip-3d"
           intervalMs={4800}
-          scrimClassName="bg-gradient-to-r from-[#0B1F4D]/68 via-[#1E3A8A]/30 to-transparent"
+          scrimClassName="bg-black/45"
+        />
+        <div
+          aria-hidden="true"
+          style={{
+            background: `linear-gradient(90deg, ${hexWithAlpha(
+              brandPalette.darkHex,
+              0.9
+            )} 0%, ${hexWithAlpha(brandPalette.primaryHex, 0.45)} 55%, transparent 100%)`,
+          }}
+          className="absolute inset-0 pointer-events-none"
         />
         <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-6 py-9 sm:py-12">
           <div className="flex items-center justify-between gap-3 mb-5">
@@ -1806,51 +1835,75 @@ export const BrandStorefrontPage: React.FC<BrandStorefrontProps> = ({
         </div>
       </section>
 
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8">
-        {/* Category Filter Tabs inside Brand Storefront */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-2 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setCatFilter('all')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                catFilter === 'all'
-                  ? 'bg-[#1D4ED8] text-white'
-                  : 'bg-[#F4F8FF] text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              All {brand.name} ({catalogProducts.filter((p) => p.brand === brand.name).length})
-            </button>
-            {availableCats.map((cat) => (
+      <section
+        style={{
+          background: `linear-gradient(180deg, ${brandPalette.darkHex} 0%, ${hexWithAlpha(
+            brandPalette.primaryHex,
+            0.16
+          )} 36%, #ffffff 100%)`,
+        }}
+        className="w-full py-8"
+      >
+        <div className="max-w-[1360px] mx-auto px-3.5 sm:px-6">
+          {/* Category Filter Tabs inside Brand Storefront */}
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
               <button
-                key={cat.slug}
                 type="button"
-                onClick={() => setCatFilter(cat.slug)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                  catFilter === cat.slug
-                    ? 'bg-[#1D4ED8] text-white'
-                    : 'bg-[#F4F8FF] text-slate-700 hover:bg-slate-100'
+                onClick={() => setCatFilter('all')}
+                style={
+                  catFilter === 'all'
+                    ? { backgroundColor: brandPalette.primaryHex }
+                    : undefined
+                }
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                  catFilter === 'all'
+                    ? 'text-white shadow-sm ring-1 ring-white/25'
+                    : 'bg-white/12 text-white hover:bg-white/20 ring-1 ring-white/15'
                 }`}
               >
-                {cat.name}
+                All {brand.name} ({catalogProducts.filter((p) => p.brand === brand.name).length})
               </button>
+              {availableCats.map((cat) => (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => setCatFilter(cat.slug)}
+                  style={
+                    catFilter === cat.slug
+                      ? { backgroundColor: brandPalette.primaryHex }
+                      : undefined
+                  }
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                    catFilter === cat.slug
+                      ? 'text-white shadow-sm ring-1 ring-white/25'
+                      : 'bg-white/12 text-white hover:bg-white/20 ring-1 ring-white/15'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {brandProducts.map((product) => (
+              <CatalogProductCard
+                key={product.id}
+                product={product}
+                brandTheme={brandPalette}
+                isWishlisted={wishlistIds.includes(product.id)}
+                justAdded={justAddedId === product.id}
+                onAddToCart={onAddToCart}
+                onToggleWishlist={onToggleWishlist}
+                onOpenProduct={onOpenProduct}
+              />
             ))}
           </div>
         </div>
+      </section>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-          {brandProducts.map((product) => (
-            <CatalogProductCard
-              key={product.id}
-              product={product}
-              isWishlisted={wishlistIds.includes(product.id)}
-              justAdded={justAddedId === product.id}
-              onAddToCart={onAddToCart}
-              onToggleWishlist={onToggleWishlist}
-              onOpenProduct={onOpenProduct}
-            />
-          ))}
-        </div>
+      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 pb-8">
 
         {/* More to Love — 24 Products Across Other Brands */}
         {brandMoreToLove.length > 0 && (

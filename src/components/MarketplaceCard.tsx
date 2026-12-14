@@ -4,6 +4,7 @@ import { Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { AddToCartButton } from './AddToCartButton';
 import { formatFCFA } from '../utils/marketplaceStorage';
+import { BrandSignaturePalette, hexWithAlpha } from '../utils/brandThemes';
 
 interface CardBaseProps {
   product: Product;
@@ -13,6 +14,7 @@ interface CardBaseProps {
   onToggleWishlist: (productId: string) => void;
   onOpenProduct: (product: Product) => void;
   onQuickView?: (product: Product) => void;
+  brandTheme?: BrandSignaturePalette;
 }
 
 export const HotDealCard: React.FC<CardBaseProps> = ({
@@ -193,22 +195,61 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
   onAddToCart,
   onToggleWishlist,
   onOpenProduct,
+  brandTheme,
 }) => (
-  <article className="group flex flex-col justify-between transition-all duration-300 hover:-translate-y-1">
+  <article
+    style={
+      brandTheme
+        ? {
+            background: `linear-gradient(160deg, ${hexWithAlpha(brandTheme.darkHex, 0.94)} 0%, ${hexWithAlpha(
+              brandTheme.primaryHex,
+              0.36
+            )} 100%)`,
+            border: `1px solid ${hexWithAlpha(brandTheme.accentHex, 0.34)}`,
+            boxShadow: `0 18px 34px -20px ${hexWithAlpha(brandTheme.darkHex, 0.78)}`,
+          }
+        : undefined
+    }
+    className={`group flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 ${
+      brandTheme ? 'rounded-2xl sm:rounded-3xl p-2.5 sm:p-3 text-white overflow-hidden' : ''
+    }`}
+  >
     <div>
-      <div className="relative aspect-square rounded-2xl bg-[#F4F8FF]/70 ring-1 ring-blue-100/80 overflow-hidden mb-3.5">
+      <div
+        style={
+          brandTheme ? { backgroundColor: hexWithAlpha(brandTheme.accentHex, 0.12) } : undefined
+        }
+        className={`relative aspect-square rounded-2xl overflow-hidden mb-3.5 ${
+          brandTheme ? 'ring-1 ring-white/15' : 'bg-[#F4F8FF]/70 ring-1 ring-blue-100/80'
+        }`}
+      >
         {product.allocation === 'hot_deal' || product.isHotDeal ? (
-          <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#2563EB] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums">
+          <span
+            style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
+            className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums ${
+              brandTheme ? 'ring-1 ring-white/25' : 'bg-[#2563EB]'
+            }`}
+          >
             <Flame className="w-2.5 h-2.5 shrink-0" />
             <span>{product.discountPercent ? `-${product.discountPercent}%` : 'Deal'}</span>
           </span>
         ) : product.allocation === 'new_arrival' || product.isNewArrival ? (
-          <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#1D4ED8] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs">
+          <span
+            style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
+            className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs ${
+              brandTheme ? 'ring-1 ring-white/25' : 'bg-[#1D4ED8]'
+            }`}
+          >
             <Sparkles className="w-2.5 h-2.5 shrink-0" />
             <span>New</span>
           </span>
         ) : product.allocation === 'featured' || product.isFeatured ? (
-          <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-blue-600 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs">
+          <span
+            style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
+            className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs ${
+              brandTheme ? 'ring-1 ring-white/25' : 'bg-blue-600'
+            }`}
+          >
             <Star className="w-2.5 h-2.5 shrink-0" />
             <span>Top</span>
           </span>
@@ -240,7 +281,10 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
       </div>
 
       <div className="px-1">
-        <p className="text-[11px] font-medium text-slate-400 truncate">
+        <p
+          style={brandTheme ? { color: brandTheme.accentHex } : undefined}
+          className={`text-[11px] font-medium truncate ${brandTheme ? 'font-bold' : 'text-slate-400'}`}
+        >
           {product.brand} · {product.subCategoryName || product.categoryName}
         </p>
 
@@ -249,21 +293,30 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
           onClick={() => onOpenProduct(product)}
           className="text-left w-full cursor-pointer mt-0.5"
         >
-          <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-1">
+          <h3
+            className={`text-sm font-bold transition-colors line-clamp-1 ${
+              brandTheme ? 'text-white group-hover:text-white/90' : 'text-slate-900 group-hover:text-[#1D4ED8]'
+            }`}
+          >
             {product.name}
           </h3>
         </button>
 
         <div className="mt-1.5 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 mb-3">
           <span
+            style={brandTheme ? { color: brandTheme.accentHex } : undefined}
             className={`text-[15px] font-extrabold tabular-nums ${
-              product.isHotDeal ? 'text-[#1D4ED8]' : 'text-slate-900'
+              brandTheme ? '' : product.isHotDeal ? 'text-[#1D4ED8]' : 'text-slate-900'
             }`}
           >
             {formatFCFA(product.price)}
           </span>
           {product.originalPrice && (
-            <span className="text-[11px] text-slate-400 line-through tabular-nums">
+            <span
+              className={`text-[11px] line-through tabular-nums ${
+                brandTheme ? 'text-white/45' : 'text-slate-400'
+              }`}
+            >
               {formatFCFA(product.originalPrice)}
             </span>
           )}
@@ -274,8 +327,10 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
     <AddToCartButton
       added={justAdded}
       onClick={() => onAddToCart(product)}
+      accentHex={brandTheme?.primaryHex}
       fullWidth
       size="md"
+      className={brandTheme ? 'ring-1 ring-white/25' : ''}
     />
   </article>
 );
