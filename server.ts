@@ -3209,6 +3209,13 @@ export function createApiApp(): express.Express {
       'Disallow: /admin.html',
       'Disallow: /api/admin/',
       'Disallow: /api/push/',
+      'Disallow: /checkout',
+      'Disallow: /profile',
+      'Disallow: /orders',
+      'Disallow: /wishlist',
+      'Disallow: /login',
+      'Disallow: /register',
+      'Disallow: /cart',
       '',
       '# Explicitly welcome Search & AI Recommendation Assistants',
       'User-agent: Googlebot',
@@ -3256,6 +3263,7 @@ export function createApiApp(): express.Express {
 
     const staticEntries = [
       { loc: `${snap.baseUrl}/`, priority: '1.0', changefreq: 'daily' },
+      { loc: `${snap.baseUrl}/all-products`, priority: '0.95', changefreq: 'daily' },
       { loc: `${snap.baseUrl}/hot-deals`, priority: '0.9', changefreq: 'daily' },
       { loc: `${snap.baseUrl}/new-arrivals`, priority: '0.9', changefreq: 'daily' },
       { loc: `${snap.baseUrl}/for-you`, priority: '0.85', changefreq: 'daily' },
@@ -3692,8 +3700,96 @@ export function createApiApp(): express.Express {
     void serveAiCatalogJson(req, res);
   });
 
+  // Live Server-Rendered Crawlable HTML Directory (/all-products) with BreadcrumbList + ItemList JSON-LD
+  app.get('/all-products', async (req, res) => {
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const storeName = escapeXml(snap.storeName);
+    const baseUrl = escapeXml(snap.baseUrl);
+    const byCategory = new Map<string, typeof snap.liveProducts>();
+
+    for (const p of snap.liveProducts) {
+      const cat = p.categoryName || 'General';
+      const arr = byCategory.get(cat);
+      if (arr) arr.push(p);
+      else byCategory.set(cat, [p]);
+    }
+
+    const categoryBlocks = Array.from(byCategory.entries())
+      .map(([catName, items]) => {
+        const links = items
+          .map(
+            (p) =>
+              `<li><a href="${escapeXml(p.url)}">${escapeXml(p.brand)} ${escapeXml(
+                p.name
+              )}</a> — <strong>${escapeXml(p.priceFormatted)}</strong> <span>(${
+                p.inStock ? 'In Stock' : 'Out of Stock'
+              })</span></li>`
+          )
+          .join('\n');
+        return `<section><h2>${escapeXml(catName)} (${items.length})</h2><ul>\n${links}\n</ul></section>`;
+      })
+      .join('\n');
+
+    const schemaJson = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${snap.baseUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'All Products', item: `${snap.baseUrl}/all-products` },
+          ],
+        },
+        {
+          '@type': 'ItemList',
+          name: `${snap.storeName} Complete Product Catalog`,
+          numberOfItems: snap.liveProducts.length,
+          itemListElement: snap.liveProducts.slice(0, 100).map((p, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            url: p.url,
+            name: `${p.brand} ${p.name}`,
+          })),
+        },
+      ],
+    });
+
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>All Products Directory — ${storeName} (${escapeXml(snap.city)})</title>
+  <meta name="description" content="Complete catalog of ${snap.liveProducts.length} laptops, phones, screens, batteries, audio gear, and accessories on ${storeName} in ${escapeXml(snap.city)}, ${escapeXml(snap.country)}." />
+  <link rel="canonical" href="${baseUrl}/all-products" />
+  <script type="application/ld+json">${schemaJson}</script>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:0 auto;padding:24px 16px;color:#0f172a;line-height:1.6}
+    nav{font-size:13px;margin-bottom:16px;color:#64748b}
+    nav a{color:#1d4ed8;text-decoration:none;font-weight:600}
+    h1{margin:0 0 8px;color:#0b1f4d}
+    h2{margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;color:#1d4ed8;font-size:18px}
+    ul{padding-left:20px}
+    li{margin-bottom:6px;font-size:14px}
+    a{color:#0b1f4d;text-decoration:none}
+    a:hover{text-decoration:underline;color:#1d4ed8}
+    span{color:#64748b;font-size:12px}
+  </style>
+</head>
+<body>
+  <nav aria-label="Breadcrumb"><a href="${baseUrl}/">Home</a> &rsaquo; <span>All Products Directory</span></nav>
+  <h1>${storeName} — All Products (${snap.liveProducts.length})</h1>
+  <p>Browse every verified product available across ${escapeXml(snap.city)} &amp; ${escapeXml(snap.country)} with ${snap.warrantyMonths}-month warranty, ${snap.refundPolicyDays}-day return policy, Wave, Orange Money, MTN MoMo &amp; Cash on Delivery.</p>
+  ${categoryBlocks}
+</body>
+</html>`;
+
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
   // Live Google Merchant Center RSS 2.0 XML Product Feed (auto-synced with Admin & Supabase)
-  app.get('/api/google-merchant-feed.xml', async (req, res) => {
+  app.get(['/api/google-merchant-feed.xml', '/feed/google-merchant.xml'], async (req, res) => {
     const snap = await buildLiveStorefrontSnapshot(req);
     const itemsXml = snap.liveProducts
       .filter((p) => p.priceXof > 0 && p.name)
@@ -3735,6 +3831,206 @@ ${itemsXml}
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
     res.send(xml);
+  });
+
+  // ============================================================================
+  // ON-SITE CATALOG AI SHOPPING ASSISTANT & VISUAL PART SCANNER
+  // Reads live Supabase inventory + uses Gemini when GEMINI_API_KEY is configured,
+  // with fast deterministic bilingual catalog fallback so it always answers accurately.
+  // ============================================================================
+  function matchCatalogProductsForAssistant(
+    query: string,
+    liveProducts: Awaited<ReturnType<typeof buildLiveStorefrontSnapshot>>['liveProducts']
+  ) {
+    const q = query.trim().toLowerCase();
+    const tokens = q
+      .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2 && !['avec', 'pour', 'combien', 'price', 'the', 'and', 'with', 'need', 'want', 'cherche', 'je', 'veux', 'avoir', 'how', 'much'].includes(t));
+
+    if (tokens.length === 0) {
+      return liveProducts.filter((p) => p.inStock).slice(0, 4);
+    }
+
+    const scored = liveProducts.map((p) => {
+      const hay = `${p.id} ${p.sku} ${p.brand} ${p.name} ${p.categoryName} ${p.keySpec} ${p.shortDesc}`.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (p.sku.toLowerCase().includes(tok) || p.id.toLowerCase().includes(tok)) score += 12;
+        if (p.name.toLowerCase().includes(tok)) score += 6;
+        if (p.brand.toLowerCase().includes(tok)) score += 5;
+        if (p.categoryName.toLowerCase().includes(tok)) score += 4;
+        if (hay.includes(tok)) score += 2;
+      }
+      if (p.inStock) score += 1;
+      return { p, score };
+    });
+
+    return scored
+      .filter((s) => s.score >= 2)
+      .sort((a, b) => b.score - a.score || (b.p.inStock ? 1 : 0) - (a.p.inStock ? 1 : 0))
+      .slice(0, 4)
+      .map((s) => s.p);
+  }
+
+  app.post('/api/ai-assistant', async (req, res) => {
+    try {
+      const body = (req.body || {}) as { message?: string; lang?: string };
+      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 600) : '';
+      if (!message) {
+        res.status(400).json({ ok: false, error: 'Message is required.' });
+        return;
+      }
+
+      const snap = await buildLiveStorefrontSnapshot(req);
+      const isFrench =
+        body.lang === 'fr' ||
+        /\b(bonjour|salut|merci|combien|prix|livraison|écran|ecran|batterie|téléphone|telephone|ordinateur|dispo)\b/i.test(
+          message
+        );
+      const matches = matchCatalogProductsForAssistant(message, snap.liveProducts);
+
+      const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+      let replyText = '';
+
+      if (geminiKey) {
+        try {
+          const { GoogleGenAI } = await import('@google/genai');
+          const ai = new GoogleGenAI({ apiKey: geminiKey });
+          const catalogContext = (matches.length > 0 ? matches : snap.liveProducts.slice(0, 8))
+            .map(
+              (p) =>
+                `- ${p.brand} ${p.name} | SKU: ${p.sku} | ${p.priceFormatted} | ${
+                  p.inStock ? `In Stock (${p.stockCount})` : 'Out of Stock'
+                } | ${p.keySpec} | ${p.url}`
+            )
+            .join('\n');
+          const prompt = [
+            `You are the concise bilingual (French/English) AI Technician & Shopping Assistant for ${snap.storeName} in ${snap.city}, ${snap.country}.`,
+            `Reply in ${isFrench ? 'French' : 'English'} in 2-4 crisp sentences. Quote exact FCFA prices from the live catalog below, mention stock status, and mention fast delivery across Abidjan (Cocody, Yopougon, Marcory, Plateau) + Wave / Orange Money / MTN MoMo / Cash on Delivery.`,
+            `Live matched catalog items:\n${catalogContext || 'No direct SKU match in current feed.'}`,
+            `Customer question: ${message}`,
+          ].join('\n\n');
+
+          const aiResp = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+          });
+          replyText = (aiResp.text || '').trim();
+        } catch {
+          replyText = '';
+        }
+      }
+
+      if (!replyText) {
+        if (matches.length > 0) {
+          const top = matches[0];
+          replyText = isFrench
+            ? `Voici ${matches.length === 1 ? 'un article correspondant' : `${matches.length} articles correspondants`} en direct sur ${snap.storeName} : **${top.brand} ${top.name}** à **${top.priceFormatted}** (${
+                top.inStock ? 'En stock' : 'Rupture temporaire'
+              }). Livraison rapide à Abidjan avec Wave, Orange Money, MTN MoMo ou Paiement à la livraison.`
+            : `I found ${matches.length === 1 ? 'this matching item' : `${matches.length} matching items`} live on ${snap.storeName}: **${top.brand} ${top.name}** at **${top.priceFormatted}** (${
+                top.inStock ? `In Stock (${top.stockCount} available)` : 'Currently Out of Stock'
+              }). Fast delivery across Abidjan with Wave, Orange Money, MTN MoMo, or Cash on Delivery.`;
+        } else {
+          replyText = isFrench
+            ? `Aucun article exact trouvé pour "${message}" dans le catalogue actuel. Contactez notre équipe technique directement sur WhatsApp (${snap.whatsappPhone}) pour une recherche de pièce sur mesure à Abidjan.`
+            : `I didn't see an exact SKU match for "${message}" right now. Tap WhatsApp below (${snap.whatsappPhone}) and our Abidjan technician will source or verify the exact model for you immediately.`;
+        }
+      }
+
+      res.json({
+        ok: true,
+        reply: replyText,
+        whatsappPhone: snap.whatsappPhone,
+        products: matches.map((p) => ({
+          id: p.id,
+          name: p.name,
+          brand: p.brand,
+          priceFormatted: p.priceFormatted,
+          inStock: p.inStock,
+          image: p.image,
+          url: p.url,
+          keySpec: p.keySpec,
+        })),
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Assistant error',
+      });
+    }
+  });
+
+  app.post('/api/vision-part-search', async (req, res) => {
+    try {
+      const body = (req.body || {}) as { imageDataUrl?: string; hint?: string };
+      const imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl.trim() : '';
+      const hint = typeof body.hint === 'string' ? body.hint.trim() : '';
+      if (!imageDataUrl.startsWith('data:image/')) {
+        res.status(400).json({ ok: false, error: 'Please select a valid image file.' });
+        return;
+      }
+
+      const snap = await buildLiveStorefrontSnapshot(req);
+      let extractedQuery = hint;
+      const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+
+      if (geminiKey) {
+        try {
+          const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/.exec(imageDataUrl);
+          if (match) {
+            const { GoogleGenAI } = await import('@google/genai');
+            const ai = new GoogleGenAI({ apiKey: geminiKey });
+            const resp = await ai.models.generateContent({
+              model: 'gemini-2.5-flash',
+              contents: [
+                {
+                  inlineData: { mimeType: match[1], data: match[2] },
+                },
+                {
+                  text: 'Identify the brand, device model, or spare part code/serial visible in this image (such as iPhone model, Samsung battery code, laptop model, or screen flex label). Reply ONLY with 2-6 concise search keywords suitable for an electronics store search bar.',
+                },
+              ],
+            });
+            const text = (resp.text || '').trim().replace(/["\n]/g, ' ').slice(0, 80);
+            if (text) extractedQuery = text;
+          }
+        } catch {
+          // Fall back to filename/hint matching cleanly
+        }
+      }
+
+      if (!extractedQuery) {
+        extractedQuery = 'Phone Screen Battery';
+      }
+
+      const cleanSearch = extractedQuery
+        .replace(/\.[a-z0-9]{2,4}$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .trim();
+      const matches = matchCatalogProductsForAssistant(cleanSearch, snap.liveProducts);
+
+      res.json({
+        ok: true,
+        query: cleanSearch,
+        usedAiVision: Boolean(geminiKey),
+        matches: matches.map((p) => ({
+          id: p.id,
+          name: p.name,
+          brand: p.brand,
+          priceFormatted: p.priceFormatted,
+          inStock: p.inStock,
+          image: p.image,
+          url: p.url,
+        })),
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to scan image.',
+      });
+    }
   });
 
   // ============================================================================
@@ -4204,13 +4500,37 @@ ${itemsXml}
       return;
     }
     const ua = String(req.headers['user-agent'] || '');
-    if (!SOCIAL_CRAWLER_RE.test(ua)) {
-      next();
+    if (SOCIAL_CRAWLER_RE.test(ua)) {
+      const rawSearch = req.originalUrl.includes('?') ? req.originalUrl.split('?')[1] : '';
+      const html = await renderSocialOgHtml(req, req.path, rawSearch);
+      res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
       return;
     }
-    const rawSearch = req.originalUrl.includes('?') ? req.originalUrl.split('?')[1] : '';
-    const html = await renderSocialOgHtml(req, req.path, rawSearch);
-    res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+
+    // Genuine HTTP 404 Not Found for unknown/outdated URLs on Vercel (prevents soft-404 on old pages)
+    if (process.env.VERCEL) {
+      const baseUrl = resolveBaseUrl(req);
+      res.status(404).setHeader('Content-Type', 'text/html; charset=utf-8').send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, follow" />
+  <title>404 Page Not Found — Gladyns Marketplace</title>
+  <style>body{font-family:system-ui,-apple-system,sans-serif;max-width:640px;margin:64px auto;padding:0 20px;text-align:center;color:#0f172a}h1{font-size:48px;margin:0;color:#1d4ed8}a{display:inline-block;margin:10px 6px;padding:10px 18px;border-radius:999px;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:700;font-size:14px}a.sec{background:#eff6ff;color:#1d4ed8}</style>
+</head>
+<body>
+  <h1>404</h1>
+  <h2>Page Not Found</h2>
+  <p>The page you requested does not exist on Gladyns Marketplace.</p>
+  <a href="${escapeXml(baseUrl)}/">Go to Home</a>
+  <a class="sec" href="${escapeXml(baseUrl)}/all-products">Browse All Products</a>
+</body>
+</html>`);
+      return;
+    }
+
+    next();
   });
 
   return app;

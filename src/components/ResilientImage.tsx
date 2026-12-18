@@ -8,6 +8,7 @@ interface ResilientImageProps {
   className?: string;
   fallbackLabel?: string;
   darkFallback?: boolean;
+  priority?: boolean;
 }
 
 export const ResilientImage: React.FC<ResilientImageProps> = ({
@@ -16,6 +17,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
   className = '',
   fallbackLabel,
   darkFallback = false,
+  priority = false,
 }) => {
   const resolvedSrc = resolveCloudinaryAsset(src);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -56,6 +58,8 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
       ref={imgRef}
       src={resolvedSrc}
       alt={alt}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
       referrerPolicy="no-referrer"
       onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}

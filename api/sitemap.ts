@@ -2,11 +2,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 import { BRANDS, CATEGORIES, PRODUCTS, UNAVAILABLE_PRODUCTS } from '../src/data/marketplace.js';
 
-const SITE_URL = (process.env.SITE_BASE_URL || 'https://www.gladyns.store').replace(/\/+$/, '');
+const SITE_URL = (process.env.SITE_BASE_URL || 'https://gladyns.store').replace(/\/+$/, '');
 const STATE_TABLE = 'gladyns_store_state';
 
 const STATIC_PAGES = [
   { path: '/', changefreq: 'daily', priority: '1.0' },
+  { path: '/all-products', changefreq: 'daily', priority: '0.95' },
   { path: '/hot-deals', changefreq: 'daily', priority: '0.9' },
   { path: '/new-arrivals', changefreq: 'daily', priority: '0.9' },
   { path: '/for-you', changefreq: 'daily', priority: '0.85' },

@@ -103,6 +103,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [city, setCity] = useState(defaultAddr?.city || '');
   const [street, setStreet] = useState(defaultAddr?.street || '');
   const [notes, setNotes] = useState('');
+  const [referralSource, setReferralSource] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(defaultPaymentMethod);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsError, setTermsError] = useState(false);
@@ -231,6 +232,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       acceptedTerms: true,
       paymentMethod,
       promoCode: discountRate > 0 ? promoCode : undefined,
+      referralSource: referralSource || undefined,
       discountAmount,
       deliveryFee,
       subtotal,
@@ -914,6 +916,39 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </span>
                   <p className="font-bold text-slate-900">{paymentMethod}</p>
                   {notes && <p className="text-slate-500 mt-1">Note: {notes}</p>}
+                </div>
+              </div>
+
+              {/* Checkout Attribution ("How did you find us?") */}
+              <div className="p-4 rounded-2xl bg-white space-y-2">
+                <p className="text-xs font-bold text-slate-900">
+                  How did you hear about {storeName}?{' '}
+                  <span className="font-normal text-slate-400">(Optional)</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Google Search',
+                    'Gemini / ChatGPT / AI',
+                    'WhatsApp',
+                    'TikTok / Facebook / Instagram',
+                    'Friend / Referral',
+                  ].map((src) => {
+                    const active = referralSource === src;
+                    return (
+                      <button
+                        key={src}
+                        type="button"
+                        onClick={() => setReferralSource((prev) => (prev === src ? '' : src))}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1D4ED8] text-white shadow-xs'
+                            : 'bg-[#F4F8FF] hover:bg-blue-50 text-slate-700'
+                        }`}
+                      >
+                        {src}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

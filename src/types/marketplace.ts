@@ -304,6 +304,7 @@ export interface OrderRecord {
   acceptedTerms?: boolean;
   paymentMethod: PaymentMethod;
   promoCode?: string;
+  referralSource?: string;
   discountAmount: number;
   deliveryFee: number;
   subtotal: number;

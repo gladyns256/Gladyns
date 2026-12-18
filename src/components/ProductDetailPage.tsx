@@ -28,6 +28,8 @@ import {
   PackageCheck,
   Phone,
   Eye,
+  RotateCcw,
+  ChevronDown,
 } from 'lucide-react';
 import { PRODUCTS } from '../data/marketplace';
 import {
@@ -125,6 +127,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const [addedBtn, setAddedBtn] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [bundleAdded, setBundleAdded] = useState(false);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [viewCount, setViewCount] = useState<number>(() => Math.max(1, getProductViewCount(product.id)));
 
   const touchStartX = useRef<number | null>(null);
@@ -405,6 +409,62 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     }
     return unique;
   }, [catalogProducts, product]);
+
+  const bundleCompanion = useMemo(() => {
+    const others = catalogProducts.filter(
+      (p) => p.id !== product.id && p.inStock && p.stockCount > 0
+    );
+    const sameCatAccessory = others.find(
+      (p) =>
+        p.category === product.category &&
+        p.price <= Math.max(product.price * 0.65, 180)
+    );
+    const universalAccessory = others.find(
+      (p) =>
+        (p.category === 'gadgets-storage' ||
+          p.category === 'phones-parts' ||
+          p.category === 'audio-headphones') &&
+        p.price <= Math.max(product.price * 0.75, 220)
+    );
+    return sameCatAccessory || universalAccessory || null;
+  }, [catalogProducts, product]);
+
+  const bilingualFaqs = useMemo(() => {
+    const refundDays = siteSettings?.refundPolicyDays ?? 14;
+    const warrantyMonths = siteSettings?.warrantyMonths ?? 12;
+    return [
+      {
+        q:
+          lang === 'fr'
+            ? `Livrez-vous ${product.name} rapidement à Abidjan ?`
+            : `How fast is delivery for ${product.name} in Abidjan?`,
+        a:
+          lang === 'fr'
+            ? `Oui — livraison express le jour même à Abidjan (Cocody, Marcory, Plateau, Treichville, Yopougon, Bingerville) et expédition partout en Côte d'Ivoire.`
+            : `Same-day express dispatch across Abidjan (Cocody, Marcory, Plateau, Treichville, Yopougon, Bingerville) and fast nationwide courier delivery.`,
+      },
+      {
+        q:
+          lang === 'fr'
+            ? `Quelle garantie et politique de retour s'appliquent ?`
+            : `What warranty & return policy covers this item?`,
+        a:
+          lang === 'fr'
+            ? `Produit 100% neuf avec garantie officielle de ${warrantyMonths} mois et échange/retour gratuit sous ${refundDays} jours. Vérifiez le colis à la livraison.`
+            : `Includes an official ${warrantyMonths}-month warranty and ${refundDays}-day return/exchange guarantee. Inspect packaging before completing Cash on Delivery.`,
+      },
+      {
+        q:
+          lang === 'fr'
+            ? `Puis-je payer via Wave, Orange Money, MTN MoMo ou à la livraison ?`
+            : `Can I pay with Wave, Orange Money, MTN MoMo, or Cash on Delivery?`,
+        a:
+          lang === 'fr'
+            ? `Oui — payez en espèces à la livraison (FCFA), par Wave, Orange Money, MTN MoMo ou carte bancaire.`
+            : `Yes! Pay Cash on Delivery (FCFA), or via Wave, Orange Money, MTN MoMo, and Visa/Mastercard at checkout.`,
+      },
+    ];
+  }, [lang, product.name, siteSettings?.refundPolicyDays, siteSettings?.warrantyMonths]);
 
   const handleSubmitReview = (e: React.FormEvent) => {
     e.preventDefault();
@@ -966,6 +1026,131 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Smart Frequently Bought Together Bundle */}
+            {isAvailable && bundleCompanion && (
+              <div className="mt-8 rounded-3xl bg-[#F4F8FF]/85 border border-blue-100 p-4 sm:p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+                      Smart Setup Bundle
+                    </p>
+                    <h3 className="font-display text-sm sm:text-base font-extrabold text-slate-900">
+                      Frequently Bought Together
+                    </h3>
+                  </div>
+                  <span className="text-xs font-extrabold text-[#1D4ED8] tabular-nums">
+                    {formatFCFA(product.price + bundleCompanion.price, fcfaRate)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white ring-1 ring-blue-100/80">
+                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#F4F8FF] shrink-0">
+                      <ResilientImage
+                        src={product.image}
+                        alt={product.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{product.name}</p>
+                      <p className="text-[11px] font-bold text-[#1D4ED8] tabular-nums">
+                        {formatFCFA(product.price, fcfaRate)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenProduct(bundleCompanion)}
+                    className="flex items-center gap-3 p-2.5 rounded-2xl bg-white ring-1 ring-blue-100/80 hover:ring-[#1D4ED8]/45 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#F4F8FF] shrink-0">
+                      <ResilientImage
+                        src={bundleCompanion.image}
+                        alt={bundleCompanion.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase text-emerald-700">+ Recommended Add-on</p>
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        {bundleCompanion.name}
+                      </p>
+                      <p className="text-[11px] font-bold text-[#1D4ED8] tabular-nums">
+                        {formatFCFA(bundleCompanion.price, fcfaRate)}
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddToCart(product, 1);
+                    onAddToCart(bundleCompanion, 1);
+                    setBundleAdded(true);
+                    window.setTimeout(() => setBundleAdded(false), 1800);
+                  }}
+                  className={`w-full h-10 rounded-full text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                    bundleAdded
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
+                  }`}
+                >
+                  {bundleAdded ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Both Items Added to Cart!</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShoppingCart className="w-3.5 h-3.5" />
+                      <span>
+                        Add Both to Cart · {formatFCFA(product.price + bundleCompanion.price, fcfaRate)}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Bilingual Customer FAQ (Matches FAQPage JSON-LD Schema) */}
+            <div className="mt-8 space-y-2.5">
+              <h3 className="font-display text-sm sm:text-base font-extrabold text-slate-900">
+                {lang === 'fr' ? 'Questions Fréquentes' : 'Frequently Asked Questions'}
+              </h3>
+              <div className="space-y-2">
+                {bilingualFaqs.map((faq, idx) => {
+                  const isOpen = openFaqIdx === idx;
+                  return (
+                    <div
+                      key={faq.q}
+                      className="rounded-2xl border border-blue-100/90 bg-white overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                        className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 text-xs sm:text-sm font-bold text-slate-900 hover:bg-[#F4F8FF]/60 transition-colors cursor-pointer"
+                      >
+                        <span>{faq.q}</span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[#1D4ED8] shrink-0 transition-transform ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                      {isOpen && (
+                        <div className="px-4 pb-3.5 text-xs text-slate-600 leading-relaxed border-t border-blue-50 pt-2.5">
+                          {faq.a}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* Block 2 (Order 2 on mobile — right after Product Description; Sticky Right Column on desktop): Purchase Card */}
@@ -1332,15 +1517,35 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   </div>
                 </div>
 
-                {/* Delivery & Authenticity Guarantee Strip */}
-                <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-blue-100/80 text-[11.5px] text-slate-600">
-                  <div className="flex items-center gap-2 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-3 py-2.5">
-                    <Truck className="w-4 h-4 text-[#1D4ED8] shrink-0" />
-                    <span className="font-medium leading-tight">Fast Local Delivery &amp; COD</span>
+                {/* Local Trust & Payment Methods Strip */}
+                <div className="pt-3 border-t border-blue-100/80 space-y-2.5 text-[11px] text-slate-600">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="flex items-center gap-1.5 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-2.5 py-2">
+                      <Truck className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                      <span className="font-semibold leading-tight">Abidjan Express</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-2.5 py-2">
+                      <RotateCcw className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                      <span className="font-semibold leading-tight">
+                        {siteSettings?.refundPolicyDays ?? 14}-Day Return
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-2.5 py-2">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                      <span className="font-semibold leading-tight">
+                        {siteSettings?.warrantyMonths ?? 12}m Warranty
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-3 py-2.5">
-                    <ShieldCheck className="w-4 h-4 text-[#1D4ED8] shrink-0" />
-                    <span className="font-medium leading-tight">100% Authentic Warranty</span>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                    {['Wave', 'Orange Money', 'MTN MoMo', 'Cash on Delivery', 'Card'].map((method) => (
+                      <span
+                        key={method}
+                        className="px-2 py-0.5 rounded-full bg-[#F4F8FF] border border-blue-100 text-[10px] font-bold text-[#0B1F4D]"
+                      >
+                        {method}
+                      </span>
+                    ))}
                   </div>
                 </div>
               </div>

@@ -92,7 +92,7 @@ export function syncStorefrontSeo({
   const city = siteSettings.city || 'Abidjan';
   const country = siteSettings.country || "Côte d'Ivoire";
   const fcfaRate = siteSettings.fcfaRate || 600;
-  const origin = window.location.origin;
+  const origin = window.location.origin.replace(/^https?:\/\/www\.gladyns\.store$/i, 'https://gladyns.store');
   const canonicalUrl = `${origin}${window.location.pathname}${window.location.search}`;
   const defaultImage = toAbsoluteUrl('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg');
 
@@ -143,6 +143,11 @@ export function syncStorefrontSeo({
     ogType = 'product';
     ogImage = toAbsoluteUrl(selectedProduct.image);
 
+    const refundDays = siteSettings.refundPolicyDays ?? 14;
+    const warrantyMonths = siteSettings.warrantyMonths ?? 12;
+    const deliveryXof = toFCFA(siteSettings.standardDeliveryFeeUsd ?? 12, fcfaRate);
+    const freeOverXof = toFCFA(siteSettings.freeDeliveryThresholdUsd ?? 150, fcfaRate);
+
     const productSchema: Record<string, unknown> = {
       '@context': 'https://schema.org',
       '@type': 'Product',
@@ -153,6 +158,7 @@ export function syncStorefrontSeo({
       ].filter((v, i, a) => a.indexOf(v) === i),
       description: selectedProduct.shortDesc || selectedProduct.keySpec,
       sku: selectedProduct.sku || selectedProduct.id,
+      mpn: selectedProduct.sku || selectedProduct.id,
       brand: {
         '@type': 'Brand',
         name: selectedProduct.brand,
@@ -168,6 +174,26 @@ export function syncStorefrontSeo({
             ? 'https://schema.org/InStock'
             : 'https://schema.org/OutOfStock',
         itemCondition: 'https://schema.org/NewCondition',
+        hasMerchantReturnPolicy: {
+          '@type': 'MerchantReturnPolicy',
+          applicableCountry: 'CI',
+          returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+          merchantReturnDays: refundDays,
+          returnMethod: 'https://schema.org/ReturnInStore',
+          returnFees: 'https://schema.org/FreeReturn',
+        },
+        shippingDetails: {
+          '@type': 'OfferShippingDetails',
+          shippingRate: {
+            '@type': 'MonetaryAmount',
+            value: freeOverXof > 0 && fcfaPrice >= freeOverXof ? 0 : deliveryXof,
+            currency: 'XOF',
+          },
+          shippingDestination: {
+            '@type': 'DefinedRegion',
+            addressCountry: 'CI',
+          },
+        },
         seller: {
           '@type': 'Organization',
           name: storeName,
@@ -184,6 +210,38 @@ export function syncStorefrontSeo({
     }
 
     schemas.push(productSchema);
+
+    // Bilingual FAQPage Schema for Google Rich Results & AI Assistants
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: `Is ${selectedProduct.name} delivered quickly in Abidjan? / La livraison à Abidjan est-elle rapide ?`,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: `Yes — ${storeName} delivers ${selectedProduct.name} same-day across Abidjan (Cocody, Marcory, Plateau, Treichville, Yopougon, Bingerville) and nationwide in Côte d'Ivoire.`,
+          },
+        },
+        {
+          '@type': 'Question',
+          name: `What warranty & return policy covers ${selectedProduct.name}? / Quelle garantie et retour ?`,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: `Every unit on ${storeName} includes a ${warrantyMonths}-month official warranty and a ${refundDays}-day hassle-free exchange or refund guarantee. You can inspect packaging on delivery.`,
+          },
+        },
+        {
+          '@type': 'Question',
+          name: `Can I pay by Wave, Orange Money, MTN MoMo, or Cash on Delivery?`,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: `Yes — pay on delivery in cash (FCFA), or via Wave, Orange Money, MTN MoMo, and Visa/Mastercard at checkout.`,
+          },
+        },
+      ],
+    });
     const breadcrumbItems: Record<string, unknown>[] = [
       { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
       {

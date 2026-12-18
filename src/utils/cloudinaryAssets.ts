@@ -32,11 +32,17 @@ export const CLOUDINARY_ASSET_MAP: Record<string, string> = {
   "/src/assets/images/promo_creator_light_1794782515024.jpg": "https://res.cloudinary.com/fqhlfcic/image/upload/f_auto,q_auto/v1796497510/gladyns/catalog/promo_creator_light_1794782515024.jpg"
 };
 
+function optimizeCloudinaryDeliveryUrl(url: string): string {
+  if (!/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//i.test(url)) return url;
+  if (/\/image\/upload\/[^/]*(?:f_auto|q_auto)/i.test(url)) return url;
+  return url.replace('/image/upload/', '/image/upload/f_auto,q_auto/');
+}
+
 export function resolveCloudinaryAsset(src: string | undefined): string {
   if (!src) return '';
   const trimmed = src.trim();
   if (CLOUDINARY_ASSET_MAP[trimmed]) return CLOUDINARY_ASSET_MAP[trimmed];
   const withLeadingSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   if (CLOUDINARY_ASSET_MAP[withLeadingSlash]) return CLOUDINARY_ASSET_MAP[withLeadingSlash];
-  return trimmed;
+  return optimizeCloudinaryDeliveryUrl(trimmed);
 }

@@ -3,6 +3,14 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "www.gladyns.store" }],
+      "destination": "https://gladyns.store/$1",
+      "permanent": true
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",
@@ -34,6 +42,8 @@
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/api/sitemap", "destination": "/api/sitemap" },
+    { "source": "/feed/google-merchant.xml", "destination": "/api/index" },
+    { "source": "/all-products", "destination": "/api/index" },
     { "source": "/privacy-policy", "destination": "/api/index" },
     { "source": "/privacy", "destination": "/api/index" },
     { "source": "/api/(.*)", "destination": "/api/index" },
@@ -44,7 +54,7 @@
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/admin/(.*)", "destination": "/admin.html" },
     {
-      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|\\.well-known/).*)",
+      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|all-products|privacy-policy|privacy|feed/|\\.well-known/).*)",
       "has": [
         {
           "type": "header",
@@ -54,6 +64,31 @@
       ],
       "destination": "/api/index"
     },
-    { "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|\\.well-known/).*)", "destination": "/index.html" }
+    { "source": "/", "destination": "/index.html" },
+    { "source": "/for-you", "destination": "/index.html" },
+    { "source": "/categories", "destination": "/index.html" },
+    { "source": "/category/:path*", "destination": "/index.html" },
+    { "source": "/brands", "destination": "/index.html" },
+    { "source": "/brand/:path*", "destination": "/index.html" },
+    { "source": "/hot-deals", "destination": "/index.html" },
+    { "source": "/new-arrivals", "destination": "/index.html" },
+    { "source": "/product/:path*", "destination": "/index.html" },
+    { "source": "/products/:path*", "destination": "/index.html" },
+    { "source": "/p/:path*", "destination": "/index.html" },
+    { "source": "/orders", "destination": "/index.html" },
+    { "source": "/orders/:path*", "destination": "/index.html" },
+    { "source": "/profile", "destination": "/index.html" },
+    { "source": "/profile/:path*", "destination": "/index.html" },
+    { "source": "/wishlist", "destination": "/index.html" },
+    { "source": "/checkout", "destination": "/index.html" },
+    { "source": "/about", "destination": "/index.html" },
+    { "source": "/location", "destination": "/index.html" },
+    { "source": "/terms", "destination": "/index.html" },
+    { "source": "/refund-policy", "destination": "/index.html" },
+    { "source": "/unavailable", "destination": "/index.html" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/register", "destination": "/index.html" },
+    { "source": "/search", "destination": "/index.html" },
+    { "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|all-products|privacy-policy|privacy|feed/|\\.well-known/).*)", "destination": "/api/index" }
   ]
 }

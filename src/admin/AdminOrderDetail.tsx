@@ -116,6 +116,13 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
   )}) — Statut actuel : ${order.status}.`;
   const whatsAppHref = buildWhatsAppUrl(order.phone, waOrderMessage);
 
+  const firstProductId = order.items[0]?.productId;
+  const reviewLink = firstProductId
+    ? `https://gladyns.store/product/${encodeURIComponent(firstProductId)}#reviews`
+    : 'https://gladyns.store/';
+  const waReviewMessage = `Bonjour ${order.customerName}, merci pour votre commande #${order.id} chez ${storeName} ! Votre produit fonctionne-t-il parfaitement ? Laissez-nous un avis rapide ici : ${reviewLink}`;
+  const whatsAppReviewHref = buildWhatsAppUrl(order.phone, waReviewMessage);
+
   const handleCopy = (value: string, field: 'order' | 'customer') => {
     try {
       navigator.clipboard.writeText(value);
@@ -476,6 +483,14 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
                   </span>
                 </div>
               </div>
+              {order.referralSource && (
+                <div className="pt-2 flex items-center justify-between text-xs text-slate-500">
+                  <span>Discovered Via</span>
+                  <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#1D4ED8] font-bold">
+                    {order.referralSource}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -586,6 +601,15 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
                 </a>
               )}
             </div>
+            <a
+              href={whatsAppReviewHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs font-bold transition-colors"
+            >
+              <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366]" />
+              <span>Send Post-Delivery Review Request</span>
+            </a>
           </div>
 
           {/* Delivery Address Card */}

@@ -49,6 +49,7 @@ import { WishlistPage } from './components/WishlistPage';
 import { CheckoutPage } from './components/CheckoutPage';
 import { MarketplaceCartDrawer } from './components/MarketplaceCartDrawer';
 import { QuickViewModal } from './components/QuickViewModal';
+import { AiAssistantWidget } from './components/AiAssistantWidget';
 import { OrderTrackerModal } from './components/OrderTrackerModal';
 import { MarketplaceFooter } from './components/MarketplaceFooter';
 import { AboutUsPage } from './components/AboutUsPage';
@@ -2346,6 +2347,15 @@ export default function App() {
         role="customer"
         customerId={isAuthenticated ? resolvedCustomerId : undefined}
         onEnabled={showToast}
+      />
+
+      {/* Catalog-Aware Bilingual AI Shopping & Parts Assistant */}
+      <AiAssistantWidget
+        products={allProducts}
+        storeName={siteSettings.storeName}
+        whatsappPhone={siteSettings.whatsappPhone}
+        fcfaRate={siteSettings.fcfaRate}
+        onOpenProduct={navigateToProduct}
       />
 
       {/* Instant Toast Notification */}

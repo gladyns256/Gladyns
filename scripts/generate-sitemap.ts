@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { BRANDS, CATEGORIES, PRODUCTS, UNAVAILABLE_PRODUCTS } from '../src/data/marketplace.js';
 
-const BASE_URL = (process.env.SITE_BASE_URL || 'https://www.gladyns.store').replace(/\/+$/, '');
+const BASE_URL = (process.env.SITE_BASE_URL || 'https://gladyns.store').replace(/\/+$/, '');
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||

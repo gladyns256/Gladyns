@@ -3,10 +3,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Clock,
   Flame,
   Heart,
   Layers,
+  Loader2,
   PackageX,
   Search,
   ShoppingCart,
@@ -210,9 +212,62 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
   const liveBrands = brands && brands.length > 0 ? brands : BRANDS;
   const liveCategories = categories && categories.length > 0 ? categories : CATEGORIES;
   const inputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const latestQueryRef = useRef(searchQuery);
   const pushedHistoryRef = useRef(false);
   latestQueryRef.current = searchQuery;
+  const [photoScanBusy, setPhotoScanBusy] = useState(false);
+  const [photoScanNote, setPhotoScanNote] = useState<string | null>(null);
+
+  const handlePhotoPartScan = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoScanBusy(true);
+    setPhotoScanNote(null);
+
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setPhotoScanBusy(false);
+      setPhotoScanNote('Could not read the selected photo.');
+    };
+    reader.onload = async () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) {
+        setPhotoScanBusy(false);
+        return;
+      }
+      const hintFromName = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim();
+      try {
+        const resp = await fetch('/api/vision-part-search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageDataUrl: dataUrl, hint: hintFromName }),
+        });
+        const data = (await resp.json()) as {
+          ok?: boolean;
+          query?: string;
+          usedAiVision?: boolean;
+        };
+        const resolved = (data.query || hintFromName || 'Screen Battery').trim();
+        onSearchChange(resolved);
+        setHasSubmitted(true);
+        setPhotoScanNote(
+          data.usedAiVision
+            ? `Scanned part keywords: "${resolved}"`
+            : `Matched from photo (${resolved}) — refine model or part code anytime`
+        );
+      } catch {
+        if (hintFromName) {
+          onSearchChange(hintFromName);
+          setHasSubmitted(true);
+        }
+      } finally {
+        setPhotoScanBusy(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const storageKey = customerId
     ? `arcmarket_recent_searches_${customerId}`
@@ -541,6 +596,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                       onClick={() => {
                         onSearchChange('');
                         setHasSubmitted(false);
+                        setPhotoScanNote(null);
                         inputRef.current?.focus();
                       }}
                       aria-label="Clear search text"
@@ -549,6 +605,29 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                       <X className="w-4 h-4" />
                     </button>
                   )}
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handlePhotoPartScan}
+                    className="hidden"
+                    aria-label="Find part by photo"
+                  />
+                  <button
+                    type="button"
+                    disabled={photoScanBusy}
+                    onClick={() => photoInputRef.current?.click()}
+                    title="Find part by photo (battery, screen label, or device)"
+                    aria-label="Find part by photo"
+                    className="w-9 h-9 rounded-full hover:bg-blue-100/70 text-[#1D4ED8] flex items-center justify-center mr-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {photoScanBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Camera className="w-4 h-4" />
+                    )}
+                  </button>
                   <button
                     type="submit"
                     className="h-9 sm:h-10 px-4 sm:px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#60A5FA] hover:from-[#1E40AF] hover:to-[#1D4ED8] text-white text-xs sm:text-sm font-bold shadow-sm transition-all shrink-0 cursor-pointer"
@@ -557,6 +636,9 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                   </button>
                 </form>
               </div>
+              {photoScanNote && (
+                <p className="mt-2 text-xs font-semibold text-[#1D4ED8] px-2">{photoScanNote}</p>
+              )}
 
               {/* Trending Quick Search Chips */}
               <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">

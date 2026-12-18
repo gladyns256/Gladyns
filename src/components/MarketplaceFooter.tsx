@@ -500,6 +500,14 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
             </li>
             <li>
               <a
+                href="/all-products"
+                className="hover:text-[#1D4ED8] transition-colors cursor-pointer"
+              >
+                All Products Directory
+              </a>
+            </li>
+            <li>
+              <a
                 href="/privacy-policy"
                 className="hover:text-[#1D4ED8] transition-colors cursor-pointer"
               >
@@ -607,6 +615,12 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
             >
               Terms &amp; Conditions
             </button>
+            <a
+              href="/all-products"
+              className="hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              All Products
+            </a>
             <a
               href="/privacy-policy"
               className="hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
