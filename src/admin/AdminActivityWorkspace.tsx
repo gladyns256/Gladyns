@@ -26,12 +26,15 @@ import {
 import { ActivityCategory, ActivityLogEntry, LocationAccuracySource } from '../types/marketplace';
 import { CustomSelect } from '../components/CustomSelect';
 import {
+  ACTIVITY_UPDATED_EVENT,
+  ActivityLifetimeStats,
   LOCATION_UPDATED_EVENT,
   detectClientEnvironment,
   exportActivityLogsToCsv,
   formatActivityDate,
   formatActivityTime,
   initAccurateLocation,
+  loadActivityStats,
   requestGpsLocation,
 } from '../utils/activityTracker';
 
@@ -112,6 +115,18 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
   const [currentEnv, setCurrentEnv] = useState(() => detectClientEnvironment());
   const [pinpointingGps, setPinpointingGps] = useState(false);
   const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
+  const [lifetimeStats, setLifetimeStats] = useState<ActivityLifetimeStats>(() => loadActivityStats());
+  const [visibleLimit, setVisibleLimit] = useState(100);
+
+  useEffect(() => {
+    setLifetimeStats(loadActivityStats());
+  }, [logs]);
+
+  useEffect(() => {
+    const syncStats = () => setLifetimeStats(loadActivityStats());
+    window.addEventListener(ACTIVITY_UPDATED_EVENT, syncStats);
+    return () => window.removeEventListener(ACTIVITY_UPDATED_EVENT, syncStats);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -154,41 +169,61 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
   const todayDate = formatActivityDate(nowMs);
 
   const metrics = useMemo(() => {
-    const todayCount = logs.filter((l) => l.dateLabel === todayDate).length;
-    const storefrontCount = logs.filter((l) => l.source === 'storefront').length;
-    const adminCount = logs.filter((l) => l.source === 'admin').length;
+    const logsTodayCount = logs.filter((l) => l.dateLabel === todayDate).length;
+    const todayCount = Math.max(lifetimeStats.byDate[todayDate] || 0, logsTodayCount);
+    const logsStorefront = logs.filter((l) => l.source === 'storefront').length;
+    const logsAdmin = logs.filter((l) => l.source === 'admin').length;
+    const storefrontCount = Math.max(lifetimeStats.storefrontEvents, logsStorefront);
+    const adminCount = Math.max(lifetimeStats.adminEvents, logsAdmin);
+    const total = Math.max(lifetimeStats.totalEvents, logs.length, storefrontCount + adminCount);
 
     const countryCounts = new Map<string, { country: string; code: string; count: number }>();
     const areaCounts = new Map<string, { area: string; count: number }>();
-    const deviceCounts: Record<'Desktop' | 'Mobile' | 'Tablet', number> = {
-      Desktop: 0,
-      Mobile: 0,
-      Tablet: 0,
-    };
 
-    for (const l of logs) {
-      deviceCounts[l.deviceType] = (deviceCounts[l.deviceType] || 0) + 1;
-      const key = l.country || 'Unknown';
-      const prev = countryCounts.get(key);
-      if (prev) {
-        prev.count += 1;
-      } else {
-        countryCounts.set(key, { country: key, code: l.countryCode || '—', count: 1 });
-      }
-      const areaKey = l.commune || l.location || 'Unknown';
-      const prevArea = areaCounts.get(areaKey);
-      if (prevArea) {
-        prevArea.count += 1;
-      } else {
-        areaCounts.set(areaKey, { area: areaKey, count: 1 });
+    for (const [k, v] of Object.entries(lifetimeStats.byCountry)) {
+      countryCounts.set(k, { country: v.country || k, code: v.code || '—', count: v.count });
+    }
+    for (const [k, v] of Object.entries(lifetimeStats.byArea)) {
+      areaCounts.set(k, { area: k, count: v });
+    }
+
+    if (countryCounts.size === 0) {
+      for (const l of logs) {
+        const key = l.country || 'Unknown';
+        const prev = countryCounts.get(key);
+        if (prev) prev.count += 1;
+        else countryCounts.set(key, { country: key, code: l.countryCode || '—', count: 1 });
       }
     }
+    if (areaCounts.size === 0) {
+      for (const l of logs) {
+        const areaKey = l.commune || l.location || 'Unknown';
+        const prevArea = areaCounts.get(areaKey);
+        if (prevArea) prevArea.count += 1;
+        else areaCounts.set(areaKey, { area: areaKey, count: 1 });
+      }
+    }
+
+    const deviceCounts: Record<'Desktop' | 'Mobile' | 'Tablet', number> = {
+      Desktop: Math.max(
+        lifetimeStats.byDevice.Desktop || 0,
+        logs.filter((l) => l.deviceType === 'Desktop').length
+      ),
+      Mobile: Math.max(
+        lifetimeStats.byDevice.Mobile || 0,
+        logs.filter((l) => l.deviceType === 'Mobile').length
+      ),
+      Tablet: Math.max(
+        lifetimeStats.byDevice.Tablet || 0,
+        logs.filter((l) => l.deviceType === 'Tablet').length
+      ),
+    };
 
     const topCountries = Array.from(countryCounts.values()).sort((a, b) => b.count - a.count);
     const topAreas = Array.from(areaCounts.values()).sort((a, b) => b.count - a.count);
 
     return {
-      total: logs.length,
+      total,
       todayCount,
       storefrontCount,
       adminCount,
@@ -197,7 +232,7 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
       topAreas,
       deviceCounts,
     };
-  }, [logs, todayDate]);
+  }, [logs, todayDate, lifetimeStats]);
 
   const countryOptions = useMemo(() => {
     const unique = Array.from(new Set(logs.map((l) => l.country).filter(Boolean))).sort();
@@ -379,10 +414,10 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
             Total Recorded Events
           </p>
           <p className="font-display text-2xl font-extrabold text-slate-900 tabular-nums mt-1.5">
-            {metrics.total}
+            {metrics.total.toLocaleString()}
           </p>
           <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
-            {metrics.todayCount} logged today ({todayDate})
+            {metrics.todayCount.toLocaleString()} logged today ({todayDate}) · Unlimited lifetime counter
           </p>
         </div>
 
@@ -659,7 +694,7 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredLogs.map((log) => {
+                {filteredLogs.slice(0, visibleLimit).map((log) => {
                   const catMeta = CATEGORY_META[log.category] || CATEGORY_META.navigation;
                   const CatIcon = catMeta.icon;
                   return (
@@ -782,6 +817,22 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
                 })}
               </tbody>
             </table>
+            {filteredLogs.length > visibleLimit && (
+              <div className="p-4 border-t border-slate-100 bg-[#F8FAFF] flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs font-medium text-slate-500 tabular-nums">
+                  Showing {Math.min(visibleLimit, filteredLogs.length).toLocaleString()} of{' '}
+                  {filteredLogs.length.toLocaleString()} recent events (Lifetime total:{' '}
+                  {metrics.total.toLocaleString()})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit((prev) => prev + 100)}
+                  className="h-9 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Load 100 More Events
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

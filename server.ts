@@ -246,16 +246,109 @@ function writeLocalAuthStore(store: AdminAuthStore): void {
   }
 }
 
+function getServerAdminRpcSecret(): string {
+  return (process.env.SUPABASE_RPC_ADMIN_SECRET || 'gladyns-rpc-guard-2026-change-me').trim();
+}
+
+function getServerSupabaseServiceKey(): string {
+  return (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+}
+
+async function upsertServerStoreStateRow(key: string, value: unknown): Promise<{ ok: boolean; via: 'service_role' | 'rpc' | 'rest' | 'none'; error?: string }> {
+  const cfg = getServerSupabaseRestConfig();
+  if (!cfg) return { ok: false, via: 'none', error: 'Supabase not configured.' };
+  const serviceKey = getServerSupabaseServiceKey();
+  const rpcSecret = getServerAdminRpcSecret();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    // 1. Prefer Supabase Service Role Key when configured (bypasses RLS strictly server-side)
+    if (serviceKey) {
+      const resp = await fetch(`${cfg.url}/rest/v1/gladyns_store_state?on_conflict=key`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }]),
+        signal: controller.signal,
+      });
+      if (resp.ok) return { ok: true, via: 'service_role' };
+    }
+
+    // 2. Try hardened PostgreSQL SECURITY DEFINER RPC (gladyns_rpc_admin_write_state)
+    const rpcResp = await fetch(`${cfg.url}/rest/v1/rpc/gladyns_rpc_admin_write_state`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_key: key, p_value: value, p_secret: rpcSecret }),
+      signal: controller.signal,
+    });
+    if (rpcResp.ok) return { ok: true, via: 'rpc' };
+
+    // 3. Backwards-compatible fallback if hardened SQL hasn't been executed in Supabase yet
+    const restResp = await fetch(`${cfg.url}/rest/v1/gladyns_store_state?on_conflict=key`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }]),
+      signal: controller.signal,
+    });
+    if (restResp.ok) return { ok: true, via: 'rest' };
+    return { ok: false, via: 'none', error: `HTTP ${rpcResp.status}` };
+  } catch (err) {
+    return { ok: false, via: 'none', error: err instanceof Error ? err.message : 'Network error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function readCloudAuthStore(): Promise<{ found: boolean; store: AdminAuthStore | null; reachable: boolean }> {
   const cfg = getServerSupabaseRestConfig();
   if (!cfg) return { found: false, store: null, reachable: false };
+  const serviceKey = getServerSupabaseServiceKey();
+  const rpcSecret = getServerAdminRpcSecret();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
+  const timer = setTimeout(() => controller.abort(), 3000);
   try {
+    // 1. Try hardened RPC gladyns_rpc_read_admin_auth first (works even when anon SELECT is blocked by RLS)
+    const rpcResp = await fetch(`${cfg.url}/rest/v1/rpc/gladyns_rpc_read_admin_auth`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey || cfg.key,
+        Authorization: `Bearer ${serviceKey || cfg.key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_secret: rpcSecret }),
+      signal: controller.signal,
+    });
+    if (rpcResp.ok) {
+      const val = (await rpcResp.json()) as Partial<AdminAuthStore> | null;
+      if (!val || typeof val !== 'object') {
+        return { found: false, store: null, reachable: true };
+      }
+      const normalized = normalizeAuthStore(val);
+      return { found: Boolean(normalized), store: normalized, reachable: true };
+    }
+
+    // 2. Fallback to REST SELECT (using service role key if present, else publishable key)
+    const activeKey = serviceKey || cfg.key;
     const resp = await fetch(
       `${cfg.url}/rest/v1/gladyns_store_state?select=value&key=eq.${encodeURIComponent(ADMIN_AUTH_CLOUD_KEY)}&limit=1`,
       {
-        headers: { apikey: cfg.key },
+        headers: {
+          apikey: activeKey,
+          Authorization: `Bearer ${activeKey}`,
+        },
         signal: controller.signal,
       }
     );
@@ -274,36 +367,8 @@ async function readCloudAuthStore(): Promise<{ found: boolean; store: AdminAuthS
 }
 
 async function writeCloudAuthStore(store: AdminAuthStore): Promise<boolean> {
-  const cfg = getServerSupabaseRestConfig();
-  if (!cfg) return false;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    const resp = await fetch(
-      `${cfg.url}/rest/v1/gladyns_store_state?on_conflict=key`,
-      {
-        method: 'POST',
-        headers: {
-          apikey: cfg.key,
-          'Content-Type': 'application/json',
-          Prefer: 'resolution=merge-duplicates,return=minimal',
-        },
-        body: JSON.stringify([
-          {
-            key: ADMIN_AUTH_CLOUD_KEY,
-            value: store,
-            updated_at: new Date().toISOString(),
-          },
-        ]),
-        signal: controller.signal,
-      }
-    );
-    return resp.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  const res = await upsertServerStoreStateRow(ADMIN_AUTH_CLOUD_KEY, store);
+  return res.ok;
 }
 
 /**
@@ -1322,6 +1387,160 @@ export function createApiApp(): express.Express {
       });
     } catch {
       res.status(401).json({ error: 'Fingerprint unlock could not be verified.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // SECURE ADMIN RPC STATE PROXY & SECURITY AUDIT (Requires Verified Admin Session)
+  // Prevents anonymous browsers from tampering with products, prices, stock, or settings.
+  // --------------------------------------------------------------------------
+  const ALLOWED_ADMIN_STATE_KEYS = new Set<string>([
+    'arcmarket_custom_products',
+    'arcmarket_deleted_product_ids',
+    'arcmarket_product_overrides',
+    'arcmarket_brand_sections',
+    'arcmarket_stock_overrides',
+    'arcmarket_stock_quantities',
+    'arcmarket_brands',
+    'arcmarket_categories',
+    'arcmarket_hero_ads',
+    'arcmarket_site_settings',
+    'arcmarket_orders',
+    'arcmarket_customers',
+    'arcmarket_notifications',
+    'arcmarket_reviews',
+    'arcmarket_restock_alerts_by_customer',
+    'arcmarket_activity_logs',
+    'arcmarket_activity_stats',
+    'arcmarket_product_views',
+    'arcmarket_search_analytics',
+    'arcmarket_site_traffic',
+    'arcmarket_admin_name',
+    'arcmarket_carts_by_customer',
+    'arcmarket_wishlists_by_customer',
+    'arcmarket_addresses_by_customer',
+    'arcmarket_recent_by_customer',
+    'arcmarket_customer_preferences',
+    'arcmarket_promos_by_customer',
+  ]);
+
+  app.post('/api/admin/state/upsert', requireAdminAuth, async (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        key?: string;
+        value?: unknown;
+        rows?: Array<{ key?: string; value?: unknown }>;
+      };
+      const items: Array<{ key: string; value: unknown }> = [];
+      if (Array.isArray(body.rows)) {
+        for (const row of body.rows) {
+          if (row && typeof row.key === 'string' && ALLOWED_ADMIN_STATE_KEYS.has(row.key)) {
+            items.push({ key: row.key, value: row.value });
+          }
+        }
+      } else if (typeof body.key === 'string' && ALLOWED_ADMIN_STATE_KEYS.has(body.key)) {
+        items.push({ key: body.key, value: body.value });
+      }
+
+      if (items.length === 0) {
+        res.status(400).json({ ok: false, error: 'No valid store state keys provided.' });
+        return;
+      }
+
+      let via: string = 'none';
+      let pushedCount = 0;
+      for (const item of items) {
+        const result = await upsertServerStoreStateRow(item.key, item.value);
+        if (!result.ok) {
+          res.status(502).json({
+            ok: false,
+            error: result.error || `Failed to save ${item.key} via Supabase RPC.`,
+          });
+          return;
+        }
+        via = result.via;
+        pushedCount += 1;
+      }
+
+      res.json({ ok: true, pushedCount, via });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Admin RPC write failed.',
+      });
+    }
+  });
+
+  app.get('/api/admin/security/rpc-status', requireAdminAuth, async (_req, res) => {
+    const cfg = getServerSupabaseRestConfig();
+    if (!cfg) {
+      res.json({
+        ok: true,
+        configured: false,
+        rpcActive: false,
+        rlsAdminAuthHidden: false,
+        serviceRoleConfigured: Boolean(getServerSupabaseServiceKey()),
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      // 1. Check whether gladyns_rpc_admin_write_state exists & rejects an invalid secret (401/400/42501 = RPC active!)
+      const rpcProbe = await fetch(`${cfg.url}/rest/v1/rpc/gladyns_rpc_admin_write_state`, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          p_key: '__rpc_security_probe__',
+          p_value: {},
+          p_secret: '__invalid_probe_secret__',
+        }),
+        signal: controller.signal,
+      });
+      const rpcBody = await rpcProbe.text();
+      const rpcMissing =
+        rpcProbe.status === 404 ||
+        /PGRST202|could not find the function|does not exist/i.test(rpcBody);
+      const rpcActive = !rpcMissing && /42501|forbidden|invalid admin rpc secret/i.test(rpcBody);
+
+      // 2. Check whether anon key is blocked from reading gladyns_admin_auth_store via RLS
+      const anonAuthProbe = await fetch(
+        `${cfg.url}/rest/v1/gladyns_store_state?select=key&key=eq.${encodeURIComponent(ADMIN_AUTH_CLOUD_KEY)}&limit=1`,
+        {
+          headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+          signal: controller.signal,
+        }
+      );
+      let rlsAdminAuthHidden = false;
+      if (anonAuthProbe.ok) {
+        const rows = (await anonAuthProbe.json()) as unknown[];
+        rlsAdminAuthHidden = Array.isArray(rows) && rows.length === 0;
+      } else if (anonAuthProbe.status === 401 || anonAuthProbe.status === 403) {
+        rlsAdminAuthHidden = true;
+      }
+
+      res.json({
+        ok: true,
+        configured: true,
+        rpcActive,
+        rlsAdminAuthHidden,
+        serviceRoleConfigured: Boolean(getServerSupabaseServiceKey()),
+      });
+    } catch {
+      res.json({
+        ok: true,
+        configured: true,
+        rpcActive: false,
+        rlsAdminAuthHidden: false,
+        serviceRoleConfigured: Boolean(getServerSupabaseServiceKey()),
+      });
+    } finally {
+      clearTimeout(timer);
     }
   });
 

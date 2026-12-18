@@ -48,6 +48,7 @@ export const STORAGE_KEYS = {
   restockAlertsByCustomer: 'arcmarket_restock_alerts_by_customer',
   reviews: 'arcmarket_managed_reviews',
   activityLogs: 'arcmarket_activity_logs',
+  activityStats: 'arcmarket_activity_stats',
   isAuthenticated: 'arcmarket_is_authenticated',
   language: 'arcmarket_language',
   adminLanguage: 'arcmarket_admin_language',

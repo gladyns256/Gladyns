@@ -118,6 +118,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const [zoomOrigin, setZoomOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
+  const [lightboxZoomed, setLightboxZoomed] = useState(false);
+  const didSwipeSlideRef = useRef(false);
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<'specs' | 'reviews'>('specs');
   const [localFallbackReviews, setLocalFallbackReviews] = useState<ProductReview[]>(product.reviews);
@@ -576,108 +578,134 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         </div>
       </div>
 
-      {/* CLEAN STUDIO PRODUCT GALLERY WITH FULL UNCROPPED IMAGE & HOVER-TO-ZOOM */}
-      <section aria-label="Product gallery" className="w-full bg-[#F8FAFF] pt-4 sm:pt-6">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 pb-4">
+      {/* CLEAN STUDIO PRODUCT GALLERY — TAP ANYWHERE ON PHOTO FOR TRUE FULL-SCREEN IMAGE PAGE */}
+      <section aria-label="Product gallery" className="w-full bg-[#F8FAFF] pt-3 sm:pt-5">
+        <div className="max-w-[1360px] mx-auto px-3 sm:px-6 pb-3 sm:pb-4">
           <div
-            className={`w-full relative bg-white rounded-2xl sm:rounded-3xl ring-1 ring-blue-100/90 shadow-[0_14px_34px_-22px_rgba(15,23,42,0.18)] overflow-hidden select-none ${
+            className={`w-full relative bg-gradient-to-b from-white via-white to-[#F4F8FF]/60 rounded-2xl sm:rounded-3xl ring-1 ring-blue-100/90 shadow-[0_18px_42px_-24px_rgba(15,23,42,0.2)] overflow-hidden select-none ${
               isDraggingSlide ? 'cursor-grabbing' : 'cursor-zoom-in'
             }`}
-          onTouchStart={(e) => {
-            setIsZooming(false);
-            sliderTouchStartX.current = e.touches[0].clientX;
-          }}
-          onTouchEnd={(e) => {
-            if (sliderTouchStartX.current === null || sliderImages.length <= 1) return;
-            const diff = sliderTouchStartX.current - e.changedTouches[0].clientX;
-            if (diff > 40) {
-              setActiveIndex((prev) => (prev + 1) % sliderImages.length);
-            } else if (diff < -40) {
-              setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
-            }
-            sliderTouchStartX.current = null;
-          }}
-          onMouseEnter={() => {
-            if (!isDraggingSlide) setIsZooming(true);
-          }}
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-              const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-              const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-              setZoomOrigin({ x, y });
-            }
-            if (sliderTouchStartX.current !== null && Math.abs(sliderTouchStartX.current - e.clientX) > 10) {
-              setIsDraggingSlide(true);
+            onTouchStart={(e) => {
               setIsZooming(false);
-            }
-          }}
-          onMouseDown={(e) => {
-            if (sliderImages.length <= 1) return;
-            sliderTouchStartX.current = e.clientX;
-          }}
-          onMouseUp={(e) => {
-            if (sliderTouchStartX.current !== null && sliderImages.length > 1) {
-              const diff = sliderTouchStartX.current - e.clientX;
-              if (diff > 45) {
-                setActiveIndex((prev) => (prev + 1) % sliderImages.length);
-              } else if (diff < -45) {
-                setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
+              didSwipeSlideRef.current = false;
+              sliderTouchStartX.current = e.touches[0].clientX;
+            }}
+            onTouchEnd={(e) => {
+              if (sliderTouchStartX.current === null || sliderImages.length <= 1) return;
+              const diff = sliderTouchStartX.current - e.changedTouches[0].clientX;
+              if (Math.abs(diff) > 35) {
+                didSwipeSlideRef.current = true;
+                if (diff > 35) {
+                  setActiveIndex((prev) => (prev + 1) % sliderImages.length);
+                } else {
+                  setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
+                }
               }
-            }
-            sliderTouchStartX.current = null;
-            setIsDraggingSlide(false);
-          }}
-          onMouseLeave={() => {
-            sliderTouchStartX.current = null;
-            setIsDraggingSlide(false);
-            setIsZooming(false);
-          }}
-        >
-          <div className="relative w-full aspect-square sm:aspect-[16/10] lg:aspect-auto lg:h-[480px] xl:h-[520px] overflow-hidden bg-white">
-            {/* Smooth Horizontal Sliding Track */}
-            <div
-              className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
-              style={{ transform: `translateX(-${activeIndex * 100}%)` }}
-            >
-              {sliderImages.map((imgSrc, idx) => {
-                const isZoomedActive = idx === activeIndex && isZooming && !isDraggingSlide;
-                return (
-                  <div
-                    key={`${product.id}-slide-${idx}`}
-                    className="w-full h-full shrink-0 relative overflow-hidden bg-white flex items-center justify-center p-4 sm:p-8"
-                  >
+              sliderTouchStartX.current = null;
+            }}
+            onMouseEnter={() => {
+              if (!isDraggingSlide) setIsZooming(true);
+            }}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) {
+                const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+                const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+                setZoomOrigin({ x, y });
+              }
+              if (sliderTouchStartX.current !== null && Math.abs(sliderTouchStartX.current - e.clientX) > 12) {
+                setIsDraggingSlide(true);
+                didSwipeSlideRef.current = true;
+                setIsZooming(false);
+              }
+            }}
+            onMouseDown={(e) => {
+              didSwipeSlideRef.current = false;
+              if (sliderImages.length <= 1) return;
+              sliderTouchStartX.current = e.clientX;
+            }}
+            onMouseUp={(e) => {
+              if (sliderTouchStartX.current !== null && sliderImages.length > 1) {
+                const diff = sliderTouchStartX.current - e.clientX;
+                if (diff > 45) {
+                  didSwipeSlideRef.current = true;
+                  setActiveIndex((prev) => (prev + 1) % sliderImages.length);
+                } else if (diff < -45) {
+                  didSwipeSlideRef.current = true;
+                  setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
+                }
+              }
+              sliderTouchStartX.current = null;
+              setIsDraggingSlide(false);
+            }}
+            onMouseLeave={() => {
+              sliderTouchStartX.current = null;
+              setIsDraggingSlide(false);
+              setIsZooming(false);
+            }}
+            onClick={() => {
+              if (didSwipeSlideRef.current) {
+                didSwipeSlideRef.current = false;
+                return;
+              }
+              setLightboxZoomed(false);
+              openLightboxAt(activeIndex);
+            }}
+          >
+            <div className="relative w-full h-[350px] sm:h-[460px] lg:h-[540px] overflow-hidden bg-white">
+              {/* Smooth Horizontal Sliding Track */}
+              <div
+                className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
+                style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+              >
+                {sliderImages.map((imgSrc, idx) => {
+                  const isZoomedActive = idx === activeIndex && isZooming && !isDraggingSlide;
+                  return (
                     <div
-                      className="w-full h-full transition-transform duration-200 ease-out will-change-transform flex items-center justify-center"
-                      style={{
-                        transform: isZoomedActive ? 'scale(2.1)' : 'scale(1)',
-                        transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
-                      }}
+                      key={`${product.id}-slide-${idx}`}
+                      className="w-full h-full shrink-0 relative overflow-hidden bg-white flex items-center justify-center p-2.5 sm:p-6"
                     >
-                      <ResilientImage
-                        src={imgSrc}
-                        alt={`${product.name} — view ${idx + 1}`}
-                        className="max-w-full max-h-full w-full h-full object-contain object-center pointer-events-none"
-                      />
+                      <div
+                        className="w-full h-full transition-transform duration-200 ease-out will-change-transform flex items-center justify-center"
+                        style={{
+                          transform: isZoomedActive ? 'scale(1.85)' : 'scale(1)',
+                          transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                        }}
+                      >
+                        <ResilientImage
+                          src={imgSrc}
+                          alt={`${product.name} — view ${idx + 1}`}
+                          className="w-full h-full object-contain object-center pointer-events-none drop-shadow-[0_14px_26px_rgba(15,23,42,0.12)]"
+                        />
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+
+              {/* Top-left Status Badge & Top-right Wishlist */}
+              <div onClick={(e) => e.stopPropagation()}>{renderPrimaryOverlayBadges()}</div>
+
+              {/* Subtle Bottom Tap-for-Full-Screen Pill */}
+              <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0B1F4D]/75 text-white text-[11px] font-semibold backdrop-blur-md shadow-sm">
+                <Maximize2 className="w-3 h-3 text-blue-200" />
+                <span>Tap photo for full screen</span>
+              </div>
+
+              <button
+                type="button"
+                onMouseEnter={() => setIsZooming(false)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxZoomed(false);
+                  openLightboxAt(activeIndex);
+                }}
+                aria-label="Open full-screen photo"
+                className="absolute top-4 right-16 z-10 w-10 h-10 rounded-full bg-white/95 hover:bg-[#EFF6FF] text-slate-700 hover:text-[#1D4ED8] backdrop-blur-md shadow-md ring-1 ring-blue-100 flex items-center justify-center transition-all cursor-pointer"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
             </div>
-
-            {/* Top-left Status Badge & Top-right Wishlist + Fullscreen Zoom */}
-            {renderPrimaryOverlayBadges()}
-
-            <button
-              type="button"
-              onMouseEnter={() => setIsZooming(false)}
-              onClick={() => openLightboxAt(activeIndex)}
-              aria-label="Click to enlarge"
-              className="absolute top-4 right-16 z-10 w-10 h-10 rounded-full bg-white/95 hover:bg-[#EFF6FF] text-slate-700 hover:text-[#1D4ED8] backdrop-blur-md shadow-md ring-1 ring-blue-100 flex items-center justify-center transition-all cursor-pointer"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
-          </div>
           </div>
         </div>
 
@@ -1599,79 +1627,95 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         )}
       </div>
 
-      {/* Full-Screen Interactive Lightbox Modal (Portaled to document.body so it always centers in viewport) */}
+      {/* TRUE FULL-SCREEN EDGE-TO-EDGE IMAGE PAGE (Opens on direct tap anywhere on product photo) */}
       {lightboxOpen &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[90] bg-[#071535]/94 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
+            className="fixed inset-0 z-[100] bg-black flex flex-col justify-between"
             role="dialog"
             aria-modal="true"
-            aria-label={`${product.name} photo gallery`}
-            onClick={() => setLightboxOpen(false)}
+            aria-label={`${product.name} full-screen photo`}
             onTouchStart={(e) => {
               touchStartX.current = e.touches[0].clientX;
             }}
             onTouchEnd={(e) => {
-              if (touchStartX.current === null || sliderImages.length <= 1) return;
+              if (touchStartX.current === null || sliderImages.length <= 1 || lightboxZoomed) return;
               const diff = touchStartX.current - e.changedTouches[0].clientX;
               if (diff > 40) {
+                setLightboxZoomed(false);
                 setLightboxIndex((prev) => (prev + 1) % sliderImages.length);
               } else if (diff < -40) {
+                setLightboxZoomed(false);
                 setLightboxIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
               }
               touchStartX.current = null;
             }}
           >
-            {/* Top Bar */}
-            <div
-              className="flex items-center justify-between gap-4 text-white max-w-5xl w-full mx-auto shrink-0"
-              onClick={(e) => e.stopPropagation()}
-            >
+            {/* Top Full-Screen Bar */}
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-black/80 backdrop-blur-md border-b border-white/10 text-white shrink-0 z-20">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-blue-200 truncate">{product.brand}</p>
-                <p className="font-display text-sm sm:text-base font-bold truncate">{product.name}</p>
+                <p className="font-display text-sm sm:text-base font-bold truncate">
+                  {product.name}
+                </p>
+                <p className="text-xs font-semibold text-blue-300 tabular-nums">
+                  {formatFCFA(product.price)} · Photo {lightboxIndex + 1} of {sliderImages.length}
+                </p>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="text-xs font-bold text-blue-100 tabular-nums">
-                  {lightboxIndex + 1} / {sliderImages.length}
-                </span>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setLightboxOpen(false)}
-                  aria-label="Close gallery"
-                  className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+                  onClick={() => setLightboxZoomed((z) => !z)}
+                  className="h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                  <span>{lightboxZoomed ? '1× Fit' : '2× Zoom'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxZoomed(false);
+                    setLightboxOpen(false);
+                  }}
+                  aria-label="Close full-screen photo"
+                  className="w-10 h-10 rounded-full bg-white text-slate-900 hover:bg-blue-50 flex items-center justify-center transition-colors cursor-pointer shadow-md"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            {/* Center Image Stage */}
+            {/* Full-Viewport Edge-to-Edge Image Stage (Not a tiny square!) */}
             <div
-              className="relative flex-1 flex items-center justify-center max-w-5xl w-full mx-auto my-4 min-h-0"
-              onClick={(e) => e.stopPropagation()}
+              className="relative flex-1 w-full min-h-0 flex items-center justify-center overflow-auto bg-black p-2 sm:p-4"
+              onClick={() => setLightboxZoomed((z) => !z)}
             >
               {sliderImages.length > 1 && (
                 <button
                   type="button"
                   aria-label="Previous product image"
-                  onClick={() =>
-                    setLightboxIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length)
-                  }
-                  className="absolute left-0 sm:left-2 z-10 w-11 h-11 rounded-full bg-white/20 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxZoomed(false);
+                    setLightboxIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
+                  }}
+                  className="fixed left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/20 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
 
-              <div className="flex items-center justify-center max-h-[74vh] max-w-[92vw] sm:max-w-[82vw] rounded-2xl overflow-hidden bg-white/10 ring-1 ring-white/20 shadow-2xl p-1 sm:p-2">
+              <div
+                className={`w-full h-full flex items-center justify-center transition-transform duration-300 ${
+                  lightboxZoomed ? 'cursor-zoom-out scale-[1.85]' : 'cursor-zoom-in scale-100'
+                }`}
+              >
                 <ResilientImage
                   key={`lb-img-${lightboxIndex}-${sliderImages[lightboxIndex] || product.image}`}
                   src={sliderImages[lightboxIndex] || product.image}
                   alt={`${product.name} — view ${lightboxIndex + 1}`}
                   darkFallback
-                  className="block max-h-[70vh] max-w-[88vw] sm:max-w-[78vw] w-auto h-auto object-contain rounded-xl"
+                  className="w-full h-full max-w-[98vw] max-h-[82vh] object-contain select-none"
                 />
               </div>
 
@@ -1679,8 +1723,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 <button
                   type="button"
                   aria-label="Next product image"
-                  onClick={() => setLightboxIndex((prev) => (prev + 1) % sliderImages.length)}
-                  className="absolute right-0 sm:right-2 z-10 w-11 h-11 rounded-full bg-white/20 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxZoomed(false);
+                    setLightboxIndex((prev) => (prev + 1) % sliderImages.length);
+                  }}
+                  className="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/20 hover:bg-white text-white hover:text-[#0B1F4D] backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
@@ -1689,26 +1737,26 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
             {/* Bottom Thumbnail Switcher */}
             {sliderImages.length > 1 && (
-              <div
-                className="flex items-center justify-center gap-2.5 max-w-5xl w-full mx-auto overflow-x-auto pb-1 shrink-0"
-                onClick={(e) => e.stopPropagation()}
-              >
+              <div className="flex items-center justify-center gap-2.5 px-4 py-3 bg-black/85 border-t border-white/10 overflow-x-auto shrink-0 z-20">
                 {sliderImages.map((img, idx) => (
                   <button
                     key={`lb-thumb-${idx}`}
                     type="button"
-                    onClick={() => setLightboxIndex(idx)}
+                    onClick={() => {
+                      setLightboxZoomed(false);
+                      setLightboxIndex(idx);
+                    }}
                     aria-label={`View image ${idx + 1}`}
-                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 transition-all cursor-pointer ${
+                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-white p-1 shrink-0 transition-all cursor-pointer ${
                       idx === lightboxIndex
-                        ? 'ring-2 ring-white scale-105 opacity-100'
-                        : 'ring-1 ring-white/25 opacity-55 hover:opacity-90'
+                        ? 'ring-2 ring-[#3B82F6] scale-105 opacity-100'
+                        : 'ring-1 ring-white/25 opacity-60 hover:opacity-100'
                     }`}
                   >
                     <ResilientImage
                       src={img}
                       alt={`${product.name} thumbnail ${idx + 1}`}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain"
                     />
                   </button>
                 ))}

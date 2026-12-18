@@ -120,6 +120,7 @@ import {
   CLOUD_SYNC_UPDATED_EVENT,
   ensureCloudWriteHook,
   hydrateStoreFromSupabase,
+  setSupabaseAdminAuthToken,
   startSupabaseRealtimeSync,
 } from '../utils/supabaseSync';
 import { AdminReceiptsWorkspace } from './AdminReceiptsWorkspace';
@@ -538,7 +539,9 @@ export const AdminApp: React.FC = () => {
         setRestockAlertsByCustomer(loadRestockAlertsByCustomer());
       }
       if (keys.has(STORAGE_KEYS.reviews)) setManagedReviews(loadManagedReviews());
-      if (keys.has(STORAGE_KEYS.activityLogs)) setActivityLogs(loadActivityLogs());
+      if (keys.has(STORAGE_KEYS.activityLogs) || keys.has(STORAGE_KEYS.activityStats)) {
+        setActivityLogs(loadActivityLogs());
+      }
       if (keys.has(STORAGE_KEYS.productViews)) setProductViews(loadProductViews());
       if (keys.has(STORAGE_KEYS.searchAnalytics)) setSearchAnalytics(loadSearchAnalytics());
       if (keys.has(STORAGE_KEYS.siteTraffic)) setSiteTraffic(loadSiteTraffic());
@@ -583,6 +586,7 @@ export const AdminApp: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    setSupabaseAdminAuthToken(adminSession?.token || null);
     if (!adminSession?.token) return;
     void syncExistingPushSubscription({
       role: 'admin',

@@ -17,6 +17,20 @@ export const CLOUD_SYNC_UPDATED_EVENT = 'gladyns-cloud-sync-updated';
  * desktop, and mobile always display and edit the exact same live state.
  * Only per-device browser preferences (language, guest/signed-in browser flag) remain local.
  */
+export const ADMIN_ONLY_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
+  STORAGE_KEYS.customProducts,
+  STORAGE_KEYS.deletedProductIds,
+  STORAGE_KEYS.productOverrides,
+  STORAGE_KEYS.brandSections,
+  STORAGE_KEYS.stockOverrides,
+  STORAGE_KEYS.stockQuantities,
+  STORAGE_KEYS.brands,
+  STORAGE_KEYS.categories,
+  STORAGE_KEYS.heroAds,
+  STORAGE_KEYS.siteSettings,
+  STORAGE_KEYS.adminName,
+]);
+
 export const CLOUD_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.customProducts,
   STORAGE_KEYS.deletedProductIds,
@@ -34,6 +48,7 @@ export const CLOUD_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
   STORAGE_KEYS.reviews,
   STORAGE_KEYS.restockAlertsByCustomer,
   STORAGE_KEYS.activityLogs,
+  STORAGE_KEYS.activityStats,
   STORAGE_KEYS.productViews,
   STORAGE_KEYS.searchAnalytics,
   STORAGE_KEYS.siteTraffic,
@@ -46,6 +61,14 @@ export const CLOUD_SYNC_KEYS: ReadonlySet<string> = new Set<string>([
   'arcmarket_promos_by_customer',
 ]);
 
+let activeAdminAuthToken: string | null = null;
+let publicRpcAvailable: boolean | null = null;
+
+/** Called by AdminApp when Admin signs in or locks out so admin writes use server-verified RPC */
+export function setSupabaseAdminAuthToken(token: string | null): void {
+  activeAdminAuthToken = token && token.trim() ? token.trim() : null;
+}
+
 export interface SupabaseCloudStatus {
   configured: boolean;
   projectId: string;
@@ -54,6 +77,9 @@ export interface SupabaseCloudStatus {
   tableReady: boolean;
   syncedKeysCount: number;
   lastSyncedAt: number | null;
+  rpcActive?: boolean;
+  rlsAdminAuthHidden?: boolean;
+  serviceRoleConfigured?: boolean;
   error?: string;
 }
 
@@ -118,6 +144,13 @@ function applyRemoteRowToLocalStorage(key: string, value: unknown): boolean {
   }
 }
 
+function isMissingRpcError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === 'PGRST202' || error.code === '42883') return true;
+  const msg = (error.message || '').toLowerCase();
+  return msg.includes('could not find the function') || msg.includes('does not exist');
+}
+
 async function flushKeyToSupabase(key: string): Promise<void> {
   const client = getSupabaseClient();
   if (!client || tableReadyState === false) return;
@@ -130,6 +163,55 @@ async function flushKeyToSupabase(key: string): Promise<void> {
     const serialized = JSON.stringify(value);
     if (lastPushedSerialized.get(key) === serialized) return;
 
+    // 1. Admin-protected keys MUST go through authenticated server RPC proxy when Admin is signed in
+    if (ADMIN_ONLY_SYNC_KEYS.has(key)) {
+      if (activeAdminAuthToken) {
+        try {
+          const resp = await fetch('/api/admin/state/upsert', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${activeAdminAuthToken}`,
+            },
+            body: JSON.stringify({ key, value }),
+          });
+          if (resp.ok) {
+            tableReadyState = true;
+            lastPushedSerialized.set(key, serialized);
+            lastSyncedTimestamp = Date.now();
+            return;
+          }
+        } catch {
+          // Fall through if server proxy temporarily unreachable
+        }
+      } else {
+        // Non-admin storefront visitor must NEVER overwrite admin-only catalog/pricing keys
+        return;
+      }
+    }
+
+    // 2. Public storefront telemetry/customer keys use hardened SECURITY DEFINER RPC first
+    if (!ADMIN_ONLY_SYNC_KEYS.has(key) && publicRpcAvailable !== false) {
+      const { error: rpcError } = await client.rpc('gladyns_rpc_write_public_state', {
+        p_key: key,
+        p_value: value,
+      });
+      if (!rpcError) {
+        publicRpcAvailable = true;
+        tableReadyState = true;
+        lastPushedSerialized.set(key, serialized);
+        lastSyncedTimestamp = Date.now();
+        return;
+      }
+      if (isMissingRpcError(rpcError)) {
+        publicRpcAvailable = false;
+      } else {
+        // RPC exists and rejected the write (e.g. RLS/size guard) — do not bypass
+        return;
+      }
+    }
+
+    // 3. Backwards-compatible REST upsert fallback (only when hardened RPC SQL hasn't been installed yet)
     const { error } = await client
       .from(SUPABASE_STATE_TABLE)
       .upsert(
@@ -155,7 +237,6 @@ async function flushKeyToSupabase(key: string): Promise<void> {
     // Keep UI responsive if momentarily offline
   } finally {
     inFlightKeys.delete(key);
-    // If another edit happened while this request was in flight, flush the newer value immediately
     if (pendingPushValues.has(key) && !pendingPushTimers.has(key)) {
       void flushKeyToSupabase(key);
     }
@@ -361,6 +442,33 @@ export async function forcePushAllLocalToSupabase(): Promise<{
   }
 
   try {
+    // Prefer server-verified Admin RPC proxy when Admin is signed in
+    if (activeAdminAuthToken) {
+      const proxyResp = await fetch('/api/admin/state/upsert', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${activeAdminAuthToken}`,
+        },
+        body: JSON.stringify({
+          rows: rows.map((r) => ({ key: r.key, value: r.value })),
+        }),
+      });
+      if (proxyResp.ok) {
+        tableReadyState = true;
+        hasCompletedInitialHydration = true;
+        lastSyncedTimestamp = Date.now();
+        for (const r of rows) {
+          try {
+            lastPushedSerialized.set(r.key, JSON.stringify(r.value));
+          } catch {
+            // ignore
+          }
+        }
+        return { ok: true, pushedCount: rows.length };
+      }
+    }
+
     const { error } = await client
       .from(SUPABASE_STATE_TABLE)
       .upsert(rows, { onConflict: 'key' });
@@ -496,6 +604,30 @@ export async function checkSupabaseCloudStatus(): Promise<SupabaseCloudStatus> {
     }
 
     tableReadyState = true;
+    let rpcActive: boolean | undefined;
+    let rlsAdminAuthHidden: boolean | undefined;
+    let serviceRoleConfigured: boolean | undefined;
+
+    if (activeAdminAuthToken) {
+      try {
+        const secResp = await fetch('/api/admin/security/rpc-status', {
+          headers: { Authorization: `Bearer ${activeAdminAuthToken}` },
+        });
+        if (secResp.ok) {
+          const secData = (await secResp.json()) as {
+            rpcActive?: boolean;
+            rlsAdminAuthHidden?: boolean;
+            serviceRoleConfigured?: boolean;
+          };
+          rpcActive = secData.rpcActive;
+          rlsAdminAuthHidden = secData.rlsAdminAuthHidden;
+          serviceRoleConfigured = secData.serviceRoleConfigured;
+        }
+      } catch {
+        // Ignore audit fetch errors
+      }
+    }
+
     return {
       configured: true,
       projectId: SUPABASE_PROJECT_ID,
@@ -504,6 +636,9 @@ export async function checkSupabaseCloudStatus(): Promise<SupabaseCloudStatus> {
       tableReady: true,
       syncedKeysCount: Array.isArray(data) ? data.length : 0,
       lastSyncedAt: lastSyncedTimestamp,
+      rpcActive,
+      rlsAdminAuthHidden,
+      serviceRoleConfigured,
     };
   } catch (err) {
     return {

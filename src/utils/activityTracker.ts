@@ -5,9 +5,81 @@ import {
 } from '../types/marketplace';
 import { STORAGE_KEYS, readStorage, writeStorage } from './marketplaceStorage';
 
-const MAX_ACTIVITY_LOGS = 500;
+const MAX_ACTIVITY_LOGS = 2500;
 export const ACTIVITY_UPDATED_EVENT = 'arcmarket:activity-updated';
 export const LOCATION_UPDATED_EVENT = 'arcmarket:location-updated';
+
+export interface ActivityLifetimeStats {
+  totalEvents: number;
+  storefrontEvents: number;
+  adminEvents: number;
+  byDate: Record<string, number>;
+  byCountry: Record<string, { country: string; code: string; count: number }>;
+  byArea: Record<string, number>;
+  byDevice: Record<'Desktop' | 'Mobile' | 'Tablet', number>;
+  lastUpdatedAt: number;
+}
+
+function buildBaselineActivityStats(logs: ActivityLogEntry[]): ActivityLifetimeStats {
+  const byDate: Record<string, number> = {};
+  const byCountry: Record<string, { country: string; code: string; count: number }> = {};
+  const byArea: Record<string, number> = {};
+  const byDevice: Record<'Desktop' | 'Mobile' | 'Tablet', number> = {
+    Desktop: 0,
+    Mobile: 0,
+    Tablet: 0,
+  };
+  let storefrontEvents = 0;
+  let adminEvents = 0;
+
+  for (const l of logs) {
+    if (l.source === 'admin') adminEvents += 1;
+    else storefrontEvents += 1;
+    if (l.dateLabel) byDate[l.dateLabel] = (byDate[l.dateLabel] || 0) + 1;
+    byDevice[l.deviceType] = (byDevice[l.deviceType] || 0) + 1;
+    const countryKey = l.country || 'Unknown';
+    if (byCountry[countryKey]) {
+      byCountry[countryKey].count += 1;
+    } else {
+      byCountry[countryKey] = { country: countryKey, code: l.countryCode || '—', count: 1 };
+    }
+    const areaKey = l.commune || l.location || 'Unknown';
+    byArea[areaKey] = (byArea[areaKey] || 0) + 1;
+  }
+
+  return {
+    totalEvents: logs.length,
+    storefrontEvents,
+    adminEvents,
+    byDate,
+    byCountry,
+    byArea,
+    byDevice,
+    lastUpdatedAt: Date.now(),
+  };
+}
+
+export function loadActivityStats(): ActivityLifetimeStats {
+  const stored = readStorage<Partial<ActivityLifetimeStats> | null>(STORAGE_KEYS.activityStats, null);
+  const logs = loadActivityLogs();
+  if (!stored || typeof stored !== 'object' || typeof stored.totalEvents !== 'number') {
+    return buildBaselineActivityStats(logs);
+  }
+  return {
+    totalEvents: Math.max(stored.totalEvents, logs.length),
+    storefrontEvents: typeof stored.storefrontEvents === 'number' ? stored.storefrontEvents : 0,
+    adminEvents: typeof stored.adminEvents === 'number' ? stored.adminEvents : 0,
+    byDate: stored.byDate && typeof stored.byDate === 'object' ? stored.byDate : {},
+    byCountry: stored.byCountry && typeof stored.byCountry === 'object' ? stored.byCountry : {},
+    byArea: stored.byArea && typeof stored.byArea === 'object' ? stored.byArea : {},
+    byDevice: {
+      Desktop: stored.byDevice?.Desktop ?? 0,
+      Mobile: stored.byDevice?.Mobile ?? 0,
+      Tablet: stored.byDevice?.Tablet ?? 0,
+    },
+    lastUpdatedAt: typeof stored.lastUpdatedAt === 'number' ? stored.lastUpdatedAt : Date.now(),
+  };
+}
 
 const GEO_SESSION_STORAGE_KEY = 'gladyns_resolved_geo_v2';
 const GEO_SESSION_TTL_MS = 60 * 60 * 1000;
@@ -746,6 +818,47 @@ export function recordActivity(input: RecordActivityInput): ActivityLogEntry {
   const next = [entry, ...existing].slice(0, MAX_ACTIVITY_LOGS);
   writeStorage(STORAGE_KEYS.activityLogs, next);
 
+  // Update unlimited lifetime counters so Total Events NEVER gets stuck at 500 or 2,500
+  const prevStats = loadActivityStats();
+  const countryKey = entry.country || 'Unknown';
+  const areaKey = entry.commune || entry.location || 'Unknown';
+  const nextByDate: Record<string, number> = {
+    ...prevStats.byDate,
+    [entry.dateLabel]: (prevStats.byDate[entry.dateLabel] || 0) + 1,
+  };
+  // Keep latest 120 dates to keep JSON compact while preserving unlimited totalEvents
+  const sortedDates = Object.keys(nextByDate).sort();
+  if (sortedDates.length > 120) {
+    for (const oldDate of sortedDates.slice(0, sortedDates.length - 120)) {
+      delete nextByDate[oldDate];
+    }
+  }
+  const prevCountry = prevStats.byCountry[countryKey];
+  const nextStats: ActivityLifetimeStats = {
+    totalEvents: prevStats.totalEvents + 1,
+    storefrontEvents: prevStats.storefrontEvents + (entry.source === 'storefront' ? 1 : 0),
+    adminEvents: prevStats.adminEvents + (entry.source === 'admin' ? 1 : 0),
+    byDate: nextByDate,
+    byCountry: {
+      ...prevStats.byCountry,
+      [countryKey]: {
+        country: countryKey,
+        code: entry.countryCode || prevCountry?.code || '—',
+        count: (prevCountry?.count || 0) + 1,
+      },
+    },
+    byArea: {
+      ...prevStats.byArea,
+      [areaKey]: (prevStats.byArea[areaKey] || 0) + 1,
+    },
+    byDevice: {
+      ...prevStats.byDevice,
+      [entry.deviceType]: (prevStats.byDevice[entry.deviceType] || 0) + 1,
+    },
+    lastUpdatedAt: now,
+  };
+  writeStorage(STORAGE_KEYS.activityStats, nextStats);
+
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(ACTIVITY_UPDATED_EVENT, { detail: entry }));
   }
@@ -755,6 +868,16 @@ export function recordActivity(input: RecordActivityInput): ActivityLogEntry {
 
 export function clearActivityLogs(): void {
   writeStorage(STORAGE_KEYS.activityLogs, []);
+  writeStorage(STORAGE_KEYS.activityStats, {
+    totalEvents: 0,
+    storefrontEvents: 0,
+    adminEvents: 0,
+    byDate: {},
+    byCountry: {},
+    byArea: {},
+    byDevice: { Desktop: 0, Mobile: 0, Tablet: 0 },
+    lastUpdatedAt: Date.now(),
+  } satisfies ActivityLifetimeStats);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(ACTIVITY_UPDATED_EVENT));
   }
