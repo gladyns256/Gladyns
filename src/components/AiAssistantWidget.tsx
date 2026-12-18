@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bot, Loader2, Send, Sparkles, X, ExternalLink } from 'lucide-react';
 import { Product } from '../types/marketplace';
-import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
+import { buildWhatsAppUrl, formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
 import { ResilientImage } from './ResilientImage';
 import { useLanguage } from '../utils/i18n';
 
@@ -30,6 +30,29 @@ interface ChatMessage {
   text: string;
   products?: ChatProductCard[];
   whatsappUrl?: string;
+}
+
+/** Render simple **bold** inline markdown cleanly without raw asterisks */
+function renderFormattedChatText(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function formatAiCardTitle(brand: string, name: string): string {
+  const cleanName = (name || '').trim();
+  const cleanBrand = (brand || '').trim();
+  if (!cleanBrand || isUnbrandedBrand(cleanBrand)) return cleanName;
+  if (cleanName.toLowerCase().startsWith(cleanBrand.toLowerCase())) return cleanName;
+  return `${cleanBrand} ${cleanName}`;
 }
 
 export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
@@ -125,10 +148,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
         products?: ChatProductCard[];
       };
 
-      const matched =
-        Array.isArray(data.products) && data.products.length > 0
-          ? data.products
-          : localCatalogMatch(trimmed);
+      const matched = Array.isArray(data.products) ? data.products : localCatalogMatch(trimmed);
 
       const waHref = buildWhatsAppUrl(
         data.whatsappPhone || whatsappPhone,
@@ -239,7 +259,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
                       : 'bg-white text-slate-800 ring-1 ring-blue-100 rounded-bl-sm shadow-2xs'
                   }`}
                 >
-                  {msg.text}
+                  {msg.role === 'assistant' ? renderFormattedChatText(msg.text) : msg.text}
                 </div>
 
                 {msg.products && msg.products.length > 0 && (
@@ -257,16 +277,16 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
                         }}
                         className="w-full p-2 rounded-xl bg-white ring-1 ring-blue-100 hover:ring-[#1D4ED8] flex items-center gap-2.5 text-left transition-colors cursor-pointer"
                       >
-                        <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#F4F8FF] shrink-0">
+                        <div className="w-11 h-11 rounded-lg overflow-hidden bg-white ring-1 ring-slate-100 p-0.5 shrink-0">
                           <ResilientImage
                             src={item.image}
                             alt={item.name}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-contain"
                           />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[11px] font-bold text-slate-900 truncate">
-                            {item.brand} {item.name}
+                            {formatAiCardTitle(item.brand, item.name)}
                           </p>
                           <p className="text-[10.5px] font-extrabold text-[#1D4ED8] tabular-nums">
                             {item.priceFormatted} ·{' '}

@@ -131,17 +131,50 @@ const EMPTY_ORDERS: OrderRecord[] = [];
 const EMPTY_NOTIFICATIONS: NotificationItem[] = [];
 const GUEST_BUCKET_ID = 'GUEST';
 
-// Device-local keys for signed-out visitors (NEVER in Supabase CLOUD_SYNC_KEYS)
-// so one visitor's wishlist, cart, or recently viewed items NEVER leak to other visitors.
-const LOCAL_GUEST_CART_KEY = 'arcmarket_local_guest_cart';
-const LOCAL_GUEST_WISHLIST_KEY = 'arcmarket_local_guest_wishlist';
-const LOCAL_GUEST_PROMO_KEY = 'arcmarket_local_guest_promo';
-const LOCAL_GUEST_RECENT_KEY = 'arcmarket_local_guest_recent';
+// Unique per-device Visitor ID (stored strictly in this browser, NEVER synced to Supabase)
+// so every single visitor has their own unique ID, Recently Viewed, Wishlist, Cart & Searches.
+const UNIQUE_VISITOR_ID_KEY = 'arcmarket_unique_visitor_id';
+
+function getOrCreateUniqueVisitorId(): string {
+  try {
+    const existing = localStorage.getItem(UNIQUE_VISITOR_ID_KEY);
+    if (existing && /^VIS-[A-Z0-9-]+$/i.test(existing.trim())) {
+      return existing.trim();
+    }
+    let randHex = '';
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(6);
+      crypto.getRandomValues(bytes);
+      randHex = Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')
+        .toUpperCase();
+    } else {
+      randHex = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+    }
+    const generated = `VIS-${randHex.slice(0, 6)}-${randHex.slice(6, 12)}`;
+    localStorage.setItem(UNIQUE_VISITOR_ID_KEY, generated);
+    return generated;
+  } catch {
+    return `VIS-${Date.now().toString(36).toUpperCase()}`;
+  }
+}
 
 function omitSharedGuestKey<T>(map: Record<string, T>): Record<string, T> {
-  if (!Object.prototype.hasOwnProperty.call(map, GUEST_BUCKET_ID)) return map;
+  let dirty = false;
+  for (const k of Object.keys(map)) {
+    if (k === GUEST_BUCKET_ID || k.startsWith('VIS-')) {
+      dirty = true;
+      break;
+    }
+  }
+  if (!dirty) return map;
   const next = { ...map };
-  delete next[GUEST_BUCKET_ID];
+  for (const k of Object.keys(next)) {
+    if (k === GUEST_BUCKET_ID || k.startsWith('VIS-')) {
+      delete next[k];
+    }
+  }
   return next;
 }
 
@@ -342,11 +375,17 @@ export default function App() {
     return savedId || PRIMARY_CUSTOMER_ID;
   });
 
+  // Unique immutable ID for this specific browser/visitor (different for every person)
+  const [deviceVisitorId] = useState<string>(() => getOrCreateUniqueVisitorId());
+  const localCartKey = `arcmarket_visitor_cart_${deviceVisitorId}`;
+  const localWishlistKey = `arcmarket_visitor_wishlist_${deviceVisitorId}`;
+  const localPromoKey = `arcmarket_visitor_promo_${deviceVisitorId}`;
+  const localRecentKey = `arcmarket_visitor_recent_${deviceVisitorId}`;
+
   const activeCustomer =
     customers.find((c) => c.id === activeCustomerId) || customers[0];
   const resolvedCustomerId = activeCustomer.id;
-  const activeBucketId = isAuthenticated ? resolvedCustomerId : GUEST_BUCKET_ID;
-  const displayCustomerId = isAuthenticated ? resolvedCustomerId : GUEST_BUCKET_ID;
+  const displayCustomerId = isAuthenticated ? resolvedCustomerId : deviceVisitorId;
 
   const userProfile = useMemo<UserProfile>(
     () =>
@@ -409,18 +448,18 @@ export default function App() {
     };
   });
 
-  // Strictly Browser-Local Guest State (NEVER synced to Supabase — private to this device only)
+  // Strictly Browser-Local Per-Visitor State (keyed to this person's unique VIS-* ID, NEVER synced to Supabase)
   const [guestCart, setGuestCart] = useState<CartItem[]>(() =>
-    readStorage<CartItem[]>(LOCAL_GUEST_CART_KEY, [])
+    readStorage<CartItem[]>(localCartKey, [])
   );
   const [guestPromo, setGuestPromo] = useState<string>(() =>
-    readStorage<string>(LOCAL_GUEST_PROMO_KEY, '')
+    readStorage<string>(localPromoKey, '')
   );
   const [guestWishlist, setGuestWishlist] = useState<string[]>(() =>
-    readStorage<string[]>(LOCAL_GUEST_WISHLIST_KEY, [])
+    readStorage<string[]>(localWishlistKey, [])
   );
   const [guestRecent, setGuestRecent] = useState<string[]>(() =>
-    readStorage<string[]>(LOCAL_GUEST_RECENT_KEY, [])
+    readStorage<string[]>(localRecentKey, [])
   );
 
   const [restockAlertsByCustomer, setRestockAlertsByCustomer] = useState<Record<string, string[]>>(
@@ -884,8 +923,10 @@ export default function App() {
   }, [customers]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.activeCustomerId, resolvedCustomerId);
-  }, [resolvedCustomerId]);
+    if (isAuthenticated) {
+      writeStorage(STORAGE_KEYS.activeCustomerId, resolvedCustomerId);
+    }
+  }, [isAuthenticated, resolvedCustomerId]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.isAuthenticated, isAuthenticated);
@@ -903,22 +944,22 @@ export default function App() {
     writeStorage(STORAGE_KEYS.wishlistsByCustomer, omitSharedGuestKey(wishlistByCustomer));
   }, [wishlistByCustomer]);
 
-  // Persist browser-local guest buckets (never synced to Supabase)
+  // Persist browser-local per-visitor buckets (keyed to unique VIS-* ID, never synced to Supabase)
   useEffect(() => {
-    writeStorage(LOCAL_GUEST_CART_KEY, guestCart);
-  }, [guestCart]);
+    writeStorage(localCartKey, guestCart);
+  }, [localCartKey, guestCart]);
 
   useEffect(() => {
-    writeStorage(LOCAL_GUEST_PROMO_KEY, guestPromo);
-  }, [guestPromo]);
+    writeStorage(localPromoKey, guestPromo);
+  }, [localPromoKey, guestPromo]);
 
   useEffect(() => {
-    writeStorage(LOCAL_GUEST_WISHLIST_KEY, guestWishlist);
-  }, [guestWishlist]);
+    writeStorage(localWishlistKey, guestWishlist);
+  }, [localWishlistKey, guestWishlist]);
 
   useEffect(() => {
-    writeStorage(LOCAL_GUEST_RECENT_KEY, guestRecent);
-  }, [guestRecent]);
+    writeStorage(localRecentKey, guestRecent);
+  }, [localRecentKey, guestRecent]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.orders, orders);

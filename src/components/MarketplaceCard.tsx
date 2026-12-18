@@ -27,7 +27,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
 }) => (
   <article className="group bg-white rounded-2xl flex flex-col justify-between transition-all duration-300 hover:-translate-y-1">
     <div>
-      <div className="relative aspect-square rounded-2xl bg-[#F4F8FF]/70 ring-1 ring-blue-100/80 overflow-hidden mb-3.5">
+      <div className="relative aspect-square rounded-2xl bg-white ring-1 ring-slate-200/80 overflow-hidden mb-3">
         <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#1D4ED8] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums">
           <Flame className="w-2.5 h-2.5 shrink-0" />
           <span>{product.discountPercent ? `-${product.discountPercent}%` : 'Deal'}</span>
@@ -48,12 +48,12 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
         <button
           type="button"
           onClick={() => onOpenProduct(product)}
-          className="w-full h-full block cursor-pointer"
+          className="w-full h-full block cursor-pointer p-2.5 sm:p-3 bg-white"
         >
           <ResilientImage
             src={product.image}
             alt={product.name}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+            className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
           />
         </button>
       </div>
@@ -109,7 +109,7 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
 }) => (
   <article className="group flex flex-col justify-between bg-white rounded-2xl sm:rounded-none p-2 sm:p-0 ring-1 ring-slate-100 sm:ring-0 transition-all duration-300 hover:-translate-y-1">
     <div>
-      <div className="relative aspect-square sm:aspect-[4/3] rounded-xl sm:rounded-3xl bg-[#F4F8FF]/70 ring-1 ring-blue-100/80 overflow-hidden mb-2.5 sm:mb-4">
+      <div className="relative aspect-square sm:aspect-[4/3] rounded-xl sm:rounded-2xl bg-white ring-1 ring-slate-200/80 overflow-hidden mb-2.5 sm:mb-4">
         <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs">
           <Sparkles className="w-2.5 h-2.5 shrink-0" />
           <span>New</span>
@@ -144,12 +144,12 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
         <button
           type="button"
           onClick={() => onOpenProduct(product)}
-          className="w-full h-full block cursor-pointer"
+          className="w-full h-full block cursor-pointer p-2.5 sm:p-3 bg-white"
         >
           <ResilientImage
             src={product.image}
             alt={product.name}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+            className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
           />
         </button>
       </div>
@@ -222,11 +222,8 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
   >
     <div>
       <div
-        style={
-          brandTheme ? { backgroundColor: hexWithAlpha(brandTheme.accentHex, 0.12) } : undefined
-        }
-        className={`relative aspect-square rounded-2xl overflow-hidden mb-3.5 ${
-          brandTheme ? 'ring-1 ring-white/15' : 'bg-[#F4F8FF]/70 ring-1 ring-blue-100/80'
+        className={`relative aspect-square rounded-2xl overflow-hidden mb-3 bg-white ${
+          brandTheme ? 'ring-1 ring-white/25' : 'ring-1 ring-slate-200/80'
         }`}
       >
         {product.allocation === 'hot_deal' || product.isHotDeal ? (
@@ -276,12 +273,12 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
         <button
           type="button"
           onClick={() => onOpenProduct(product)}
-          className="w-full h-full block cursor-pointer"
+          className="w-full h-full block cursor-pointer p-2.5 sm:p-3 bg-white"
         >
           <ResilientImage
             src={product.image}
             alt={product.name}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+            className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
           />
         </button>
       </div>

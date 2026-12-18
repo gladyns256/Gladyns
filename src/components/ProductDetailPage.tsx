@@ -576,12 +576,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         </div>
       </div>
 
-      {/* FULL-BLEED EDGE-TO-EDGE SLIDING PRODUCT GALLERY WITH HOVER-TO-ZOOM (Zero arrows, zero bottom overlay on image) */}
-      <section aria-label="Product gallery" className="w-full bg-white">
-        <div
-          className={`w-full relative bg-[#F4F8FF] overflow-hidden select-none ${
-            isDraggingSlide ? 'cursor-grabbing' : 'cursor-zoom-in'
-          }`}
+      {/* CLEAN STUDIO PRODUCT GALLERY WITH FULL UNCROPPED IMAGE & HOVER-TO-ZOOM */}
+      <section aria-label="Product gallery" className="w-full bg-[#F8FAFF] pt-4 sm:pt-6">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 pb-4">
+          <div
+            className={`w-full relative bg-white rounded-2xl sm:rounded-3xl ring-1 ring-blue-100/90 shadow-[0_14px_34px_-22px_rgba(15,23,42,0.18)] overflow-hidden select-none ${
+              isDraggingSlide ? 'cursor-grabbing' : 'cursor-zoom-in'
+            }`}
           onTouchStart={(e) => {
             setIsZooming(false);
             sliderTouchStartX.current = e.touches[0].clientX;
@@ -633,7 +634,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             setIsZooming(false);
           }}
         >
-          <div className="relative w-full aspect-square sm:aspect-[16/10] lg:aspect-auto lg:h-[540px] xl:h-[600px] overflow-hidden">
+          <div className="relative w-full aspect-square sm:aspect-[16/10] lg:aspect-auto lg:h-[480px] xl:h-[520px] overflow-hidden bg-white">
             {/* Smooth Horizontal Sliding Track */}
             <div
               className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
@@ -644,28 +645,25 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 return (
                   <div
                     key={`${product.id}-slide-${idx}`}
-                    className="w-full h-full shrink-0 relative overflow-hidden"
+                    className="w-full h-full shrink-0 relative overflow-hidden bg-white flex items-center justify-center p-4 sm:p-8"
                   >
                     <div
-                      className="w-full h-full transition-transform duration-200 ease-out will-change-transform"
+                      className="w-full h-full transition-transform duration-200 ease-out will-change-transform flex items-center justify-center"
                       style={{
-                        transform: isZoomedActive ? 'scale(2.25)' : 'scale(1)',
+                        transform: isZoomedActive ? 'scale(2.1)' : 'scale(1)',
                         transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
                       }}
                     >
                       <ResilientImage
                         src={imgSrc}
                         alt={`${product.name} — view ${idx + 1}`}
-                        className="w-full h-full object-cover object-center pointer-events-none"
+                        className="max-w-full max-h-full w-full h-full object-contain object-center pointer-events-none"
                       />
                     </div>
                   </div>
                 );
               })}
             </div>
-
-            {/* Subtle top scrim only for crisp top-corner badges */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#0B1F4D]/20 to-transparent" />
 
             {/* Top-left Status Badge & Top-right Wishlist + Fullscreen Zoom */}
             {renderPrimaryOverlayBadges()}
@@ -679,6 +677,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             >
               <Maximize2 className="w-4 h-4" />
             </button>
+          </div>
           </div>
         </div>
 
@@ -705,7 +704,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         <ResilientImage
                           src={img}
                           alt={`${product.name} view ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain p-1"
                         />
                       </button>
                     );

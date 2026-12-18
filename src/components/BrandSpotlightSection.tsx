@@ -875,15 +875,15 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       </div>
 
                       <div>
-                        {/* Product Photo Box */}
+                        {/* Product Photo Box (Full Uncropped Studio Frame) */}
                         <div
                           onClick={() => onOpenProduct(product)}
-                          className="relative aspect-square bg-[#F8FAFC] m-2 sm:m-2.5 rounded-xl overflow-hidden cursor-pointer ring-1 ring-slate-100"
+                          className="relative aspect-square bg-white m-2 sm:m-2.5 p-2 sm:p-2.5 rounded-xl overflow-hidden cursor-pointer ring-1 ring-slate-100 flex items-center justify-center"
                         >
                           <ResilientImage
                             src={product.image}
                             alt={product.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
                           />
 
                           {product.discountPercent ? (
@@ -960,7 +960,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                             onClick={() => onOpenProduct(product)}
                             className="text-left block w-full mt-0.5 cursor-pointer"
                           >
-                            <h4 className="font-display text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-[#1D4ED8] leading-snug line-clamp-2 transition-colors">
+                            <h4 className="font-display text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-[#1D4ED8] leading-snug line-clamp-2 min-h-[2.3rem] transition-colors">
                               {product.name}
                             </h4>
                           </button>
@@ -1041,12 +1041,12 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       <div>
                         <div
                           onClick={() => onOpenProduct(product)}
-                          className="relative aspect-[4/3] bg-gradient-to-b from-[#F8FAFC] to-[#EFF6FF]/60 overflow-hidden cursor-pointer"
+                          className="relative aspect-square bg-white p-2.5 sm:p-3 overflow-hidden cursor-pointer flex items-center justify-center border-b border-slate-100"
                         >
                           <ResilientImage
                             src={product.image}
                             alt={product.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
                           />
                           {product.discountPercent ? (
                             <span
@@ -1181,21 +1181,16 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                   <div>
                     <div
                       onClick={() => onOpenProduct(product)}
-                      style={
+                      className={`relative aspect-square sm:aspect-[4/3] bg-white p-2.5 sm:p-4 overflow-hidden cursor-pointer flex items-center justify-center ${
                         isBrandNative
-                          ? { backgroundColor: hexWithAlpha(brandPalette.accentHex, 0.12) }
-                          : undefined
-                      }
-                      className={`relative aspect-square sm:aspect-[4/3] overflow-hidden cursor-pointer ${
-                        isBrandNative
-                          ? 'm-2 sm:m-3 rounded-xl sm:rounded-2xl ring-1 ring-white/15'
-                          : theme.imageFrame
+                          ? 'm-2 sm:m-3 rounded-xl sm:rounded-2xl ring-1 ring-white/20'
+                          : 'border-b border-slate-100'
                       }`}
                     >
                       <ResilientImage
                         src={product.image}
                         alt={product.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
                       />
 
                       {product.discountPercent ? (

@@ -3836,41 +3836,284 @@ ${itemsXml}
   // ============================================================================
   // ON-SITE CATALOG AI SHOPPING ASSISTANT & VISUAL PART SCANNER
   // Reads live Supabase inventory + uses Gemini when GEMINI_API_KEY is configured,
-  // with fast deterministic bilingual catalog fallback so it always answers accurately.
+  // with strict part-type, brand, model & budget matching so replies stay accurate.
   // ============================================================================
+  const AI_PART_GROUPS: Record<string, string[]> = {
+    screen: [
+      'screen', 'screens', 'ecran', 'écran', 'ecrans', 'écrans', 'lcd', 'oled',
+      'amoled', 'afficheur', 'display', 'vitre', 'tactile', 'digitizer', 'glass',
+    ],
+    battery: ['battery', 'batteries', 'batterie', 'accu', 'mah', 'bl-'],
+    cover: [
+      'back cover', 'backcover', 'cover', 'coque', 'cache', 'housing', 'case',
+      'pochette', 'chassis', 'frame', 'bumper', 'etui', 'étui',
+    ],
+    charging_port: [
+      'charging port', 'connecteur', 'port de charge', 'dock', 'sub board',
+      'flex', 'nappe', 'charging board',
+    ],
+    charger: [
+      'charger', 'chargeur', 'chargeurs', 'adapter', 'adaptateur',
+      'power bank', 'powerbank', 'cable', 'câble', 'type-c', 'lightning',
+    ],
+    audio: [
+      'earbud', 'earbuds', 'earphone', 'earphones', 'ecouteur', 'écouteur',
+      'ecouteurs', 'écouteurs', 'airpods', 'casque', 'headphone', 'headphones',
+      'speaker', 'enceinte', 'soundbar', 'buds',
+    ],
+    laptop: ['laptop', 'laptops', 'ordinateur', 'ordinateurs', 'macbook', 'elitebook', 'thinkpad', 'probook', 'pc'],
+    watch: ['watch', 'smartwatch', 'montre', 'band', 'bracelet'],
+    storage: ['ram', 'ddr3', 'ddr4', 'ddr5', 'ssd', 'nvme', 'hard drive', 'disque', 'flash', 'sd card'],
+  };
+
+  const AI_BRAND_ALIASES: Record<string, string[]> = {
+    apple: ['apple', 'iphone', 'ipad', 'macbook', 'airpods', 'imac'],
+    samsung: ['samsung', 'galaxy'],
+    infinix: ['infinix'],
+    tecno: ['tecno', 'spark', 'camon', 'pop'],
+    itel: ['itel'],
+    oraimo: ['oraimo'],
+    hp: ['hp', 'elitebook', 'probook', 'pavilion'],
+    dell: ['dell', 'latitude', 'inspiron', 'xps'],
+    lenovo: ['lenovo', 'thinkpad', 'ideapad'],
+    sony: ['sony'],
+    jbl: ['jbl'],
+    xiaomi: ['xiaomi', 'redmi', 'poco'],
+    huawei: ['huawei', 'honor'],
+    oppo: ['oppo'],
+    bose: ['bose'],
+    anker: ['anker'],
+    logitech: ['logitech'],
+    nokia: ['nokia'],
+    lg: ['lg'],
+  };
+
+  function normalizeForAiMatch(str: string): string {
+    return str
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  }
+
+  function detectAiPartType(normalizedText: string): string | null {
+    // Check multi-word phrases first so "back cover" / "charging port" win over single words
+    if (/\b(back\s*cover|cache\s*arriere|coque|housing|pochette|etui)\b/.test(normalizedText)) {
+      return 'cover';
+    }
+    if (/\b(charging\s*port|port\s*de\s*charge|connecteur|sub\s*board|nappe|flex)\b/.test(normalizedText)) {
+      return 'charging_port';
+    }
+    if (/\b(power\s*bank|powerbank|chargeur|charger|adaptateur|adapter|cable)\b/.test(normalizedText)) {
+      return 'charger';
+    }
+    for (const [group, keywords] of Object.entries(AI_PART_GROUPS)) {
+      if (group === 'cover' || group === 'charging_port' || group === 'charger') continue;
+      for (const kw of keywords) {
+        const cleanKw = normalizeForAiMatch(kw);
+        if (cleanKw.endsWith('-')) {
+          if (normalizedText.includes(cleanKw)) return group;
+        } else if (new RegExp(`\\b${cleanKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(normalizedText)) {
+          return group;
+        }
+      }
+    }
+    return null;
+  }
+
+  function detectAiBrands(normalizedText: string): string[] {
+    const found: string[] = [];
+    for (const [canonical, aliases] of Object.entries(AI_BRAND_ALIASES)) {
+      if (aliases.some((a) => new RegExp(`\\b${a}\\b`).test(normalizedText))) {
+        found.push(canonical);
+      }
+    }
+    return found;
+  }
+
+  function extractMaxBudgetXof(normalizedText: string): number | null {
+    const match = normalizedText.match(
+      /(?:under|below|less\s+than|max|budget|moins\s+de|maximum|<)\s*(\d[\d\s.,]*)\s*(k|000)?\s*(?:fcfa|xof|f)?/i
+    );
+    if (!match) return null;
+    const rawNum = Number(match[1].replace(/[\s,]/g, '').replace(/\.(?=\d{3})/g, ''));
+    if (!Number.isFinite(rawNum) || rawNum <= 0) return null;
+    if (match[2]?.toLowerCase() === 'k') return rawNum * 1000;
+    return rawNum < 500 ? rawNum * 1000 : rawNum;
+  }
+
+  function formatCleanProductTitle(brand: string, name: string): string {
+    const cleanBrand = (brand || '').trim();
+    const cleanName = (name || '').trim();
+    if (!cleanBrand || /^(no brand|unbranded|generic|none|n\/a)$/i.test(cleanBrand)) {
+      return cleanName;
+    }
+    if (cleanName.toLowerCase().startsWith(cleanBrand.toLowerCase())) {
+      return cleanName;
+    }
+    return `${cleanBrand} ${cleanName}`;
+  }
+
   function matchCatalogProductsForAssistant(
     query: string,
     liveProducts: Awaited<ReturnType<typeof buildLiveStorefrontSnapshot>>['liveProducts']
-  ) {
-    const q = query.trim().toLowerCase();
-    const tokens = q
-      .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
-      .split(/\s+/)
-      .filter((t) => t.length >= 2 && !['avec', 'pour', 'combien', 'price', 'the', 'and', 'with', 'need', 'want', 'cherche', 'je', 'veux', 'avoir', 'how', 'much'].includes(t));
+  ): {
+    matches: Awaited<ReturnType<typeof buildLiveStorefrontSnapshot>>['liveProducts'];
+    exactModelMatched: boolean;
+    requestedPartType: string | null;
+    isStoreInfoOnly: boolean;
+  } {
+    const normQuery = normalizeForAiMatch(query);
+    const requestedPartType = detectAiPartType(normQuery);
+    const requestedBrands = detectAiBrands(normQuery);
+    const maxBudgetXof = extractMaxBudgetXof(normQuery);
 
-    if (tokens.length === 0) {
-      return liveProducts.filter((p) => p.inStock).slice(0, 4);
+    const stopWords = new Set([
+      'avec', 'pour', 'combien', 'price', 'prix', 'the', 'and', 'with', 'need', 'want',
+      'cherche', 'veux', 'avoir', 'how', 'much', 'what', 'where', 'when', 'does', 'you',
+      'your', 'have', 'this', 'that', 'best', 'good', 'under', 'below', 'moins', 'fcfa',
+      'xof', 'abidjan', 'cocody', 'yopougon', 'marcory', 'plateau', 'treichville', 'abobo',
+      'adjame', 'bingerville', 'deliver', 'delivery', 'livraison', 'livrez', 'ship',
+      'shipping', 'wave', 'orange', 'money', 'momo', 'cash', 'pay', 'payment', 'paiement',
+      'warranty', 'garantie', 'return', 'retour', 'hours', 'open', 'location', 'address',
+      'adresse', 'bonjour', 'salut', 'hello', 'hi', 'merci', 'thanks', 'please', 'svp',
+      'dispo', 'disponible', 'stock', 'available', 'broken', 'cracked', 'casse', 'replacement',
+    ]);
+
+    const tokens = normQuery
+      .replace(/[^a-z0-9\s-]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2 && !stopWords.has(t));
+
+    // Pure store-info question (delivery, payment, warranty, hours, greeting) with no product/brand/part mentioned
+    const asksStoreInfo =
+      /\b(deliver|delivery|livraison|livrez|cocody|yopougon|marcory|plateau|wave|orange\s*money|momo|cash\s*on\s*delivery|warranty|garantie|retour|return|location|adresse|address|horaire|hours|bonjour|salut|hello|hi)\b/.test(
+        normQuery
+      );
+    if (asksStoreInfo && !requestedPartType && requestedBrands.length === 0 && tokens.length === 0) {
+      return {
+        matches: [],
+        exactModelMatched: true,
+        requestedPartType: null,
+        isStoreInfoOnly: true,
+      };
     }
 
-    const scored = liveProducts.map((p) => {
-      const hay = `${p.id} ${p.sku} ${p.brand} ${p.name} ${p.categoryName} ${p.keySpec} ${p.shortDesc}`.toLowerCase();
-      let score = 0;
-      for (const tok of tokens) {
-        if (p.sku.toLowerCase().includes(tok) || p.id.toLowerCase().includes(tok)) score += 12;
-        if (p.name.toLowerCase().includes(tok)) score += 6;
-        if (p.brand.toLowerCase().includes(tok)) score += 5;
-        if (p.categoryName.toLowerCase().includes(tok)) score += 4;
-        if (hay.includes(tok)) score += 2;
-      }
-      if (p.inStock) score += 1;
-      return { p, score };
-    });
+    if (tokens.length === 0 && !requestedPartType && requestedBrands.length === 0) {
+      return {
+        matches: [],
+        exactModelMatched: true,
+        requestedPartType: null,
+        isStoreInfoOnly: asksStoreInfo,
+      };
+    }
 
-    return scored
-      .filter((s) => s.score >= 2)
-      .sort((a, b) => b.score - a.score || (b.p.inStock ? 1 : 0) - (a.p.inStock ? 1 : 0))
-      .slice(0, 4)
-      .map((s) => s.p);
+    // Extract specific model tokens (anything with digits like "10", "x623", "a12", "s22", "840", "g5", "6x", "13")
+    const modelTokens = tokens.filter((t) => /\d/.test(t) && !/^\d+k$/.test(t));
+    // Extract meaningful non-brand, non-part tokens (e.g. "hot", "spark", "note", "pro", "ultra", "lite", "air", "max", "smart")
+    const allBrandWords = new Set(Object.values(AI_BRAND_ALIASES).flat());
+    const allPartWords = new Set(Object.values(AI_PART_GROUPS).flat().map(normalizeForAiMatch));
+    const descriptorTokens = tokens.filter(
+      (t) => !allBrandWords.has(t) && !allPartWords.has(t) && !/^\d+k$/.test(t)
+    );
+
+    const scored = liveProducts
+      .map((p) => {
+        const normName = normalizeForAiMatch(p.name);
+        const normBrand = normalizeForAiMatch(p.brand);
+        const normCat = normalizeForAiMatch(p.categoryName);
+        const normSpec = normalizeForAiMatch(`${p.keySpec} ${p.shortDesc}`);
+        const hay = `${normalizeForAiMatch(p.id)} ${normalizeForAiMatch(p.sku)} ${normBrand} ${normName} ${normCat} ${normSpec}`;
+
+        // 1. Strict budget filter when user specified a max price
+        if (maxBudgetXof !== null && p.priceXof > maxBudgetXof) {
+          return { p, score: -999, modelHits: 0 };
+        }
+
+        // 2. Strict part-type alignment: NEVER return Back Covers when user asked for a Screen or Battery!
+        const productPartType = detectAiPartType(`${normName} ${normCat}`);
+        if (requestedPartType) {
+          const matchesPart =
+            productPartType === requestedPartType ||
+            AI_PART_GROUPS[requestedPartType].some((kw) => hay.includes(normalizeForAiMatch(kw)));
+          if (!matchesPart) {
+            return { p, score: -999, modelHits: 0 };
+          }
+          if (productPartType && productPartType !== requestedPartType) {
+            return { p, score: -999, modelHits: 0 };
+          }
+        }
+
+        // 3. Strict brand alignment when user named brand(s)
+        if (requestedBrands.length > 0) {
+          const brandMatched = requestedBrands.some((reqB) => {
+            const aliases = AI_BRAND_ALIASES[reqB] || [reqB];
+            return aliases.some(
+              (a) => normBrand.includes(a) || new RegExp(`\\b${a}\\b`).test(normName) || new RegExp(`\\b${a}\\b`).test(normSpec)
+            );
+          });
+          if (!brandMatched) {
+            return { p, score: -999, modelHits: 0 };
+          }
+        }
+
+        let score = 0;
+        let modelHits = 0;
+
+        if (requestedPartType && productPartType === requestedPartType) score += 28;
+        if (requestedBrands.length > 0) score += 14;
+
+        // Score exact SKU / model tokens very heavily
+        for (const mTok of modelTokens) {
+          const wordRe = new RegExp(`(^|[^a-z0-9])${mTok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`);
+          if (normalizeForAiMatch(p.sku) === mTok || normalizeForAiMatch(p.id) === mTok) {
+            score += 45;
+            modelHits += 1;
+          } else if (wordRe.test(normName) || wordRe.test(normalizeForAiMatch(p.sku))) {
+            score += 32;
+            modelHits += 1;
+          } else if (wordRe.test(normSpec)) {
+            score += 18;
+            modelHits += 1;
+          }
+        }
+
+        // Score remaining descriptor words (e.g. "hot", "spark", "wireless", "pro")
+        for (const dTok of descriptorTokens) {
+          if (modelTokens.includes(dTok)) continue;
+          const wordRe = new RegExp(`\\b${dTok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+          if (wordRe.test(normName)) score += 12;
+          else if (wordRe.test(hay)) score += 5;
+        }
+
+        // Fallback general token match if no brand/part was detected
+        if (!requestedPartType && requestedBrands.length === 0) {
+          for (const tok of tokens) {
+            if (normName.includes(tok)) score += 8;
+            else if (normCat.includes(tok)) score += 5;
+            else if (hay.includes(tok)) score += 2;
+          }
+        }
+
+        if (p.inStock) score += 3;
+        return { p, score, modelHits };
+      })
+      .filter((s) => s.score > 0);
+
+    scored.sort((a, b) => b.modelHits - a.modelHits || b.score - a.score || (b.p.inStock ? 1 : 0) - (a.p.inStock ? 1 : 0));
+
+    // If user specified exact model numbers (e.g. "Hot 10" or "iPhone 13"), prefer ONLY exact model hits when they exist
+    const hasExactModel = modelTokens.length === 0 || scored.some((s) => s.modelHits > 0);
+    const filtered =
+      modelTokens.length > 0 && hasExactModel
+        ? scored.filter((s) => s.modelHits > 0)
+        : scored;
+
+    return {
+      matches: filtered.slice(0, 4).map((s) => s.p),
+      exactModelMatched: hasExactModel,
+      requestedPartType,
+      isStoreInfoOnly: false,
+    };
   }
 
   app.post('/api/ai-assistant', async (req, res) => {
@@ -3885,10 +4128,11 @@ ${itemsXml}
       const snap = await buildLiveStorefrontSnapshot(req);
       const isFrench =
         body.lang === 'fr' ||
-        /\b(bonjour|salut|merci|combien|prix|livraison|écran|ecran|batterie|téléphone|telephone|ordinateur|dispo)\b/i.test(
+        /\b(bonjour|salut|merci|combien|prix|livraison|écran|ecran|batterie|téléphone|telephone|ordinateur|dispo|coque|chargeur)\b/i.test(
           message
         );
-      const matches = matchCatalogProductsForAssistant(message, snap.liveProducts);
+      const { matches, exactModelMatched, requestedPartType, isStoreInfoOnly } =
+        matchCatalogProductsForAssistant(message, snap.liveProducts);
 
       const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
       let replyText = '';
@@ -3897,18 +4141,20 @@ ${itemsXml}
         try {
           const { GoogleGenAI } = await import('@google/genai');
           const ai = new GoogleGenAI({ apiKey: geminiKey });
-          const catalogContext = (matches.length > 0 ? matches : snap.liveProducts.slice(0, 8))
+          const catalogContext = matches
             .map(
               (p) =>
-                `- ${p.brand} ${p.name} | SKU: ${p.sku} | ${p.priceFormatted} | ${
+                `- ${formatCleanProductTitle(p.brand, p.name)} | SKU: ${p.sku} | ${p.priceFormatted} | ${
                   p.inStock ? `In Stock (${p.stockCount})` : 'Out of Stock'
                 } | ${p.keySpec} | ${p.url}`
             )
             .join('\n');
           const prompt = [
-            `You are the concise bilingual (French/English) AI Technician & Shopping Assistant for ${snap.storeName} in ${snap.city}, ${snap.country}.`,
-            `Reply in ${isFrench ? 'French' : 'English'} in 2-4 crisp sentences. Quote exact FCFA prices from the live catalog below, mention stock status, and mention fast delivery across Abidjan (Cocody, Yopougon, Marcory, Plateau) + Wave / Orange Money / MTN MoMo / Cash on Delivery.`,
-            `Live matched catalog items:\n${catalogContext || 'No direct SKU match in current feed.'}`,
+            `You are the accurate, honest bilingual (French/English) AI Technician & Shopping Assistant for ${snap.storeName} in ${snap.city}, ${snap.country}.`,
+            `Rules: Reply in ${isFrench ? 'French' : 'English'} in 2-3 clear sentences. NEVER invent products or claim a wrong model/part fits. If exactModelMatched is false, honestly tell the customer their exact model is not listed right now and invite them to message WhatsApp (${snap.whatsappPhone}) so the technician can source it. Quote exact FCFA prices from the matched items below. Do NOT repeat the brand name twice.`,
+            `Store info: Main Hub ${snap.locationMainHub} (${snap.locationAddress}), Secondary Hub ${snap.locationSecondaryHub}, Hours ${snap.locationHours}, Same-day Abidjan delivery (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville), Payment: Wave, Orange Money, MTN MoMo, Cash on Delivery. Warranty: ${snap.warrantyMonths} months, Returns: ${snap.refundPolicyDays} days.`,
+            `exactModelMatched=${exactModelMatched}, requestedPartType=${requestedPartType || 'none'}, isStoreInfoOnly=${isStoreInfoOnly}`,
+            `Live matched catalog items:\n${catalogContext || 'No direct SKU match in live inventory.'}`,
             `Customer question: ${message}`,
           ].join('\n\n');
 
@@ -3923,19 +4169,28 @@ ${itemsXml}
       }
 
       if (!replyText) {
-        if (matches.length > 0) {
-          const top = matches[0];
+        if (isStoreInfoOnly) {
           replyText = isFrench
-            ? `Voici ${matches.length === 1 ? 'un article correspondant' : `${matches.length} articles correspondants`} en direct sur ${snap.storeName} : **${top.brand} ${top.name}** à **${top.priceFormatted}** (${
-                top.inStock ? 'En stock' : 'Rupture temporaire'
-              }). Livraison rapide à Abidjan avec Wave, Orange Money, MTN MoMo ou Paiement à la livraison.`
-            : `I found ${matches.length === 1 ? 'this matching item' : `${matches.length} matching items`} live on ${snap.storeName}: **${top.brand} ${top.name}** at **${top.priceFormatted}** (${
+            ? `Nous livrons rapidement le jour même partout à Abidjan (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville) et expédions partout en Côte d'Ivoire. Paiement par Wave, Orange Money, MTN MoMo ou Paiement à la livraison, avec garantie ${snap.warrantyMonths} mois et retour sous ${snap.refundPolicyDays} jours.`
+            : `We offer fast same-day delivery across Abidjan (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville) and nationwide shipping in Côte d'Ivoire. Pay via Wave, Orange Money, MTN MoMo, or Cash on Delivery — backed by a ${snap.warrantyMonths}-month warranty and ${snap.refundPolicyDays}-day returns.`;
+        } else if (matches.length > 0 && exactModelMatched) {
+          const top = matches[0];
+          const topTitle = formatCleanProductTitle(top.brand, top.name);
+          replyText = isFrench
+            ? `Oui ! Nous avons **${topTitle}** à **${top.priceFormatted}** (${
+                top.inStock ? `En stock (${top.stockCount} dispo)` : 'Rupture temporaire'
+              })${matches.length > 1 ? ` ainsi que ${matches.length - 1} autre(s) option(s) ci-dessous` : ''}. Livraison rapide à Abidjan avec Wave, Orange Money, MTN MoMo ou Paiement à la livraison.`
+            : `Yes! We have **${topTitle}** at **${top.priceFormatted}** (${
                 top.inStock ? `In Stock (${top.stockCount} available)` : 'Currently Out of Stock'
-              }). Fast delivery across Abidjan with Wave, Orange Money, MTN MoMo, or Cash on Delivery.`;
+              })${matches.length > 1 ? ` plus ${matches.length - 1} more matching option(s) below` : ''}. Fast Abidjan delivery with Wave, Orange Money, MTN MoMo, or Cash on Delivery.`;
+        } else if (matches.length > 0 && !exactModelMatched) {
+          replyText = isFrench
+            ? `Nous n'avons pas le modèle exact demandé dans le catalogue en ligne pour le moment. Voici les articles les plus proches en stock — ou cliquez sur WhatsApp ci-dessous (${snap.whatsappPhone}) pour que notre technicien vérifie la pièce exacte pour vous.`
+            : `I couldn't find that exact model in our online catalog right now. Here are the closest matching items in stock — or tap WhatsApp below (${snap.whatsappPhone}) and our Abidjan technician will source the exact part for you immediately.`;
         } else {
           replyText = isFrench
-            ? `Aucun article exact trouvé pour "${message}" dans le catalogue actuel. Contactez notre équipe technique directement sur WhatsApp (${snap.whatsappPhone}) pour une recherche de pièce sur mesure à Abidjan.`
-            : `I didn't see an exact SKU match for "${message}" right now. Tap WhatsApp below (${snap.whatsappPhone}) and our Abidjan technician will source or verify the exact model for you immediately.`;
+            ? `Aucun article correspondant trouvé pour "${message}" dans le stock en ligne actuel. Cliquez sur WhatsApp ci-dessous (${snap.whatsappPhone}) et notre technicien à Abidjan vérifiera la disponibilité immédiatement.`
+            : `I didn't find an exact match for "${message}" in our current online stock. Tap WhatsApp below (${snap.whatsappPhone}) and our Abidjan technician will verify or source it for you right away.`;
         }
       }
 
@@ -3945,7 +4200,7 @@ ${itemsXml}
         whatsappPhone: snap.whatsappPhone,
         products: matches.map((p) => ({
           id: p.id,
-          name: p.name,
+          name: formatCleanProductTitle(p.brand, p.name),
           brand: p.brand,
           priceFormatted: p.priceFormatted,
           inStock: p.inStock,
@@ -4009,7 +4264,7 @@ ${itemsXml}
         .replace(/\.[a-z0-9]{2,4}$/i, '')
         .replace(/[_-]+/g, ' ')
         .trim();
-      const matches = matchCatalogProductsForAssistant(cleanSearch, snap.liveProducts);
+      const { matches } = matchCatalogProductsForAssistant(cleanSearch, snap.liveProducts);
 
       res.json({
         ok: true,
