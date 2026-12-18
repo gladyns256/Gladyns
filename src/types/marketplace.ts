@@ -32,7 +32,12 @@ export interface BrandSectionBanner {
   kicker?: string;
 }
 
+export type BrandSectionTargetType = 'brand' | 'category' | 'sub-category';
+
 export type BrandSectionStyle =
+  | 'pegboard-wall'
+  | 'shelf-table'
+  | 'classic-grid'
   | 'banner-grid-2'
   | 'atelier-split'
   | 'gallery-showcase'
@@ -42,7 +47,12 @@ export type BrandSectionPlacement = 'after-brands' | 'after-deals' | 'after-new-
 
 export interface CustomBrandSection {
   id: string;
+  /** Defaults to 'brand' for backwards compatibility with existing brand sections */
+  targetType?: BrandSectionTargetType;
   brand: BrandName;
+  categorySlug?: CategorySlug;
+  subCategorySlug?: string;
+  subCategoryName?: string;
   title: string;
   subtitle: string;
   banners?: BrandSectionBanner[];
@@ -50,7 +60,7 @@ export interface CustomBrandSection {
   active?: boolean;
   layoutStyle: BrandSectionStyle;
   accentTheme: BrandSectionTheme;
-  /** Optional custom hex color override for this brand showcase section */
+  /** Optional custom hex color override for this brand/category showcase section */
   customColor?: string;
   placement: BrandSectionPlacement;
   createdAt: number;

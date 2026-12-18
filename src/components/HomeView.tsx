@@ -35,7 +35,7 @@ import {
   HotDealCard,
   NewArrivalCard,
 } from './MarketplaceCard';
-import { BrandSpotlightSection } from './BrandSpotlightSection';
+import { BrandSpotlightSection, getProductsForCustomSection } from './BrandSpotlightSection';
 
 interface HomeViewProps {
   products?: Product[];
@@ -1923,7 +1923,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         </div>
       </section>
 
-      {/* ADMIN-CREATED BRAND PAVILION SECTIONS — PLACEMENT: AFTER OFFICIAL BRANDS */}
+      {/* ADMIN-CREATED BRAND & CATEGORY SHOWCASE SECTIONS — PLACEMENT: AFTER OFFICIAL BRANDS */}
       {brandSections
         .filter((sec) => sec.active !== false && sec.placement === 'after-brands')
         .map((sec) => (
@@ -1931,7 +1931,8 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             key={sec.id}
             section={sec}
             brands={liveBrands}
-            brandProducts={availableProducts.filter((p) => p.brand === sec.brand)}
+            categories={liveCategories}
+            brandProducts={getProductsForCustomSection(sec, availableProducts)}
             wishlistIds={wishlistIds}
             justAddedId={justAddedId}
             onAddToCart={onAddToCart}
@@ -1939,6 +1940,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             onOpenProduct={onOpenProduct}
             onQuickView={onQuickView}
             onSelectBrandPage={onSelectBrandPage}
+            onSelectCategoryPage={onSelectCategoryPage}
           />
         ))}
 
@@ -1973,7 +1975,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         </div>
       </section>
 
-      {/* ADMIN-CREATED BRAND PAVILION SECTIONS — PLACEMENT: AFTER HOT DEALS */}
+      {/* ADMIN-CREATED BRAND & CATEGORY SHOWCASE SECTIONS — PLACEMENT: AFTER HOT DEALS */}
       {brandSections
         .filter((sec) => sec.active !== false && sec.placement === 'after-deals')
         .map((sec) => (
@@ -1981,7 +1983,8 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             key={sec.id}
             section={sec}
             brands={liveBrands}
-            brandProducts={availableProducts.filter((p) => p.brand === sec.brand)}
+            categories={liveCategories}
+            brandProducts={getProductsForCustomSection(sec, availableProducts)}
             wishlistIds={wishlistIds}
             justAddedId={justAddedId}
             onAddToCart={onAddToCart}
@@ -1989,6 +1992,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             onOpenProduct={onOpenProduct}
             onQuickView={onQuickView}
             onSelectBrandPage={onSelectBrandPage}
+            onSelectCategoryPage={onSelectCategoryPage}
           />
         ))}
 
@@ -2026,7 +2030,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         </div>
       </section>
 
-      {/* ADMIN-CREATED BRAND PAVILION SECTIONS — PLACEMENT: AFTER NEW ARRIVALS */}
+      {/* ADMIN-CREATED BRAND & CATEGORY SHOWCASE SECTIONS — PLACEMENT: AFTER NEW ARRIVALS */}
       {brandSections
         .filter((sec) => sec.active !== false && sec.placement === 'after-new-arrivals')
         .map((sec) => (
@@ -2034,7 +2038,8 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             key={sec.id}
             section={sec}
             brands={liveBrands}
-            brandProducts={availableProducts.filter((p) => p.brand === sec.brand)}
+            categories={liveCategories}
+            brandProducts={getProductsForCustomSection(sec, availableProducts)}
             wishlistIds={wishlistIds}
             justAddedId={justAddedId}
             onAddToCart={onAddToCart}
@@ -2042,6 +2047,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             onOpenProduct={onOpenProduct}
             onQuickView={onQuickView}
             onSelectBrandPage={onSelectBrandPage}
+            onSelectCategoryPage={onSelectCategoryPage}
           />
         ))}
 

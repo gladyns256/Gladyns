@@ -248,9 +248,9 @@ const SECTION_META: Record<AdminSectionId, { label: string; title: string; subti
     subtitle: 'Design, reorder, and publish short promotional hero campaigns that play live on the Storefront Home Banner.',
   },
   sections: {
-    label: 'Brand Sections',
-    title: 'Home Brand Sections & Banners',
-    subtitle: 'Pick a brand, design custom banner(s), and display every product in that brand 2 per row directly on the Home page.',
+    label: 'Home Sections',
+    title: 'Home Brand & Category Sections',
+    subtitle: 'Create Home showcase sections for any Brand, Category, or Sub-Category with custom banners and retail Pegboard Wall or Showroom Table displays.',
   },
   customers: {
     label: 'Customers',
@@ -3608,12 +3608,13 @@ export const AdminApp: React.FC = () => {
           )}
 
           {/* ============================================================== */}
-          {/* SECTION 9: HOME BRAND SECTIONS & BANNERS STUDIO                */}
+          {/* SECTION 9: HOME BRAND & CATEGORY SECTIONS STUDIO               */}
           {/* ============================================================== */}
           {activeSection === 'sections' && (
             <AdminBrandSectionsWorkspace
               brandSections={brandSections}
               brands={managedBrands}
+              categories={managedCategories}
               allProducts={allProducts}
               onSaveSection={handleSaveBrandSection}
               onToggleSectionActive={handleToggleBrandSectionActive}
