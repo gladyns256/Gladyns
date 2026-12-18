@@ -332,10 +332,25 @@ export function generateEAN13Barcode(): string {
   return `${body}${checkDigit}`;
 }
 
+export const UNBRANDED_BRAND_VALUE = 'No Brand';
+
+/** Returns true when a product is marked as unbranded / generic / OEM */
+export function isUnbrandedBrand(brand?: string | null): boolean {
+  const normalized = (brand || '').trim().toLowerCase();
+  return (
+    !normalized ||
+    normalized === 'no brand' ||
+    normalized === 'unbranded' ||
+    normalized === 'generic' ||
+    normalized === 'none' ||
+    normalized === 'n/a'
+  );
+}
+
 /** Generate a clean structured SKU from Brand + Category + random 4-digit sequence */
 export function generateStructuredSKU(brand: string, category: string): string {
   const brandCode =
-    brand
+    (isUnbrandedBrand(brand) ? 'GEN' : brand)
       .replace(/[^a-zA-Z0-9]/g, '')
       .toUpperCase()
       .slice(0, 3)

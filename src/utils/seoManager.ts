@@ -63,6 +63,18 @@ function toAbsoluteUrl(pathOrUrl: string): string {
   return `${window.location.origin}${normalized}`;
 }
 
+function toSocialOgImageUrl(rawUrl: string): string {
+  const abs = toAbsoluteUrl(rawUrl);
+  if (abs.includes('res.cloudinary.com/') && abs.includes('/image/upload/')) {
+    const cleaned = abs.replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/');
+    return cleaned.replace(
+      '/image/upload/',
+      '/image/upload/c_fit,w_1080,h_540,e_sharpen:30/c_pad,w_1200,h_630,b_rgb:FFFFFF,f_jpg,q_80/'
+    );
+  }
+  return abs;
+}
+
 export interface StorefrontSeoInput {
   view: AppView;
   siteSettings: SiteSettings;
@@ -362,11 +374,16 @@ export function syncStorefrontSeo({
   upsertMeta('property', 'og:title', title);
   upsertMeta('property', 'og:description', description);
   upsertMeta('property', 'og:url', canonicalUrl);
-  upsertMeta('property', 'og:image', ogImage);
+  const socialOgImage = toSocialOgImageUrl(ogImage);
+  upsertMeta('property', 'og:image', socialOgImage);
+  upsertMeta('property', 'og:image:secure_url', socialOgImage);
+  upsertMeta('property', 'og:image:type', 'image/jpeg');
+  upsertMeta('property', 'og:image:width', '1200');
+  upsertMeta('property', 'og:image:height', '630');
   upsertMeta('name', 'twitter:card', 'summary_large_image');
   upsertMeta('name', 'twitter:title', title);
   upsertMeta('name', 'twitter:description', description);
-  upsertMeta('name', 'twitter:image', ogImage);
+  upsertMeta('name', 'twitter:image', socialOgImage);
   upsertCanonical(canonicalUrl);
   upsertJsonLd(schemas);
 }

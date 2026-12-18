@@ -131,6 +131,20 @@ const EMPTY_ORDERS: OrderRecord[] = [];
 const EMPTY_NOTIFICATIONS: NotificationItem[] = [];
 const GUEST_BUCKET_ID = 'GUEST';
 
+// Device-local keys for signed-out visitors (NEVER in Supabase CLOUD_SYNC_KEYS)
+// so one visitor's wishlist, cart, or recently viewed items NEVER leak to other visitors.
+const LOCAL_GUEST_CART_KEY = 'arcmarket_local_guest_cart';
+const LOCAL_GUEST_WISHLIST_KEY = 'arcmarket_local_guest_wishlist';
+const LOCAL_GUEST_PROMO_KEY = 'arcmarket_local_guest_promo';
+const LOCAL_GUEST_RECENT_KEY = 'arcmarket_local_guest_recent';
+
+function omitSharedGuestKey<T>(map: Record<string, T>): Record<string, T> {
+  if (!Object.prototype.hasOwnProperty.call(map, GUEST_BUCKET_ID)) return map;
+  const next = { ...map };
+  delete next[GUEST_BUCKET_ID];
+  return next;
+}
+
 function generateUniqueCustomerId(existing: CustomerAccount[]): string {
   const used = new Set(existing.map((c) => c.id));
   for (let i = 0; i < 40; i++) {
@@ -358,33 +372,30 @@ export default function App() {
     ]
   );
 
-  // Strictly Customer-Isolated Data Buckets
+  // Strictly Signed-In Customer-Isolated Cloud Buckets (legacy shared 'GUEST' bucket stripped)
   const [cartByCustomer, setCartByCustomer] = useState<Record<string, CartItem[]>>(() => {
     const stored = readStorage<Record<string, CartItem[]> | null>('arcmarket_carts_by_customer', null);
-    if (stored && typeof stored === 'object') return stored;
+    if (stored && typeof stored === 'object') return omitSharedGuestKey(stored);
     return { [PRIMARY_CUSTOMER_ID]: readStorage<CartItem[]>('arcmarket_cart', []) };
   });
 
   const [promoByCustomer, setPromoByCustomer] = useState<Record<string, string>>(() => {
     const stored = readStorage<Record<string, string> | null>('arcmarket_promos_by_customer', null);
-    if (stored && typeof stored === 'object') return stored;
+    if (stored && typeof stored === 'object') return omitSharedGuestKey(stored);
     return { [PRIMARY_CUSTOMER_ID]: readStorage<string>('arcmarket_promo', '') };
   });
 
   const [wishlistByCustomer, setWishlistByCustomer] = useState<Record<string, string[]>>(() => {
     const stored = readStorage<Record<string, string[]> | null>('arcmarket_wishlists_by_customer', null);
-    if (stored && typeof stored === 'object') return stored;
+    if (stored && typeof stored === 'object') return omitSharedGuestKey(stored);
     return {
-      [PRIMARY_CUSTOMER_ID]: readStorage<string[]>('arcmarket_wishlist', [
-        'hd-apple-macbook-pro-14',
-        'fp-sony-planar-mdr',
-      ]),
+      [PRIMARY_CUSTOMER_ID]: readStorage<string[]>('arcmarket_wishlist', []),
     };
   });
 
   const [addressesByCustomer, setAddressesByCustomer] = useState<Record<string, SavedAddress[]>>(() => {
     const stored = readStorage<Record<string, SavedAddress[]> | null>('arcmarket_addresses_by_customer', null);
-    if (stored && typeof stored === 'object') return stored;
+    if (stored && typeof stored === 'object') return omitSharedGuestKey(stored);
     return {
       [PRIMARY_CUSTOMER_ID]: readStorage<SavedAddress[]>('arcmarket_addresses', INITIAL_ADDRESSES),
     };
@@ -392,11 +403,25 @@ export default function App() {
 
   const [recentByCustomer, setRecentByCustomer] = useState<Record<string, string[]>>(() => {
     const stored = readStorage<Record<string, string[]> | null>('arcmarket_recent_by_customer', null);
-    if (stored && typeof stored === 'object') return stored;
+    if (stored && typeof stored === 'object') return omitSharedGuestKey(stored);
     return {
       [PRIMARY_CUSTOMER_ID]: readStorage<string[]>('arcmarket_recent_products', []),
     };
   });
+
+  // Strictly Browser-Local Guest State (NEVER synced to Supabase — private to this device only)
+  const [guestCart, setGuestCart] = useState<CartItem[]>(() =>
+    readStorage<CartItem[]>(LOCAL_GUEST_CART_KEY, [])
+  );
+  const [guestPromo, setGuestPromo] = useState<string>(() =>
+    readStorage<string>(LOCAL_GUEST_PROMO_KEY, '')
+  );
+  const [guestWishlist, setGuestWishlist] = useState<string[]>(() =>
+    readStorage<string[]>(LOCAL_GUEST_WISHLIST_KEY, [])
+  );
+  const [guestRecent, setGuestRecent] = useState<string[]>(() =>
+    readStorage<string[]>(LOCAL_GUEST_RECENT_KEY, [])
+  );
 
   const [restockAlertsByCustomer, setRestockAlertsByCustomer] = useState<Record<string, string[]>>(
     () => loadRestockAlertsByCustomer()
@@ -425,14 +450,18 @@ export default function App() {
     loadNormalizedNotifications()
   );
 
-  // Derived Customer-Scoped State (Signed-out guests use an isolated GUEST bucket and cannot see private account data)
-  const cart = cartByCustomer[activeBucketId] ?? EMPTY_CART;
-  const promoCode = promoByCustomer[activeBucketId] ?? '';
-  const wishlistIds = wishlistByCustomer[activeBucketId] ?? EMPTY_STRING_LIST;
+  // Derived Customer-Scoped State (Signed-out guests use strictly browser-local private state)
+  const cart = isAuthenticated ? (cartByCustomer[resolvedCustomerId] ?? EMPTY_CART) : guestCart;
+  const promoCode = isAuthenticated ? (promoByCustomer[resolvedCustomerId] ?? '') : guestPromo;
+  const wishlistIds = isAuthenticated
+    ? (wishlistByCustomer[resolvedCustomerId] ?? EMPTY_STRING_LIST)
+    : guestWishlist;
   const addresses = isAuthenticated
     ? (addressesByCustomer[resolvedCustomerId] ?? EMPTY_ADDRESSES)
     : EMPTY_ADDRESSES;
-  const recentProductIds = recentByCustomer[activeBucketId] ?? EMPTY_STRING_LIST;
+  const recentProductIds = isAuthenticated
+    ? (recentByCustomer[resolvedCustomerId] ?? EMPTY_STRING_LIST)
+    : guestRecent;
   const restockAlertIds = isAuthenticated
     ? (restockAlertsByCustomer[resolvedCustomerId] ?? EMPTY_STRING_LIST)
     : EMPTY_STRING_LIST;
@@ -445,31 +474,46 @@ export default function App() {
 
   const setCart = useCallback(
     (updater: CartItem[] | ((prev: CartItem[]) => CartItem[])) => {
+      if (!isAuthenticated) {
+        setGuestCart((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+        return;
+      }
       setCartByCustomer((prev) => {
-        const current = prev[activeBucketId] ?? [];
+        const current = prev[resolvedCustomerId] ?? [];
         const next = typeof updater === 'function' ? updater(current) : updater;
-        return { ...prev, [activeBucketId]: next };
+        return { ...omitSharedGuestKey(prev), [resolvedCustomerId]: next };
       });
     },
-    [activeBucketId]
+    [isAuthenticated, resolvedCustomerId]
   );
 
   const setPromoCode = useCallback(
     (code: string) => {
-      setPromoByCustomer((prev) => ({ ...prev, [activeBucketId]: code }));
+      if (!isAuthenticated) {
+        setGuestPromo(code);
+        return;
+      }
+      setPromoByCustomer((prev) => ({
+        ...omitSharedGuestKey(prev),
+        [resolvedCustomerId]: code,
+      }));
     },
-    [activeBucketId]
+    [isAuthenticated, resolvedCustomerId]
   );
 
   const setWishlistIds = useCallback(
     (updater: string[] | ((prev: string[]) => string[])) => {
+      if (!isAuthenticated) {
+        setGuestWishlist((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+        return;
+      }
       setWishlistByCustomer((prev) => {
-        const current = prev[activeBucketId] ?? [];
+        const current = prev[resolvedCustomerId] ?? [];
         const next = typeof updater === 'function' ? updater(current) : updater;
-        return { ...prev, [activeBucketId]: next };
+        return { ...omitSharedGuestKey(prev), [resolvedCustomerId]: next };
       });
     },
-    [activeBucketId]
+    [isAuthenticated, resolvedCustomerId]
   );
 
   const setAddresses = useCallback(
@@ -477,7 +521,7 @@ export default function App() {
       setAddressesByCustomer((prev) => {
         const current = prev[resolvedCustomerId] ?? [];
         const next = typeof updater === 'function' ? updater(current) : updater;
-        return { ...prev, [resolvedCustomerId]: next };
+        return { ...omitSharedGuestKey(prev), [resolvedCustomerId]: next };
       });
     },
     [resolvedCustomerId]
@@ -485,13 +529,17 @@ export default function App() {
 
   const setRecentProductIds = useCallback(
     (updater: string[] | ((prev: string[]) => string[])) => {
+      if (!isAuthenticated) {
+        setGuestRecent((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+        return;
+      }
       setRecentByCustomer((prev) => {
-        const current = prev[activeBucketId] ?? [];
+        const current = prev[resolvedCustomerId] ?? [];
         const next = typeof updater === 'function' ? updater(current) : updater;
-        return { ...prev, [activeBucketId]: next };
+        return { ...omitSharedGuestKey(prev), [resolvedCustomerId]: next };
       });
     },
-    [activeBucketId]
+    [isAuthenticated, resolvedCustomerId]
   );
 
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
@@ -662,26 +710,26 @@ export default function App() {
       }
       if (keys.has(STORAGE_KEYS.cartsByCustomer)) {
         const nextCarts = readStorage<Record<string, CartItem[]> | null>(STORAGE_KEYS.cartsByCustomer, null);
-        if (nextCarts && typeof nextCarts === 'object') setCartByCustomer(nextCarts);
+        if (nextCarts && typeof nextCarts === 'object') setCartByCustomer(omitSharedGuestKey(nextCarts));
       }
       if (keys.has(STORAGE_KEYS.wishlistsByCustomer)) {
         const nextWish = readStorage<Record<string, string[]> | null>(STORAGE_KEYS.wishlistsByCustomer, null);
-        if (nextWish && typeof nextWish === 'object') setWishlistByCustomer(nextWish);
+        if (nextWish && typeof nextWish === 'object') setWishlistByCustomer(omitSharedGuestKey(nextWish));
       }
       if (keys.has(STORAGE_KEYS.addressesByCustomer)) {
         const nextAddr = readStorage<Record<string, SavedAddress[]> | null>(STORAGE_KEYS.addressesByCustomer, null);
-        if (nextAddr && typeof nextAddr === 'object') setAddressesByCustomer(nextAddr);
+        if (nextAddr && typeof nextAddr === 'object') setAddressesByCustomer(omitSharedGuestKey(nextAddr));
       }
       if (keys.has(STORAGE_KEYS.recentByCustomer)) {
         const nextRecent = readStorage<Record<string, string[]> | null>(STORAGE_KEYS.recentByCustomer, null);
-        if (nextRecent && typeof nextRecent === 'object') setRecentByCustomer(nextRecent);
+        if (nextRecent && typeof nextRecent === 'object') setRecentByCustomer(omitSharedGuestKey(nextRecent));
       }
       if (keys.has('arcmarket_customer_preferences')) {
         setPreferencesByCustomer(readStorage<Record<string, CustomerPreferences>>('arcmarket_customer_preferences', {}));
       }
       if (keys.has('arcmarket_promos_by_customer')) {
         const nextPromos = readStorage<Record<string, string> | null>('arcmarket_promos_by_customer', null);
-        if (nextPromos && typeof nextPromos === 'object') setPromoByCustomer(nextPromos);
+        if (nextPromos && typeof nextPromos === 'object') setPromoByCustomer(omitSharedGuestKey(nextPromos));
       }
     };
 
@@ -844,16 +892,33 @@ export default function App() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.cartsByCustomer, cartByCustomer);
+    writeStorage(STORAGE_KEYS.cartsByCustomer, omitSharedGuestKey(cartByCustomer));
   }, [cartByCustomer]);
 
   useEffect(() => {
-    writeStorage('arcmarket_promos_by_customer', promoByCustomer);
+    writeStorage('arcmarket_promos_by_customer', omitSharedGuestKey(promoByCustomer));
   }, [promoByCustomer]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.wishlistsByCustomer, wishlistByCustomer);
+    writeStorage(STORAGE_KEYS.wishlistsByCustomer, omitSharedGuestKey(wishlistByCustomer));
   }, [wishlistByCustomer]);
+
+  // Persist browser-local guest buckets (never synced to Supabase)
+  useEffect(() => {
+    writeStorage(LOCAL_GUEST_CART_KEY, guestCart);
+  }, [guestCart]);
+
+  useEffect(() => {
+    writeStorage(LOCAL_GUEST_PROMO_KEY, guestPromo);
+  }, [guestPromo]);
+
+  useEffect(() => {
+    writeStorage(LOCAL_GUEST_WISHLIST_KEY, guestWishlist);
+  }, [guestWishlist]);
+
+  useEffect(() => {
+    writeStorage(LOCAL_GUEST_RECENT_KEY, guestRecent);
+  }, [guestRecent]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.orders, orders);
@@ -937,7 +1002,7 @@ export default function App() {
   }, [addressesByCustomer]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.recentByCustomer, recentByCustomer);
+    writeStorage(STORAGE_KEYS.recentByCustomer, omitSharedGuestKey(recentByCustomer));
   }, [recentByCustomer]);
 
   const recordProductActivity = useCallback(
@@ -1121,29 +1186,42 @@ export default function App() {
   };
 
   const mergeGuestCartIntoCustomer = (targetCustomerId: string) => {
-    setCartByCustomer((prev) => {
-      const guestItems = prev[GUEST_BUCKET_ID] ?? [];
-      if (guestItems.length === 0) return prev;
-      const merged = [...(prev[targetCustomerId] ?? [])];
-      for (const gi of guestItems) {
-        const existing = merged.find((item) => item.product.id === gi.product.id);
-        if (existing) {
-          existing.quantity += gi.quantity;
-        } else {
-          merged.push({ ...gi });
+    if (guestCart.length > 0) {
+      setCartByCustomer((prev) => {
+        const merged = [...(prev[targetCustomerId] ?? [])];
+        for (const gi of guestCart) {
+          const existing = merged.find((item) => item.product.id === gi.product.id);
+          if (existing) {
+            existing.quantity += gi.quantity;
+          } else {
+            merged.push({ ...gi });
+          }
         }
-      }
-      return { ...prev, [targetCustomerId]: merged, [GUEST_BUCKET_ID]: [] };
-    });
-    setPromoByCustomer((prev) => {
-      const guestPromo = prev[GUEST_BUCKET_ID];
-      if (!guestPromo) return prev;
-      return {
-        ...prev,
+        return { ...omitSharedGuestKey(prev), [targetCustomerId]: merged };
+      });
+      setGuestCart([]);
+    }
+    if (guestWishlist.length > 0) {
+      setWishlistByCustomer((prev) => {
+        const merged = Array.from(new Set([...(prev[targetCustomerId] ?? []), ...guestWishlist]));
+        return { ...omitSharedGuestKey(prev), [targetCustomerId]: merged };
+      });
+      setGuestWishlist([]);
+    }
+    if (guestPromo) {
+      setPromoByCustomer((prev) => ({
+        ...omitSharedGuestKey(prev),
         [targetCustomerId]: prev[targetCustomerId] || guestPromo,
-        [GUEST_BUCKET_ID]: '',
-      };
-    });
+      }));
+      setGuestPromo('');
+    }
+    if (guestRecent.length > 0) {
+      setRecentByCustomer((prev) => {
+        const merged = Array.from(new Set([...guestRecent, ...(prev[targetCustomerId] ?? [])])).slice(0, 12);
+        return { ...omitSharedGuestKey(prev), [targetCustomerId]: merged };
+      });
+      setGuestRecent([]);
+    }
   };
 
   const handleSaveProfile = (updated: UserProfile) => {

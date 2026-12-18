@@ -3,7 +3,7 @@ import { Heart, ShoppingCart, Eye, Check, Flame, Sparkles, Star } from 'lucide-r
 import { Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { AddToCartButton } from './AddToCartButton';
-import { formatFCFA } from '../utils/marketplaceStorage';
+import { formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
 import { BrandSignaturePalette, hexWithAlpha } from '../utils/brandThemes';
 
 interface CardBaseProps {
@@ -60,7 +60,9 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
 
       <div className="px-1">
         <p className="text-[11px] font-medium text-slate-400 truncate">
-          {product.brand} · {product.subCategoryName || product.categoryName}
+          {isUnbrandedBrand(product.brand)
+            ? product.subCategoryName || product.categoryName
+            : `${product.brand} · ${product.subCategoryName || product.categoryName}`}
         </p>
         <button
           type="button"
@@ -154,7 +156,11 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
 
       <div className="px-0.5 sm:px-1">
         <div className="flex items-center justify-between gap-2 text-[10.5px] sm:text-xs text-slate-400 mb-0.5 sm:mb-1">
-          <span className="font-bold text-[#1D4ED8] truncate">{product.brand}</span>
+          <span className="font-bold text-[#1D4ED8] truncate">
+            {isUnbrandedBrand(product.brand)
+              ? product.subCategoryName || product.categoryName
+              : product.brand}
+          </span>
           <span className="hidden sm:inline truncate">{product.keySpec}</span>
         </div>
 
@@ -285,7 +291,9 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
           style={brandTheme ? { color: brandTheme.accentHex } : undefined}
           className={`text-[11px] font-medium truncate ${brandTheme ? 'font-bold' : 'text-slate-400'}`}
         >
-          {product.brand} · {product.subCategoryName || product.categoryName}
+          {isUnbrandedBrand(product.brand)
+            ? product.subCategoryName || product.categoryName
+            : `${product.brand} · ${product.subCategoryName || product.categoryName}`}
         </p>
 
         <button

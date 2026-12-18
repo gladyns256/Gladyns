@@ -4039,7 +4039,7 @@ ${itemsXml}
   // Cloudinary image, title & FCFA price directly in HTML for every shared link.
   // ============================================================================
   const SOCIAL_CRAWLER_RE =
-    /WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot/i;
+    /WhatsApp|facebookexternalhit|Facebot|meta-externalagent|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot/i;
 
   function escapeHtmlAttr(value: string): string {
     return value
@@ -4091,18 +4091,23 @@ ${itemsXml}
         absolute = `${baseUrl}${absolute.startsWith('/') ? '' : '/'}${absolute}`;
       }
     }
-    // Transform Cloudinary URLs into full-bleed 1200x630 editorial social share cards
-    // with smart subject framing (zero ugly white sidebars) + crisp branded price & store badges
+    // Transform Cloudinary URLs into crisp, full-image 1200x630 studio social share cards:
+    // Stage 1 (c_fit,w_1080,h_540) ensures 100% of the product is shown with ZERO cropping;
+    // Stage 2 (c_pad,w_1200,h_630,b_rgb:FFFFFF) centers it on a 1200x630 canvas (< 100KB JPEG)
+    // so Facebook and WhatsApp always render the LARGE full-width preview card.
     if (absolute.includes('res.cloudinary.com/') && absolute.includes('/image/upload/')) {
       const cleaned = absolute.replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/');
-      const transforms: string[] = ['w_1200,h_630,c_fill,g_auto,e_sharpen:40'];
+      const transforms: string[] = [
+        'c_fit,w_1080,h_540,e_sharpen:30',
+        'c_pad,w_1200,h_630,b_rgb:FFFFFF',
+      ];
 
       const storeBadge = encodeCloudinaryOverlayText(
         (cardMeta?.storeName || 'GLADYNS MARKETPLACE').toUpperCase()
       );
       if (storeBadge) {
         transforms.push(
-          `co_rgb:ffffff,b_rgb:0B1F4D,bo_10px_solid_rgb:0B1F4D,l_text:Arial_22_bold:${storeBadge}/fl_layer_apply,g_north_west,x_40,y_38`
+          `co_rgb:ffffff,b_rgb:0B1F4D,bo_8px_solid_rgb:0B1F4D,l_text:Arial_18_bold:${storeBadge}/fl_layer_apply,g_north_west,x_24,y_20`
         );
       }
 
@@ -4111,7 +4116,7 @@ ${itemsXml}
         const badgeBg = (cardMeta.badgeColorHex || 'E11D48').replace(/[^0-9A-Fa-f]/g, '') || 'E11D48';
         if (badgeText) {
           transforms.push(
-            `co_rgb:ffffff,b_rgb:${badgeBg},bo_10px_solid_rgb:${badgeBg},l_text:Arial_26_bold:${badgeText}/fl_layer_apply,g_north_east,x_40,y_38`
+            `co_rgb:ffffff,b_rgb:${badgeBg},bo_8px_solid_rgb:${badgeBg},l_text:Arial_20_bold:${badgeText}/fl_layer_apply,g_north_east,x_24,y_20`
           );
         }
       }
@@ -4120,12 +4125,12 @@ ${itemsXml}
         const priceText = encodeCloudinaryOverlayText(cardMeta.priceLabel);
         if (priceText) {
           transforms.push(
-            `co_rgb:ffffff,b_rgb:1D4ED8,bo_14px_solid_rgb:1D4ED8,l_text:Arial_40_bold:${priceText}/fl_layer_apply,g_south_west,x_40,y_40`
+            `co_rgb:ffffff,b_rgb:1D4ED8,bo_10px_solid_rgb:1D4ED8,l_text:Arial_30_bold:${priceText}/fl_layer_apply,g_south_east,x_24,y_20`
           );
         }
       }
 
-      transforms.push('f_jpg,q_auto:good');
+      transforms.push('f_jpg,q_80');
       return cleaned.replace('/image/upload/', `/image/upload/${transforms.join('/')}/`);
     }
     return absolute;
@@ -4310,7 +4315,8 @@ ${itemsXml}
 
       if (prod) {
         const prodName = String(prod.name || 'Product');
-        const prodBrand = String(prod.brand || '');
+        const rawBrand = String(prod.brand || '').trim();
+        const prodBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
         const prodPrice = Number(prod.price) || 0;
         const prodOriginalPrice = Number(prod.originalPrice) || 0;
         const prodDiscount =
@@ -4447,6 +4453,7 @@ ${itemsXml}
     <meta property="og:description" content="${escapeHtmlAttr(description)}" />
     <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />
     <meta property="og:image" content="${escapeHtmlAttr(image)}" />
+    <meta property="og:image:url" content="${escapeHtmlAttr(image)}" />
     <meta property="og:image:secure_url" content="${escapeHtmlAttr(image)}" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />

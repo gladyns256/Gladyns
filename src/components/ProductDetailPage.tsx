@@ -46,7 +46,7 @@ import { VerifiedBadge } from './BrandMark';
 import { CatalogProductCard } from './MarketplaceCard';
 import { CustomSelect } from './CustomSelect';
 import { copyTextToClipboard, getShareableStorefrontUrl } from '../utils/urlRouting';
-import { formatFCFA } from '../utils/marketplaceStorage';
+import { formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
 import { useLanguage } from '../utils/i18n';
 import { ANALYTICS_UPDATED_EVENT, getProductViewCount } from '../utils/storeAnalytics';
 
@@ -764,13 +764,25 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           {/* Block 1 (Order 1): Product Identity + Description */}
           <div className="lg:col-span-7 order-1">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-              <button
-                type="button"
-                onClick={() => onNavigateBrand(product.brand)}
-                className="inline-flex items-center gap-2 hover:underline cursor-pointer"
-              >
-                <VerifiedBadge label={`${product.brand} Official Store`} />
-              </button>
+              {isUnbrandedBrand(product.brand) ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigateCategory(product.category)}
+                  className="inline-flex items-center gap-2 hover:underline cursor-pointer"
+                >
+                  <VerifiedBadge
+                    label={`Verified Quality · ${product.subCategoryName || product.categoryName}`}
+                  />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigateBrand(product.brand)}
+                  className="inline-flex items-center gap-2 hover:underline cursor-pointer"
+                >
+                  <VerifiedBadge label={`${product.brand} Official Store`} />
+                </button>
+              )}
               {isAvailable ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                   <PackageCheck className="w-4 h-4 shrink-0" />

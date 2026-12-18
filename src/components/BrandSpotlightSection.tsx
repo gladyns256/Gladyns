@@ -23,7 +23,7 @@ import {
 import { BrandMark } from './BrandMark';
 import { ResilientImage } from './ResilientImage';
 import { AddToCartButton } from './AddToCartButton';
-import { formatFCFA, loadManagedBrands } from '../utils/marketplaceStorage';
+import { formatFCFA, isUnbrandedBrand, loadManagedBrands } from '../utils/marketplaceStorage';
 import { hexWithAlpha, resolveBrandSignaturePalette } from '../utils/brandThemes';
 
 /**
@@ -943,8 +943,9 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                               style={isBrandNative ? { color: brandPalette.primaryHex } : undefined}
                               className="truncate"
                             >
-                              {product.brand}
-                              {product.subCategoryName ? ` · ${product.subCategoryName}` : ''}
+                              {isUnbrandedBrand(product.brand)
+                                ? product.subCategoryName || product.categoryName
+                                : `${product.brand}${product.subCategoryName ? ` · ${product.subCategoryName}` : ''}`}
                             </span>
                             {product.reviewCount > 0 && product.rating > 0 && (
                               <span className="hidden sm:inline-flex items-center gap-0.5 text-amber-500 font-bold tabular-nums shrink-0">
@@ -1081,7 +1082,9 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                             style={isBrandNative ? { color: brandPalette.primaryHex } : undefined}
                             className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 truncate"
                           >
-                            {product.brand}
+                            {isUnbrandedBrand(product.brand)
+                              ? product.subCategoryName || product.categoryName
+                              : product.brand}
                           </p>
                           <button
                             type="button"
@@ -1251,7 +1254,9 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                           style={isBrandNative ? { color: brandPalette.accentHex } : undefined}
                           className={`truncate font-bold ${isBrandNative ? '' : theme.cardMeta}`}
                         >
-                          {product.brand} · {product.categoryName}
+                          {isUnbrandedBrand(product.brand)
+                            ? product.subCategoryName || product.categoryName
+                            : `${product.brand} · ${product.categoryName}`}
                         </span>
                         {product.reviewCount > 0 && product.rating > 0 && (
                           <span className="hidden sm:inline-flex items-center gap-1 text-amber-400 font-semibold tabular-nums shrink-0">

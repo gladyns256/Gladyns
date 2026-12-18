@@ -43,7 +43,9 @@ import {
   fromFCFA,
   generateEAN13Barcode,
   generateStructuredSKU,
+  isUnbrandedBrand,
   toFCFA,
+  UNBRANDED_BRAND_VALUE,
 } from '../utils/marketplaceStorage';
 import {
   PRODUCT_SPEC_TEMPLATES,
@@ -963,7 +965,9 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
     const mergedSpecs: { label: string; value: string }[] = [...filledMarketplaceSpecs];
     const baseMetaSpecs: { label: string; value: string }[] = [
-      { label: 'Brand', value: prodBrand },
+      ...(isUnbrandedBrand(prodBrand)
+        ? []
+        : [{ label: 'Brand', value: prodBrand }]),
       { label: 'Category', value: selectedCategoryInfo?.name || String(prodCategory) },
       ...(selectedSubCategoryInfo
         ? [{ label: 'Sub-Category', value: selectedSubCategoryInfo.name }]
@@ -1818,10 +1822,13 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                     <CustomSelect
                       value={prodBrand}
                       onChange={(v) => setProdBrand(v as BrandName)}
-                      options={brands.map((b) => ({ value: b.name, label: b.name }))}
+                      options={[
+                        { value: UNBRANDED_BRAND_VALUE, label: 'No Brand (Generic / Unbranded)' },
+                        ...brands.map((b) => ({ value: b.name, label: b.name })),
+                      ]}
                       ariaLabel="Select Brand"
                       sheetTitle="Select Brand"
-                      sheetKicker="Official Store"
+                      sheetKicker="Official Store or Unbranded"
                       className="w-full h-11 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-medium text-slate-900"
                     />
                   </div>
