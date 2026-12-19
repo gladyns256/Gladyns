@@ -127,7 +127,12 @@ import { AdminReceiptsWorkspace } from './AdminReceiptsWorkspace';
 import { AdminHeroAdsWorkspace } from './AdminHeroAdsWorkspace';
 import { AdminSettingsTab, AdminSettingsWorkspace } from './AdminSettingsWorkspace';
 import { AdminAuthGate } from './AdminAuthGate';
-import { AdminAuthSession, logoutAdminSession } from '../utils/adminAuth';
+import {
+  AdminAuthSession,
+  logoutAdminSession,
+  logoutOtherAdminDevices,
+  verifyAdminSession,
+} from '../utils/adminAuth';
 import { AdminRevenueTrendChart } from './AdminRevenueTrendChart';
 import { AdminDecliningInventoryWidget } from './AdminDecliningInventoryWidget';
 import { AdminReviewsWorkspace } from './AdminReviewsWorkspace';
@@ -682,6 +687,60 @@ export const AdminApp: React.FC = () => {
   const handleUpdateAdminSession = useCallback((patch: Partial<AdminAuthSession>) => {
     setAdminSession((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
+
+  const handleQuickLogoutOtherDevices = useCallback(async () => {
+    if (!adminSession?.token) return;
+    try {
+      const res = await logoutOtherAdminDevices(adminSession.token);
+      if (res.ok && res.token) {
+        setAdminSession((prev) =>
+          prev ? { ...prev, token: res.token, expiresAt: res.expiresAt } : prev
+        );
+        recordActivity({
+          source: 'admin',
+          category: 'auth',
+          action: 'Logged Out Other Admin Devices',
+          details: 'Revoked all other Admin sessions globally via Supabase credential version bump',
+          actorName: adminSession.email || 'Store Admin',
+        });
+        showToast('All other devices have been logged out immediately!');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to log out other devices.');
+    }
+  }, [adminSession, showToast]);
+
+  // Real-time Session Enforcement Heartbeat:
+  // If another device clicks "Log Out Other Devices" or changes password, kick this device out immediately!
+  useEffect(() => {
+    if (!adminSession?.token) return;
+    let active = true;
+    const checkNow = () => {
+      if (!active || !adminSession?.token) return;
+      void verifyAdminSession(adminSession.token).then((res) => {
+        if (!active) return;
+        if (res.revoked) {
+          setAdminSession(null);
+          setLockReason(
+            'Your Admin session was logged out from another device. Please sign in again.'
+          );
+        }
+      });
+    };
+    const intervalId = window.setInterval(checkNow, 20_000);
+    const onFocus = () => checkNow();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkNow();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [adminSession?.token]);
 
   // Automatic inactivity lock when autoLockMinutes > 0
   useEffect(() => {
@@ -2667,6 +2726,18 @@ export const AdminApp: React.FC = () => {
                   </a>
 
                   <div className="my-1.5 border-t border-slate-100" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminMenuOpen(false);
+                      void handleQuickLogoutOtherDevices();
+                    }}
+                    className="w-full px-4 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 text-rose-600" />
+                    <span>Log Out Other Devices</span>
+                  </button>
 
                   <button
                     type="button"

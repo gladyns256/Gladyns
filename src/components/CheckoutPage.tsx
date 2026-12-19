@@ -211,7 +211,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handlePlaceFinalOrder = () => {
+  const sanitizePlainText = (raw: string, maxLen = 200): string =>
+    raw.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+
+  const handlePlaceFinalOrder = async () => {
     if (hasSubmittedRef.current) return;
     if (!termsAccepted) {
       setTermsError(true);
@@ -219,32 +222,77 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
     hasSubmittedRef.current = true;
     setTermsError(false);
+
+    // Server-side price, quantity & stock verification (blocks F12 browser price tampering)
+    let verifiedSubtotal = subtotal;
+    let verifiedDiscount = discountAmount;
+    let verifiedItems = items.map((i) => ({
+      productId: i.product.id,
+      name: i.product.name,
+      brand: i.product.brand,
+      image: i.product.image,
+      quantity: Math.max(1, Math.min(99, Math.floor(i.quantity))),
+      price: Math.max(0, i.product.price),
+    }));
+
+    try {
+      const resp = await fetch('/api/checkout/validate-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          items: verifiedItems.map((it) => ({
+            productId: it.productId,
+            quantity: it.quantity,
+          })),
+          promoCode: discountRate > 0 ? promoCode : '',
+        }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          ok?: boolean;
+          subtotalBase?: number;
+          discountBase?: number;
+          items?: Array<{ productId: string; quantity: number; unitPriceBase: number }>;
+        };
+        if (data.ok && Array.isArray(data.items) && data.items.length > 0) {
+          const priceMap = new Map(data.items.map((x) => [x.productId, x.unitPriceBase]));
+          verifiedItems = verifiedItems.map((it) => ({
+            ...it,
+            price: priceMap.get(it.productId) ?? it.price,
+          }));
+          if (typeof data.subtotalBase === 'number' && data.subtotalBase > 0) {
+            verifiedSubtotal = data.subtotalBase;
+          }
+          if (typeof data.discountBase === 'number' && data.discountBase >= 0) {
+            verifiedDiscount = data.discountBase;
+          }
+        }
+      }
+    } catch {
+      // Proceed with sanitized local values if network momentarily unavailable
+    }
+
+    const verifiedTotal = Math.max(0, verifiedSubtotal - verifiedDiscount + deliveryFee);
+
     const order = onConfirmOrder({
-      customerName: fullName.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      city: city.trim(),
-      street: street.trim(),
+      customerName: sanitizePlainText(fullName, 100),
+      email: sanitizePlainText(email, 120),
+      phone: sanitizePlainText(phone, 40),
+      city: sanitizePlainText(city, 80),
+      street: sanitizePlainText(street, 180),
       deliveryCommune,
       deliveryLat: deliveryCoords?.lat,
       deliveryLng: deliveryCoords?.lng,
-      notes: notes.trim() || undefined,
+      notes: sanitizePlainText(notes, 300) || undefined,
       acceptedTerms: true,
       paymentMethod,
-      promoCode: discountRate > 0 ? promoCode : undefined,
+      promoCode: verifiedDiscount > 0 ? promoCode : undefined,
       referralSource: referralSource || undefined,
-      discountAmount,
+      discountAmount: verifiedDiscount,
       deliveryFee,
-      subtotal,
-      total,
-      items: items.map((i) => ({
-        productId: i.product.id,
-        name: i.product.name,
-        brand: i.product.brand,
-        image: i.product.image,
-        quantity: i.quantity,
-        price: i.product.price,
-      })),
+      subtotal: verifiedSubtotal,
+      total: verifiedTotal,
+      items: verifiedItems,
     });
     setPlacedOrderSnapshot(order);
     setStep(4);

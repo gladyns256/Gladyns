@@ -15,6 +15,14 @@ export interface AdminFingerprintDevice {
   lastUsedAt: number | null;
 }
 
+export interface AdminLoginRecord {
+  id: string;
+  at: number;
+  ip: string;
+  device: string;
+  method: 'password' | 'fingerprint';
+}
+
 export interface AdminAuthStatus {
   configured: boolean;
   envOverride: boolean;
@@ -32,6 +40,7 @@ export interface AdminAuthSession {
   autoLockMinutes: number;
   envOverride: boolean;
   fingerprints: AdminFingerprintDevice[];
+  recentLogins?: AdminLoginRecord[];
 }
 
 export interface BiometricSupportInfo {
@@ -194,6 +203,82 @@ export async function logoutAdminSession(token: string): Promise<void> {
   } catch {
     // ignore network errors on logout
   }
+}
+
+export async function verifyAdminSession(token: string): Promise<{
+  ok: boolean;
+  revoked: boolean;
+  recentLogins?: AdminLoginRecord[];
+  fingerprints?: AdminFingerprintDevice[];
+  autoLockMinutes?: number;
+}> {
+  try {
+    const res = await fetch('/api/admin/auth/me', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, revoked: true };
+    }
+    if (!res.ok) {
+      return { ok: false, revoked: false };
+    }
+    const data = (await res.json()) as {
+      authenticated?: boolean;
+      recentLogins?: AdminLoginRecord[];
+      fingerprints?: AdminFingerprintDevice[];
+      autoLockMinutes?: number;
+    };
+    return {
+      ok: Boolean(data.authenticated),
+      revoked: data.authenticated === false,
+      recentLogins: data.recentLogins,
+      fingerprints: data.fingerprints,
+      autoLockMinutes: data.autoLockMinutes,
+    };
+  } catch {
+    return { ok: false, revoked: false };
+  }
+}
+
+export async function logoutOtherAdminDevices(token: string): Promise<{
+  ok: boolean;
+  token: string;
+  expiresAt: number;
+  credentialVersion: number;
+  message: string;
+}> {
+  const res = await fetch('/api/admin/auth/logout-others', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
+  return parseApiJson<{
+    ok: boolean;
+    token: string;
+    expiresAt: number;
+    credentialVersion: number;
+    message: string;
+  }>(res);
+}
+
+export async function logoutAllAdminDevices(token: string): Promise<{
+  ok: boolean;
+  message: string;
+}> {
+  const res = await fetch('/api/admin/auth/logout-all', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
+  return parseApiJson<{ ok: boolean; message: string }>(res);
 }
 
 export async function updateAdminCredentials(

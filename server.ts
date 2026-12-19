@@ -53,6 +53,14 @@ interface StoredWebAuthnCredential {
   lastUsedAt: number | null;
 }
 
+interface AdminLoginRecord {
+  id: string;
+  at: number;
+  ip: string;
+  device: string;
+  method: 'password' | 'fingerprint';
+}
+
 interface AdminAuthStore {
   email: string;
   passwordHash: string;
@@ -62,6 +70,7 @@ interface AdminAuthStore {
   createdAt: number;
   updatedAt: number;
   webauthnCredentials: StoredWebAuthnCredential[];
+  recentLogins?: AdminLoginRecord[];
 }
 
 interface AdminSessionRecord {
@@ -221,6 +230,14 @@ function normalizeAuthStore(parsed: Partial<AdminAuthStore> | null | undefined):
                 typeof c.algorithm === 'number'
             )
         )
+      : [],
+    recentLogins: Array.isArray(parsed.recentLogins)
+      ? parsed.recentLogins
+          .filter(
+            (r): r is AdminLoginRecord =>
+              Boolean(r && typeof r.id === 'string' && typeof r.at === 'number')
+          )
+          .slice(0, 15)
       : [],
   };
 }
@@ -677,10 +694,51 @@ export function createApiApp(): express.Express {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   const mediaJsonParser = express.json({ limit: '16mb' });
+function parseReadableDeviceFromUa(uaHeader: string): string {
+  const ua = (uaHeader || '').trim();
+  if (!ua) return 'Unknown Device';
+  let os = 'Desktop';
+  if (/iPhone/i.test(ua)) os = 'iPhone (iOS)';
+  else if (/iPad/i.test(ua)) os = 'iPad (iPadOS)';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows PC';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'Mac';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/Safari\//i.test(ua)) browser = 'Safari';
+
+  return `${os} · ${browser}`;
+}
+
+function appendAdminLoginRecord(
+  existing: AdminLoginRecord[] | undefined,
+  req: Request,
+  method: 'password' | 'fingerprint'
+): AdminLoginRecord[] {
+  const entry: AdminLoginRecord = {
+    id: `adm-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    at: Date.now(),
+    ip: getClientIp(req),
+    device: parseReadableDeviceFromUa(String(req.headers['user-agent'] || '')),
+    method,
+  };
+  return [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, 15);
+}
+
   const defaultJsonParser = express.json({ limit: '256kb' });
+  const adminStateJsonParser = express.json({ limit: '4mb' });
   app.use((req, res, next) => {
     if (req.path === '/api/media/upload') {
       mediaJsonParser(req, res, next);
+      return;
+    }
+    if (req.path === '/api/admin/state/upsert') {
+      adminStateJsonParser(req, res, next);
       return;
     }
     defaultJsonParser(req, res, next);
@@ -694,13 +752,18 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 1. GET /api/admin/auth/status (Single-Owner Cloud Status from Supabase)
+  // 1. GET /api/admin/auth/status (Fail-Closed Cloud Status from Supabase)
   // --------------------------------------------------------------------------
   app.get('/api/admin/auth/status', async (_req, res) => {
     const envCfg = getEnvAdminConfig();
-    const store = await readAuthStoreAsync();
+    const supabaseConfigured = Boolean(getServerSupabaseRestConfig());
+    const cloud = await readCloudAuthStore();
+    const local = readLocalAuthStore();
+    const store = (cloud.found && cloud.store) ? cloud.store : local;
     const hasCloudPassword = Boolean(store?.passwordHash && store?.passwordSalt);
-    const configured = hasCloudPassword || envCfg.enabled;
+    // FAIL-CLOSED: if Supabase is configured but unreachable/blocked, NEVER report configured=false
+    // so no attacker can ever open a fresh Admin setup screen during a network/RLS blip!
+    const configured = hasCloudPassword || envCfg.enabled || (supabaseConfigured && !cloud.reachable);
     const activeEmail = configured ? (hasCloudPassword && store ? store.email : getEffectiveAdminEmail(store)) : '';
     const creds = store?.webauthnCredentials ?? [];
 
@@ -715,12 +778,20 @@ export function createApiApp(): express.Express {
   });
 
   // --------------------------------------------------------------------------
-  // 2. POST /api/admin/auth/bootstrap (One-time Global Single-Owner Admin Claim)
+  // 2. POST /api/admin/auth/bootstrap (Fail-Closed One-Time Single-Owner Claim)
   // --------------------------------------------------------------------------
   app.post('/api/admin/auth/bootstrap', async (req, res) => {
     try {
       const envCfg = getEnvAdminConfig();
-      const existing = await readAuthStoreAsync();
+      const supabaseConfigured = Boolean(getServerSupabaseRestConfig());
+      const cloud = await readCloudAuthStore();
+      if (supabaseConfigured && !cloud.reachable) {
+        res.status(503).json({
+          error: 'Unable to verify existing Admin owner in Supabase right now. Setup is locked for safety.',
+        });
+        return;
+      }
+      const existing = (cloud.found && cloud.store) ? cloud.store : readLocalAuthStore();
       const hasCloudPassword = Boolean(existing?.passwordHash && existing?.passwordSalt);
       if (hasCloudPassword || envCfg.enabled) {
         res.status(409).json({
@@ -848,6 +919,13 @@ export function createApiApp(): express.Express {
       }
 
       clearFailedAttempts(ip);
+      if (store) {
+        store = {
+          ...store,
+          recentLogins: appendAdminLoginRecord(store.recentLogins, req, 'password'),
+        };
+        await writeAuthStoreAsync(store);
+      }
       const session = createAdminSession(
         resolvedEmail,
         'password',
@@ -861,6 +939,7 @@ export function createApiApp(): express.Express {
         autoLockMinutes: store?.autoLockMinutes ?? 30,
         envOverride: false,
         fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
+        recentLogins: store?.recentLogins ?? [],
       });
     } catch {
       res.status(500).json({ error: 'Sign-in failed. Please try again.' });
@@ -879,8 +958,10 @@ export function createApiApp(): express.Express {
       method: session.method,
       expiresAt: session.expiresAt,
       autoLockMinutes: store?.autoLockMinutes ?? 30,
+      credentialVersion: store?.credentialVersion ?? 1,
       envOverride: false,
       fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
+      recentLogins: store?.recentLogins ?? [],
     });
   });
 
@@ -894,6 +975,153 @@ export function createApiApp(): express.Express {
       revokedTokens.add(token);
     }
     res.json({ ok: true });
+  });
+
+  // --------------------------------------------------------------------------
+  // 5b. POST /api/admin/auth/logout-others (Kick EVERY other device/browser globally)
+  // Bumps credentialVersion in Supabase so all other signed tokens immediately fail!
+  // Keeps ONLY this current device signed in with a brand-new fresh token.
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/logout-others', requireAdminAuth, async (req, res) => {
+    try {
+      const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
+      const store = await readAuthStoreAsync();
+      if (!store) {
+        res.status(400).json({ error: 'Admin account not initialized.' });
+        return;
+      }
+
+      const nextVersion = (store.credentialVersion ?? 1) + 1;
+      const nextStore: AdminAuthStore = {
+        ...store,
+        credentialVersion: nextVersion,
+        updatedAt: Date.now(),
+      };
+      await writeAuthStoreAsync(nextStore);
+
+      // Clear all in-memory sessions and issue one fresh token ONLY for this device
+      activeSessions.clear();
+      const freshSession = createAdminSession(nextStore.email, session.method, nextVersion);
+
+      res.json({
+        ok: true,
+        token: freshSession.token,
+        expiresAt: freshSession.expiresAt,
+        credentialVersion: nextVersion,
+        message: 'All other devices have been logged out immediately.',
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to log out other devices right now.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 5c. POST /api/admin/auth/logout-all (Lock EVERY device including this one)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/logout-all', requireAdminAuth, async (_req, res) => {
+    try {
+      const store = await readAuthStoreAsync();
+      if (store) {
+        const nextStore: AdminAuthStore = {
+          ...store,
+          credentialVersion: (store.credentialVersion ?? 1) + 1,
+          updatedAt: Date.now(),
+        };
+        await writeAuthStoreAsync(nextStore);
+      }
+      activeSessions.clear();
+      res.json({ ok: true, message: 'All Admin sessions on all devices have been revoked.' });
+    } catch {
+      res.status(500).json({ error: 'Unable to revoke all Admin sessions.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 5d. POST /api/checkout/validate-order (Server-Side Price & Quantity Integrity)
+  // Recalculates true prices from live catalog so browser DevTools cannot tamper totals.
+  // --------------------------------------------------------------------------
+  app.post('/api/checkout/validate-order', async (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        items?: Array<{ productId?: string; quantity?: number }>;
+        promoCode?: string;
+        deliveryMethod?: 'standard' | 'express' | 'pickup';
+      };
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      if (rawItems.length === 0 || rawItems.length > 50) {
+        res.status(400).json({ ok: false, error: 'Cart must contain between 1 and 50 items.' });
+        return;
+      }
+
+      const snap = await buildLiveStorefrontSnapshot(req);
+      const catalogMap = new Map(snap.liveProducts.map((p) => [p.id, p]));
+
+      const verifiedItems: Array<{
+        productId: string;
+        name: string;
+        quantity: number;
+        unitPriceBase: number;
+        unitPriceXof: number;
+        lineTotalBase: number;
+        lineTotalXof: number;
+      }> = [];
+
+      let subtotalBase = 0;
+      let subtotalXof = 0;
+
+      for (const item of rawItems) {
+        const pid = typeof item?.productId === 'string' ? item.productId.trim() : '';
+        const qty = Math.floor(Number(item?.quantity));
+        if (!pid || !Number.isFinite(qty) || qty < 1 || qty > 99) {
+          res.status(400).json({ ok: false, error: 'Invalid product or quantity in cart.' });
+          return;
+        }
+        const liveProd = catalogMap.get(pid);
+        if (!liveProd) {
+          res.status(404).json({ ok: false, error: `Product ${pid} was not found in live catalog.` });
+          return;
+        }
+        if (!liveProd.inStock || liveProd.stockCount < qty) {
+          res.status(409).json({
+            ok: false,
+            error: `Insufficient stock for ${liveProd.name} (${liveProd.stockCount} available).`,
+          });
+          return;
+        }
+        const lineBase = liveProd.priceBase * qty;
+        const lineXof = liveProd.priceXof * qty;
+        subtotalBase += lineBase;
+        subtotalXof += lineXof;
+        verifiedItems.push({
+          productId: liveProd.id,
+          name: liveProd.name,
+          quantity: qty,
+          unitPriceBase: liveProd.priceBase,
+          unitPriceXof: liveProd.priceXof,
+          lineTotalBase: lineBase,
+          lineTotalXof: lineXof,
+        });
+      }
+
+      const promo = typeof body.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
+      const discountRate = promo === 'GLADYNS10' || promo === 'WELCOME10' ? 0.1 : 0;
+      const discountBase = subtotalBase * discountRate;
+      const discountXof = Math.round(subtotalXof * discountRate);
+
+      res.json({
+        ok: true,
+        verifiedAt: Date.now(),
+        items: verifiedItems,
+        subtotalBase,
+        subtotalXof,
+        discountBase,
+        discountXof,
+        netSubtotalBase: Math.max(0, subtotalBase - discountBase),
+        netSubtotalXof: Math.max(0, subtotalXof - discountXof),
+      });
+    } catch {
+      res.status(500).json({ ok: false, error: 'Could not validate order pricing on server.' });
+    }
   });
 
   // --------------------------------------------------------------------------
@@ -1363,10 +1591,12 @@ export function createApiApp(): express.Express {
             }
           : c
       );
+      const nextLogins = appendAdminLoginRecord(store.recentLogins, req, 'fingerprint');
       await writeAuthStoreAsync({
         ...store,
         updatedAt: now,
         webauthnCredentials: nextCreds,
+        recentLogins: nextLogins,
       });
 
       const resolvedEmail = store.email || getEffectiveAdminEmail(store);
@@ -1384,6 +1614,7 @@ export function createApiApp(): express.Express {
         autoLockMinutes: store.autoLockMinutes,
         envOverride: false,
         fingerprints: sanitizeFingerprintList(nextCreds),
+        recentLogins: nextLogins,
       });
     } catch {
       res.status(401).json({ error: 'Fingerprint unlock could not be verified.' });

@@ -21,14 +21,18 @@ import { evaluatePasswordStrength, isValidEmail } from '../utils/customerAuth';
 import {
   AdminAuthSession,
   AdminFingerprintDevice,
+  AdminLoginRecord,
   BiometricSupportInfo,
   checkBiometricSupport,
   formatBiometricError,
   isMobileFingerprintDevice,
+  logoutAllAdminDevices,
+  logoutOtherAdminDevices,
   registerAdminFingerprint,
   revokeAdminFingerprint,
   updateAdminAutoLock,
   updateAdminCredentials,
+  verifyAdminSession,
 } from '../utils/adminAuth';
 
 interface AdminSecuritySettingsPanelProps {
@@ -85,8 +89,60 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
   const [credsError, setCredsError] = useState<string | null>(null);
   const [credsSuccess, setCredsSuccess] = useState<string | null>(null);
 
-  // Auto-lock state
+  // Auto-lock & remote device session control state
   const [savingAutoLock, setSavingAutoLock] = useState(false);
+  const [loggingOutOthers, setLoggingOutOthers] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [recentLogins, setRecentLogins] = useState<AdminLoginRecord[]>(
+    () => session.recentLogins ?? []
+  );
+
+  useEffect(() => {
+    let active = true;
+    void verifyAdminSession(session.token).then((res) => {
+      if (!active) return;
+      if (res.revoked) {
+        onLockAdmin('Your Admin session was signed out from another device. Please sign in again.');
+        return;
+      }
+      if (res.recentLogins) {
+        setRecentLogins(res.recentLogins);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [session.token, onLockAdmin]);
+
+  const handleLogoutOtherDevices = async () => {
+    setLoggingOutOthers(true);
+    try {
+      const res = await logoutOtherAdminDevices(session.token);
+      if (res.ok && res.token) {
+        onUpdateSession({ token: res.token, expiresAt: res.expiresAt });
+        onShowToast('All other devices have been logged out immediately!');
+      }
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'Unable to log out other devices right now.'
+      );
+    } finally {
+      setLoggingOutOthers(false);
+    }
+  };
+
+  const handleLogoutEveryDevice = async () => {
+    setLoggingOutAll(true);
+    try {
+      await logoutAllAdminDevices(session.token);
+      onLockAdmin('All Admin sessions on every device were revoked. Sign in again to continue.');
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'Unable to revoke all sessions right now.'
+      );
+      setLoggingOutAll(false);
+    }
+  };
 
   useEffect(() => {
     setNextEmail(session.email);
@@ -251,20 +307,31 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            onLockAdmin(
-              isMobile
-                ? 'Admin Portal locked. Sign in with Email & Password or Fingerprint.'
-                : 'Admin Portal locked. Sign in with your Admin Email & Password.'
-            )
-          }
-          className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Lock Admin Now</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={loggingOutOthers}
+            onClick={() => void handleLogoutOtherDevices()}
+            className="h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer shadow-sm"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{loggingOutOthers ? 'Logging Out...' : 'Log Out Other Devices'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onLockAdmin(
+                isMobile
+                  ? 'Admin Portal locked. Sign in with Email & Password or Fingerprint.'
+                  : 'Admin Portal locked. Sign in with your Admin Email & Password.'
+              )
+            }
+            className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Lock This Device</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -641,6 +708,93 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
               })}
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* REMOTE SESSION CONTROL & RECENT ADMIN SIGN-INS AUDIT */}
+      <div className="bg-white rounded-3xl p-6 shadow-[0_10px_30px_-18px_rgba(15,23,42,0.08)] border border-rose-100/90 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
+              <LogOut className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="font-display text-base font-extrabold text-slate-900">
+                Active Devices &amp; Remote Sign-Out
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Think someone else opened your Admin? Kick every other phone, computer, and browser
+                tab out instantly — only this device stays signed in.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={loggingOutOthers}
+              onClick={() => void handleLogoutOtherDevices()}
+              className="h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{loggingOutOthers ? 'Revoking Others...' : 'Log Out All Other Devices'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={loggingOutAll}
+              onClick={() => void handleLogoutEveryDevice()}
+              className="h-10 px-3.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>{loggingOutAll ? 'Locking All...' : 'Lock Every Device'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Recent Admin Sign-Ins ({recentLogins.length})
+          </p>
+          {recentLogins.length === 0 ? (
+            <div className="rounded-2xl bg-[#F8FAFF] border border-slate-100 p-4 text-xs text-slate-500">
+              Your latest sign-in devices and IP addresses will appear here automatically on each
+              Admin login.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-100 overflow-hidden">
+              {recentLogins.map((item, index) => (
+                <div
+                  key={item.id}
+                  className="px-4 py-3 bg-white hover:bg-[#F8FAFF] flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        index === 0 ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 truncate">
+                        {item.device}
+                        {index === 0 && (
+                          <span className="ml-2 text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                            Latest
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-slate-500 font-mono truncate">
+                        IP: {item.ip || 'unknown'} ·{' '}
+                        {item.method === 'fingerprint' ? 'Fingerprint' : 'Password'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
+                    {formatDateLabel(item.at)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
