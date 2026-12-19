@@ -61,7 +61,7 @@ alter table public.gladyns_private_config enable row level security;
 revoke all on table public.gladyns_private_config from public, anon, authenticated;
 
 insert into public.gladyns_private_config (key, value)
-values ('admin_rpc_secret', 'gladyns-rpc-guard-2026-change-me')
+values ('admin_rpc_secret', 'REPLACE_WITH_YOUR_VERCEL_SUPABASE_RPC_ADMIN_SECRET')
 on conflict (key) do nothing;
 
 create or replace function public.set_gladyns_updated_at()
