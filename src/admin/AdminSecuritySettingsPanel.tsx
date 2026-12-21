@@ -19,12 +19,14 @@ import {
 } from 'lucide-react';
 import { evaluatePasswordStrength, isValidEmail } from '../utils/customerAuth';
 import {
+  ADMIN_ALLOWED_DOMAIN,
   AdminAuthSession,
   AdminFingerprintDevice,
   AdminLoginRecord,
   BiometricSupportInfo,
   checkBiometricSupport,
   formatBiometricError,
+  isAllowedAdminEmail,
   isMobileFingerprintDevice,
   logoutAllAdminDevices,
   logoutOtherAdminDevices,
@@ -32,6 +34,7 @@ import {
   revokeAdminFingerprint,
   updateAdminAutoLock,
   updateAdminCredentials,
+  updateAdminSecurityPin,
   verifyAdminSession,
 } from '../utils/adminAuth';
 
@@ -89,10 +92,15 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
   const [credsError, setCredsError] = useState<string | null>(null);
   const [credsSuccess, setCredsSuccess] = useState<string | null>(null);
 
-  // Auto-lock & remote device session control state
+  // Auto-lock, Vault PIN & remote device session control state
   const [savingAutoLock, setSavingAutoLock] = useState(false);
   const [loggingOutOthers, setLoggingOutOthers] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [hasSecurityPin, setHasSecurityPin] = useState<boolean>(Boolean(session.hasSecurityPin));
+  const [pinPassword, setPinPassword] = useState('');
+  const [newVaultPin, setNewVaultPin] = useState('');
+  const [savingPin, setSavingPin] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [recentLogins, setRecentLogins] = useState<AdminLoginRecord[]>(
     () => session.recentLogins ?? []
   );
@@ -108,11 +116,52 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
       if (res.recentLogins) {
         setRecentLogins(res.recentLogins);
       }
+      if (typeof res.hasSecurityPin === 'boolean') {
+        setHasSecurityPin(res.hasSecurityPin);
+      }
     });
     return () => {
       active = false;
     };
   }, [session.token, onLockAdmin]);
+
+  const handleSaveVaultPin = async (e: React.FormEvent, disable = false) => {
+    e.preventDefault();
+    setPinError(null);
+    if (!pinPassword) {
+      setPinError('Enter your current Admin password to confirm.');
+      return;
+    }
+    if (!disable && !/^\d{6}$/.test(newVaultPin.trim())) {
+      setPinError('Vault Security PIN must be exactly 6 digits.');
+      return;
+    }
+    setSavingPin(true);
+    try {
+      const res = await updateAdminSecurityPin(session.token, {
+        currentPassword: pinPassword,
+        pin: disable ? undefined : newVaultPin.trim(),
+        disable,
+      });
+      setHasSecurityPin(res.hasSecurityPin);
+      setPinPassword('');
+      setNewVaultPin('');
+      onUpdateSession({
+        hasSecurityPin: res.hasSecurityPin,
+        ...(res.token ? { token: res.token } : {}),
+        ...(typeof res.expiresAt === 'number' ? { expiresAt: res.expiresAt } : {}),
+      });
+      onShowToast(
+        disable
+          ? '6-Digit Vault Security PIN disabled'
+          : '6-Digit Vault Security PIN enabled & other devices logged out!'
+      );
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : 'Unable to update Vault PIN.');
+    } finally {
+      setSavingPin(false);
+    }
+  };
 
   const handleLogoutOtherDevices = async () => {
     setLoggingOutOthers(true);
@@ -210,16 +259,18 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
     setCredsSuccess(null);
 
     const cleanEmail = nextEmail.trim().toLowerCase();
-    if (!isValidEmail(cleanEmail)) {
-      setCredsError('Please enter a valid admin email address.');
+    if (!isAllowedAdminEmail(cleanEmail)) {
+      setCredsError(
+        `Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (for example: owner@gladyns.mom).`
+      );
       return;
     }
     if (!currentPassword) {
       setCredsError('Enter your current admin password to save changes.');
       return;
     }
-    if (newPassword && newPassword.length < 8) {
-      setCredsError('New password must be at least 8 characters long.');
+    if (newPassword && newPassword.length < 10) {
+      setCredsError('New password must be at least 10 characters long.');
       return;
     }
     if (newPassword && newPassword !== confirmNewPassword) {
@@ -709,6 +760,93 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 6-DIGIT VAULT SECURITY PIN (2ND LOCK LAYER) */}
+      <div className="bg-white rounded-3xl p-6 shadow-[0_10px_30px_-18px_rgba(15,23,42,0.08)] border border-blue-100 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-2xl bg-[#0B1F4D] text-white flex items-center justify-center shrink-0">
+              <KeyRound className="w-5 h-5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display text-base font-extrabold text-slate-900">
+                  6-Digit Vault Security PIN
+                </h3>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${
+                    hasSecurityPin
+                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                      : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                  }`}
+                >
+                  {hasSecurityPin ? '2nd Lock Active' : 'Recommended'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Require a secret 6-digit PIN in addition to your <strong>@gladyns.mom</strong> email
+                and password. Stored hashed inside the hidden <code>private_gladyns.admin_vault</code>{' '}
+                table.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={(e) => void handleSaveVaultPin(e, false)} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              Current Admin Password
+            </label>
+            <input
+              type="password"
+              value={pinPassword}
+              onChange={(e) => setPinPassword(e.target.value)}
+              placeholder="Confirm password"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200/80 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              {hasSecurityPin ? 'New 6-Digit PIN' : 'Set 6-Digit PIN'}
+            </label>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={newVaultPin}
+              onChange={(e) => setNewVaultPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="6 digits (e.g. 482910)"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200/80 text-xs font-mono tracking-[0.25em] text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={savingPin}
+              className="flex-1 h-10 px-4 rounded-xl bg-[#0B1F4D] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-bold cursor-pointer transition-colors"
+            >
+              {savingPin ? 'Saving...' : hasSecurityPin ? 'Update PIN' : 'Enable 6-Digit PIN'}
+            </button>
+            {hasSecurityPin && (
+              <button
+                type="button"
+                disabled={savingPin}
+                onClick={(e) => void handleSaveVaultPin(e, true)}
+                className="h-10 px-3 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-xs font-bold cursor-pointer transition-colors"
+              >
+                Off
+              </button>
+            )}
+          </div>
+        </form>
+
+        {pinError && (
+          <p className="text-xs font-semibold text-rose-600 flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{pinError}</span>
+          </p>
+        )}
       </div>
 
       {/* REMOTE SESSION CONTROL & RECENT ADMIN SIGN-INS AUDIT */}

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { evaluatePasswordStrength, isValidEmail } from '../utils/customerAuth';
 import {
+  ADMIN_ALLOWED_DOMAIN,
   AdminAuthSession,
   AdminAuthStatus,
   BiometricSupportInfo,
@@ -23,6 +24,7 @@ import {
   checkBiometricSupport,
   fetchAdminAuthStatus,
   formatBiometricError,
+  isAllowedAdminEmail,
   isMobileFingerprintDevice,
   loginAdminWithFingerprint,
   loginAdminWithPassword,
@@ -55,15 +57,22 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   // Login form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [securityPin, setSecurityPin] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [iframeBlocked, setIframeBlocked] = useState(false);
 
+  // One-time legacy email -> @gladyns.mom Vault migration step
+  const [migrationStep, setMigrationStep] = useState(false);
+  const [migrateEmail, setMigrateEmail] = useState('');
+  const [migratePin, setMigratePin] = useState('');
+
   // First-run setup state
   const [setupEmail, setSetupEmail] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [setupConfirm, setSetupConfirm] = useState('');
+  const [setupPin, setSetupPin] = useState('');
   const [showSetupPassword, setShowSetupPassword] = useState(false);
   const [setupWantFingerprint, setSetupWantFingerprint] = useState(true);
 
@@ -125,22 +134,30 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
     setIframeBlocked(false);
 
     const cleanEmail = setupEmail.trim().toLowerCase();
-    if (!isValidEmail(cleanEmail)) {
-      setErrorMsg('Please enter a valid admin email address.');
+    if (!isAllowedAdminEmail(cleanEmail)) {
+      setErrorMsg(`Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (e.g. owner@gladyns.mom).`);
       return;
     }
-    if (setupPassword.length < 8) {
-      setErrorMsg('Choose a strong password with at least 8 characters.');
+    if (setupPassword.length < 10) {
+      setErrorMsg('Choose a strong password with at least 10 characters.');
       return;
     }
     if (setupPassword !== setupConfirm) {
       setErrorMsg('Passwords do not match.');
       return;
     }
+    if (setupPin.trim() && !/^\d{6}$/.test(setupPin.trim())) {
+      setErrorMsg('Vault Security PIN must be exactly 6 digits (or leave blank).');
+      return;
+    }
 
     setBusy(true);
     try {
-      const session = await bootstrapAdminAccount(cleanEmail, setupPassword);
+      const session = await bootstrapAdminAccount(
+        cleanEmail,
+        setupPassword,
+        setupPin.trim() || undefined
+      );
       setSetupPassword('');
       setSetupConfirm('');
       if (showMobileFingerprint && setupWantFingerprint && biometricInfo?.supported) {
@@ -189,17 +206,49 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      setErrorMsg('Please enter your admin email and password.');
+      setErrorMsg('Please enter your @gladyns.mom admin email and password.');
       return;
+    }
+    if (!status?.requiresDomainMigration && !isAllowedAdminEmail(cleanEmail)) {
+      setErrorMsg(
+        `Access denied. Only authorized ${ADMIN_ALLOWED_DOMAIN} email addresses can sign in to Admin.`
+      );
+      return;
+    }
+    if (status?.hasSecurityPin && !/^\d{6}$/.test(securityPin.trim())) {
+      setErrorMsg('Please enter your 6-digit Admin Vault Security PIN.');
+      return;
+    }
+    if (migrationStep) {
+      if (!isAllowedAdminEmail(migrateEmail.trim().toLowerCase())) {
+        setErrorMsg(
+          `Your new Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (e.g. owner@gladyns.mom).`
+        );
+        return;
+      }
+      if (migratePin.trim() && !/^\d{6}$/.test(migratePin.trim())) {
+        setErrorMsg('Vault Security PIN must be exactly 6 digits (or leave blank).');
+        return;
+      }
     }
 
     setBusy(true);
     try {
-      const session = await loginAdminWithPassword(cleanEmail, password);
+      const result = await loginAdminWithPassword(cleanEmail, password, {
+        securityPin: securityPin.trim() || undefined,
+        migrateEmail: migrationStep ? migrateEmail.trim().toLowerCase() : undefined,
+        newSecurityPin: migrationStep && migratePin.trim() ? migratePin.trim() : undefined,
+      });
+      if ('requiresDomainMigration' in result && result.requiresDomainMigration) {
+        setMigrationStep(true);
+        setErrorMsg(null);
+        return;
+      }
       setPassword('');
-      onAuthenticated(session);
+      setSecurityPin('');
+      onAuthenticated(result);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Invalid admin email or password.');
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid admin credentials.');
     } finally {
       setBusy(false);
     }
@@ -570,58 +619,138 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
                 {!showMobileFingerprint || authTab === 'password' ? (
                   <form onSubmit={handlePasswordLogin} className="space-y-4">
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-xs font-bold text-slate-700">Admin Email</label>
-                        {status?.emailHint && (
-                          <span className="text-[11px] font-mono text-slate-400">
-                            {status.emailHint}
-                          </span>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="email"
-                          required
-                          autoComplete="username"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="Enter your admin email"
-                          className={`${inputBaseClass} pl-10`}
-                        />
-                      </div>
+                    {/* Strict @gladyns.mom Domain Vault Notice */}
+                    <div className="rounded-xl bg-[#0B1F4D] text-white px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>Private Vault Lock</span>
+                      </span>
+                      <span className="font-mono font-bold text-blue-200">
+                        *{ADMIN_ALLOWED_DOMAIN} only
+                      </span>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Password
-                      </label>
-                      <div className="relative">
-                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          autoComplete="current-password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Enter your admin password"
-                          className={`${inputBaseClass} pl-10 pr-11`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((v) => !v)}
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
-                        >
-                          {showPassword ? (
-                            <EyeOff className="w-4 h-4" />
-                          ) : (
-                            <Eye className="w-4 h-4" />
-                          )}
-                        </button>
+                    {migrationStep ? (
+                      <div className="space-y-3.5 rounded-2xl bg-amber-50 border border-amber-200 p-4">
+                        <div>
+                          <p className="text-xs font-extrabold text-amber-950">
+                            Upgrade Your Owner Login to {ADMIN_ALLOWED_DOMAIN}
+                          </p>
+                          <p className="text-[11px] text-amber-900 mt-1 leading-relaxed">
+                            Your current password is verified. Set your permanent{' '}
+                            <strong>@gladyns.mom</strong> email below to lock out all @gmail.com
+                            logins and move your vault out of the public database.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-800 mb-1">
+                            New Admin Email ({ADMIN_ALLOWED_DOMAIN})
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            value={migrateEmail}
+                            onChange={(e) => setMigrateEmail(e.target.value)}
+                            placeholder="owner@gladyns.mom"
+                            className={`${inputBaseClass}`}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-800 mb-1">
+                            6-Digit Vault Security PIN (Recommended)
+                          </label>
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={migratePin}
+                            onChange={(e) => setMigratePin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="Optional 6-digit PIN (e.g. 482910)"
+                            className={`${inputBaseClass} font-mono tracking-[0.25em]`}
+                          />
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <>
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-xs font-bold text-slate-700">
+                              Authorized Admin Email
+                            </label>
+                            <span className="text-[10.5px] font-mono font-semibold text-[#1D4ED8]">
+                              @gladyns.mom
+                            </span>
+                          </div>
+                          <div className="relative">
+                            <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="email"
+                              required
+                              autoComplete="username"
+                              value={email}
+                              onChange={(e) => setEmail(e.target.value)}
+                              placeholder="name@gladyns.mom"
+                              className={`${inputBaseClass} pl-10`}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Vault Password
+                          </label>
+                          <div className="relative">
+                            <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type={showPassword ? 'text' : 'password'}
+                              required
+                              autoComplete="current-password"
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
+                              placeholder="Enter your admin password"
+                              className={`${inputBaseClass} pl-10 pr-11`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword((v) => !v)}
+                              aria-label={showPassword ? 'Hide password' : 'Show password'}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                            >
+                              {showPassword ? (
+                                <EyeOff className="w-4 h-4" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {status?.hasSecurityPin && (
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                              6-Digit Vault Security PIN
+                            </label>
+                            <div className="relative">
+                              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                type="password"
+                                inputMode="numeric"
+                                required
+                                maxLength={6}
+                                value={securityPin}
+                                onChange={(e) =>
+                                  setSecurityPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                }
+                                placeholder="••••••"
+                                className={`${inputBaseClass} pl-10 font-mono tracking-[0.35em] text-base`}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
 
                     {errorMsg && (
                       <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 flex items-start gap-2 text-xs font-medium text-rose-700">
@@ -633,9 +762,16 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                     <button
                       type="submit"
                       disabled={busy}
-                      className="w-full h-12 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-[0_12px_26px_-10px_rgba(29,78,216,0.55)] transition-all cursor-pointer"
+                      className="w-full h-12 rounded-xl bg-[#0B1F4D] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-[0_12px_26px_-10px_rgba(11,31,77,0.55)] transition-all cursor-pointer"
                     >
-                      <span>{busy ? 'Verifying...' : 'Sign In to Admin'}</span>
+                      <Lock className="w-4 h-4" />
+                      <span>
+                        {busy
+                          ? 'Verifying Vault...'
+                          : migrationStep
+                            ? 'Lock Vault to @gladyns.mom & Sign In'
+                            : 'Unlock Admin Vault'}
+                      </span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
 

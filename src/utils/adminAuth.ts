@@ -23,10 +23,19 @@ export interface AdminLoginRecord {
   method: 'password' | 'fingerprint';
 }
 
+export const ADMIN_ALLOWED_DOMAIN = '@gladyns.mom';
+
+export function isAllowedAdminEmail(email: string): boolean {
+  return /^[^\s@]+@gladyns\.mom$/i.test((email || '').trim().toLowerCase());
+}
+
 export interface AdminAuthStatus {
   configured: boolean;
   envOverride: boolean;
   emailHint: string;
+  allowedDomain?: string;
+  hasSecurityPin?: boolean;
+  requiresDomainMigration?: boolean;
   hasFingerprint: boolean;
   fingerprintCount: number;
   autoLockMinutes: number;
@@ -38,6 +47,7 @@ export interface AdminAuthSession {
   method: 'password' | 'fingerprint';
   expiresAt: number;
   autoLockMinutes: number;
+  hasSecurityPin?: boolean;
   envOverride: boolean;
   fingerprints: AdminFingerprintDevice[];
   recentLogins?: AdminLoginRecord[];
@@ -169,26 +179,56 @@ export async function fetchAdminAuthStatus(): Promise<AdminAuthStatus> {
 
 export async function bootstrapAdminAccount(
   email: string,
-  password: string
+  password: string,
+  securityPin?: string
 ): Promise<AdminAuthSession> {
   const res = await fetch('/api/admin/auth/bootstrap', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, securityPin }),
   });
   return parseApiJson<AdminAuthSession>(res);
 }
 
+export type AdminPasswordLoginResult =
+  | (AdminAuthSession & { requiresDomainMigration?: false })
+  | { requiresDomainMigration: true; message: string };
+
 export async function loginAdminWithPassword(
   email: string,
-  password: string
-): Promise<AdminAuthSession> {
+  password: string,
+  options?: { securityPin?: string; migrateEmail?: string; newSecurityPin?: string }
+): Promise<AdminPasswordLoginResult> {
   const res = await fetch('/api/admin/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      email,
+      password,
+      securityPin: options?.securityPin,
+      migrateEmail: options?.migrateEmail,
+      newSecurityPin: options?.newSecurityPin,
+    }),
   });
-  return parseApiJson<AdminAuthSession>(res);
+  return parseApiJson<AdminPasswordLoginResult>(res);
+}
+
+export async function updateAdminSecurityPin(
+  token: string,
+  input: { currentPassword: string; pin?: string; disable?: boolean }
+): Promise<{ ok: boolean; hasSecurityPin: boolean; token?: string; expiresAt?: number }> {
+  const res = await fetch('/api/admin/auth/security-pin', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(input),
+  });
+  return parseApiJson<{ ok: boolean; hasSecurityPin: boolean; token?: string; expiresAt?: number }>(
+    res
+  );
 }
 
 export async function logoutAdminSession(token: string): Promise<void> {
@@ -208,6 +248,7 @@ export async function logoutAdminSession(token: string): Promise<void> {
 export async function verifyAdminSession(token: string): Promise<{
   ok: boolean;
   revoked: boolean;
+  hasSecurityPin?: boolean;
   recentLogins?: AdminLoginRecord[];
   fingerprints?: AdminFingerprintDevice[];
   autoLockMinutes?: number;
@@ -228,6 +269,7 @@ export async function verifyAdminSession(token: string): Promise<{
     }
     const data = (await res.json()) as {
       authenticated?: boolean;
+      hasSecurityPin?: boolean;
       recentLogins?: AdminLoginRecord[];
       fingerprints?: AdminFingerprintDevice[];
       autoLockMinutes?: number;
@@ -235,6 +277,7 @@ export async function verifyAdminSession(token: string): Promise<{
     return {
       ok: Boolean(data.authenticated),
       revoked: data.authenticated === false,
+      hasSecurityPin: data.hasSecurityPin,
       recentLogins: data.recentLogins,
       fingerprints: data.fingerprints,
       autoLockMinutes: data.autoLockMinutes,

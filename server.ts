@@ -65,6 +65,8 @@ interface AdminAuthStore {
   email: string;
   passwordHash: string;
   passwordSalt: string;
+  securityPinHash?: string;
+  securityPinSalt?: string;
   autoLockMinutes: number; // 0 = never, 15, 30, 60
   credentialVersion?: number;
   createdAt: number;
@@ -94,7 +96,13 @@ interface PendingChallengeRecord {
 const SESSION_MAX_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const CHALLENGE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const RATE_LIMIT_MAX_ATTEMPTS = 10;
+const RATE_LIMIT_MAX_ATTEMPTS = 5;
+const ADMIN_ALLOWED_DOMAIN = '@gladyns.mom';
+
+function isAllowedAdminEmail(email: string): boolean {
+  const clean = (email || '').trim().toLowerCase();
+  return /^[^\s@]+@gladyns\.mom$/i.test(clean);
+}
 
 const ADMIN_AUTH_CLOUD_KEY = 'gladyns_admin_auth_store';
 const activeSessions = new Map<string, AdminSessionRecord>();
@@ -210,6 +218,8 @@ function normalizeAuthStore(parsed: Partial<AdminAuthStore> | null | undefined):
     email: parsed.email,
     passwordHash: parsed.passwordHash,
     passwordSalt: parsed.passwordSalt,
+    securityPinHash: typeof parsed.securityPinHash === 'string' ? parsed.securityPinHash : undefined,
+    securityPinSalt: typeof parsed.securityPinSalt === 'string' ? parsed.securityPinSalt : undefined,
     autoLockMinutes:
       typeof parsed.autoLockMinutes === 'number' && [0, 15, 30, 60].includes(parsed.autoLockMinutes)
         ? parsed.autoLockMinutes
@@ -384,6 +394,30 @@ async function readCloudAuthStore(): Promise<{ found: boolean; store: AdminAuthS
 }
 
 async function writeCloudAuthStore(store: AdminAuthStore): Promise<boolean> {
+  const cfg = getServerSupabaseRestConfig();
+  if (!cfg) return false;
+  const serviceKey = getServerSupabaseServiceKey();
+  const rpcSecret = getServerAdminRpcSecret();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    // 1. Prefer hardened private_gladyns.admin_vault RPC (completely hidden from public schema)
+    const rpcResp = await fetch(`${cfg.url}/rest/v1/rpc/gladyns_rpc_write_admin_auth`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey || cfg.key,
+        Authorization: `Bearer ${serviceKey || cfg.key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_value: store, p_secret: rpcSecret }),
+      signal: controller.signal,
+    });
+    if (rpcResp.ok) return true;
+  } catch {
+    // Fall back only if the hidden vault RPC hasn't been run in Supabase yet
+  } finally {
+    clearTimeout(timer);
+  }
   const res = await upsertServerStoreStateRow(ADMIN_AUTH_CLOUD_KEY, store);
   return res.ok;
 }
@@ -752,7 +786,7 @@ function appendAdminLoginRecord(
   });
 
   // --------------------------------------------------------------------------
-  // 1. GET /api/admin/auth/status (Fail-Closed Cloud Status from Supabase)
+  // 1. GET /api/admin/auth/status (Fail-Closed Hidden Vault Status — Zero Email Leak)
   // --------------------------------------------------------------------------
   app.get('/api/admin/auth/status', async (_req, res) => {
     const envCfg = getEnvAdminConfig();
@@ -762,15 +796,21 @@ function appendAdminLoginRecord(
     const store = (cloud.found && cloud.store) ? cloud.store : local;
     const hasCloudPassword = Boolean(store?.passwordHash && store?.passwordSalt);
     // FAIL-CLOSED: if Supabase is configured but unreachable/blocked, NEVER report configured=false
-    // so no attacker can ever open a fresh Admin setup screen during a network/RLS blip!
     const configured = hasCloudPassword || envCfg.enabled || (supabaseConfigured && !cloud.reachable);
-    const activeEmail = configured ? (hasCloudPassword && store ? store.email : getEffectiveAdminEmail(store)) : '';
     const creds = store?.webauthnCredentials ?? [];
+    const hasSecurityPin = Boolean(store?.securityPinHash && store?.securityPinSalt);
+    const requiresDomainMigration = Boolean(
+      hasCloudPassword && store && !isAllowedAdminEmail(store.email)
+    );
 
     res.json({
       configured,
       envOverride: false,
-      emailHint: activeEmail ? maskEmailHint(activeEmail) : '',
+      // Never leak owner email hints to unauthenticated visitors
+      emailHint: '',
+      allowedDomain: ADMIN_ALLOWED_DOMAIN,
+      hasSecurityPin,
+      requiresDomainMigration,
       hasFingerprint: creds.length > 0,
       fingerprintCount: creds.length,
       autoLockMinutes: store?.autoLockMinutes ?? 30,
@@ -778,7 +818,7 @@ function appendAdminLoginRecord(
   });
 
   // --------------------------------------------------------------------------
-  // 2. POST /api/admin/auth/bootstrap (Fail-Closed One-Time Single-Owner Claim)
+  // 2. POST /api/admin/auth/bootstrap (Fail-Closed @gladyns.mom Owner Claim)
   // --------------------------------------------------------------------------
   app.post('/api/admin/auth/bootstrap', async (req, res) => {
     try {
@@ -802,27 +842,38 @@ function appendAdminLoginRecord(
 
       const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+      const rawPin = typeof req.body?.securityPin === 'string' ? req.body.securityPin.trim() : '';
 
-      if (!isValidEmail(rawEmail)) {
-        res.status(400).json({ error: 'Please enter a valid admin email address.' });
+      if (!isAllowedAdminEmail(rawEmail)) {
+        res.status(403).json({
+          error: `Admin access is locked strictly to authorized ${ADMIN_ALLOWED_DOMAIN} email addresses.`,
+        });
         return;
       }
-      if (rawPassword.length < 8 || rawPassword.length > 128) {
-        res.status(400).json({ error: 'Admin password must be between 8 and 128 characters.' });
+      if (rawPassword.length < 10 || rawPassword.length > 128) {
+        res.status(400).json({ error: 'Admin password must be at least 10 characters long.' });
+        return;
+      }
+      if (rawPin && !/^\d{6}$/.test(rawPin)) {
+        res.status(400).json({ error: 'Security PIN must be exactly 6 digits.' });
         return;
       }
 
       const { hash, salt } = await hashPasswordScrypt(rawPassword);
+      const pinHashed = rawPin ? await hashPasswordScrypt(rawPin) : null;
       const now = Date.now();
       const nextStore: AdminAuthStore = {
         email: rawEmail,
         passwordHash: hash,
         passwordSalt: salt,
+        securityPinHash: pinHashed?.hash,
+        securityPinSalt: pinHashed?.salt,
         autoLockMinutes: existing?.autoLockMinutes ?? 30,
         credentialVersion: 1,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         webauthnCredentials: existing?.webauthnCredentials ?? [],
+        recentLogins: appendAdminLoginRecord(existing?.recentLogins, req, 'password'),
       };
       await writeAuthStoreAsync(nextStore);
 
@@ -833,8 +884,10 @@ function appendAdminLoginRecord(
         method: session.method,
         expiresAt: session.expiresAt,
         autoLockMinutes: nextStore.autoLockMinutes,
+        hasSecurityPin: Boolean(pinHashed),
         envOverride: false,
         fingerprints: sanitizeFingerprintList(nextStore.webauthnCredentials),
+        recentLogins: nextStore.recentLogins ?? [],
       });
     } catch {
       res.status(500).json({ error: 'Unable to complete admin security setup.' });
@@ -842,7 +895,7 @@ function appendAdminLoginRecord(
   });
 
   // --------------------------------------------------------------------------
-  // 3. POST /api/admin/auth/login (Single-Owner Cloud Email + Password Verify)
+  // 3. POST /api/admin/auth/login (Strict @gladyns.mom + Password + Vault PIN)
   // --------------------------------------------------------------------------
   app.post('/api/admin/auth/login', async (req, res) => {
     try {
@@ -850,7 +903,7 @@ function appendAdminLoginRecord(
       const limit = checkRateLimit(ip);
       if (!limit.allowed) {
         res.status(429).json({
-          error: `Too many failed attempts. Please wait ${Math.ceil(limit.retryAfterSec / 60)} minute(s) before trying again.`,
+          error: `Too many failed attempts. Vault locked for ${Math.ceil(limit.retryAfterSec / 60)} minute(s).`,
         });
         return;
       }
@@ -865,9 +918,27 @@ function appendAdminLoginRecord(
 
       const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+      const rawPin = typeof req.body?.securityPin === 'string' ? req.body.securityPin.trim() : '';
+      const migrateEmail =
+        typeof req.body?.migrateEmail === 'string' ? req.body.migrateEmail.trim().toLowerCase() : '';
+      const newPin =
+        typeof req.body?.newSecurityPin === 'string' ? req.body.newSecurityPin.trim() : '';
 
       if (!rawEmail || !rawPassword) {
-        res.status(400).json({ error: 'Please enter both your admin email and password.' });
+        res.status(400).json({ error: 'Please enter both your @gladyns.mom email and password.' });
+        return;
+      }
+
+      const isLegacyNonGladynsOwner = Boolean(
+        hasCloudPassword && store && !isAllowedAdminEmail(store.email)
+      );
+
+      // Strict domain firewall: block EVERY non-@gladyns.mom email once owner is on @gladyns.mom
+      if (!isLegacyNonGladynsOwner && !isAllowedAdminEmail(rawEmail)) {
+        recordFailedAttempt(ip);
+        res.status(403).json({
+          error: `Access denied. Only authorized ${ADMIN_ALLOWED_DOMAIN} accounts can access Admin.`,
+        });
         return;
       }
 
@@ -875,7 +946,6 @@ function appendAdminLoginRecord(
       let resolvedEmail = store?.email || getEffectiveAdminEmail(store);
 
       if (hasCloudPassword && store) {
-        // Supabase single-owner credentials always take priority so changes in Admin Settings work everywhere
         const emailMatches = timingSafeStringEqual(rawEmail, store.email.toLowerCase());
         const passwordMatches = await verifyPasswordScrypt(
           rawPassword,
@@ -887,11 +957,17 @@ function appendAdminLoginRecord(
           resolvedEmail = store.email;
         }
       } else if (envCfg.enabled) {
-        // First-time env seed: verify against env credentials and persist salted hash into Supabase
+        if (!isAllowedAdminEmail(rawEmail)) {
+          recordFailedAttempt(ip);
+          res.status(403).json({
+            error: `Access denied. Only authorized ${ADMIN_ALLOWED_DOMAIN} accounts can access Admin.`,
+          });
+          return;
+        }
         const expectedEmail = envCfg.email || store?.email || '';
         const emailMatches = expectedEmail
           ? timingSafeStringEqual(rawEmail, expectedEmail.toLowerCase())
-          : isValidEmail(rawEmail);
+          : isAllowedAdminEmail(rawEmail);
         const passwordMatches = timingSafeStringEqual(rawPassword, envCfg.password);
         authenticated = emailMatches && passwordMatches;
         if (authenticated) {
@@ -914,18 +990,69 @@ function appendAdminLoginRecord(
 
       if (!authenticated) {
         recordFailedAttempt(ip);
-        res.status(401).json({ error: 'Invalid admin email or password.' });
+        res.status(401).json({ error: 'Invalid admin credentials.' });
         return;
       }
 
-      clearFailedAttempts(ip);
-      if (store) {
+      // Enforce 6-digit Vault Security PIN when enabled
+      if (store?.securityPinHash && store?.securityPinSalt) {
+        if (!/^\d{6}$/.test(rawPin)) {
+          res.status(401).json({
+            error: 'Enter your 6-digit Admin Security PIN to unlock the vault.',
+            pinRequired: true,
+          });
+          return;
+        }
+        const pinOk = await verifyPasswordScrypt(rawPin, store.securityPinHash, store.securityPinSalt);
+        if (!pinOk) {
+          recordFailedAttempt(ip);
+          res.status(401).json({ error: 'Incorrect 6-digit Admin Security PIN.', pinRequired: true });
+          return;
+        }
+      }
+
+      // One-time mandatory migration for legacy non-@gladyns.mom owner account
+      if (isLegacyNonGladynsOwner && store) {
+        if (!migrateEmail) {
+          res.status(200).json({
+            requiresDomainMigration: true,
+            message: `Security upgrade required: choose your new ${ADMIN_ALLOWED_DOMAIN} admin email to lock your Admin Vault permanently.`,
+          });
+          return;
+        }
+        if (!isAllowedAdminEmail(migrateEmail)) {
+          res.status(403).json({
+            error: `Your new Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (for example: owner@gladyns.mom).`,
+          });
+          return;
+        }
+        if (newPin && !/^\d{6}$/.test(newPin)) {
+          res.status(400).json({ error: 'Optional Vault Security PIN must be exactly 6 digits.' });
+          return;
+        }
+        const pinHashed = newPin ? await hashPasswordScrypt(newPin) : null;
+        const nextVersion = (store.credentialVersion ?? 1) + 1;
+        store = {
+          ...store,
+          email: migrateEmail,
+          securityPinHash: pinHashed?.hash ?? store.securityPinHash,
+          securityPinSalt: pinHashed?.salt ?? store.securityPinSalt,
+          credentialVersion: nextVersion,
+          updatedAt: Date.now(),
+          recentLogins: appendAdminLoginRecord(store.recentLogins, req, 'password'),
+        };
+        resolvedEmail = migrateEmail;
+        activeSessions.clear();
+        await writeAuthStoreAsync(store);
+      } else if (store) {
         store = {
           ...store,
           recentLogins: appendAdminLoginRecord(store.recentLogins, req, 'password'),
         };
         await writeAuthStoreAsync(store);
       }
+
+      clearFailedAttempts(ip);
       const session = createAdminSession(
         resolvedEmail,
         'password',
@@ -937,6 +1064,7 @@ function appendAdminLoginRecord(
         method: session.method,
         expiresAt: session.expiresAt,
         autoLockMinutes: store?.autoLockMinutes ?? 30,
+        hasSecurityPin: Boolean(store?.securityPinHash && store?.securityPinSalt),
         envOverride: false,
         fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
         recentLogins: store?.recentLogins ?? [],
@@ -959,6 +1087,7 @@ function appendAdminLoginRecord(
       expiresAt: session.expiresAt,
       autoLockMinutes: store?.autoLockMinutes ?? 30,
       credentialVersion: store?.credentialVersion ?? 1,
+      hasSecurityPin: Boolean(store?.securityPinHash && store?.securityPinSalt),
       envOverride: false,
       fingerprints: sanitizeFingerprintList(store?.webauthnCredentials ?? []),
       recentLogins: store?.recentLogins ?? [],
@@ -1153,17 +1282,22 @@ function appendAdminLoginRecord(
         return;
       }
 
-      if (!isValidEmail(nextEmail)) {
-        res.status(400).json({ error: 'Please enter a valid admin email address.' });
+      if (!isAllowedAdminEmail(nextEmail)) {
+        res.status(403).json({
+          error: `Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (e.g. owner@gladyns.mom).`,
+        });
         return;
       }
 
       let passwordHash = store.passwordHash;
       let passwordSalt = store.passwordSalt;
       let nextVersion = store.credentialVersion ?? 1;
+      if (nextEmail !== store.email.toLowerCase()) {
+        nextVersion += 1;
+      }
       if (nextPassword) {
-        if (nextPassword.length < 8 || nextPassword.length > 128) {
-          res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+        if (nextPassword.length < 10 || nextPassword.length > 128) {
+          res.status(400).json({ error: 'New password must be at least 10 characters long.' });
           return;
         }
         const hashed = await hashPasswordScrypt(nextPassword);
@@ -1202,6 +1336,62 @@ function appendAdminLoginRecord(
       });
     } catch {
       res.status(500).json({ error: 'Unable to update admin credentials.' });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 6b. POST /api/admin/auth/security-pin (Set / Change / Disable 6-Digit Vault PIN)
+  // --------------------------------------------------------------------------
+  app.post('/api/admin/auth/security-pin', requireAdminAuth, async (req, res) => {
+    try {
+      const store = await readAuthStoreAsync();
+      if (!store) {
+        res.status(400).json({ error: 'Admin account not initialized.' });
+        return;
+      }
+      const currentPassword =
+        typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+      const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+      const disable = Boolean(req.body?.disable);
+
+      if (!currentPassword) {
+        res.status(400).json({ error: 'Enter your current Admin password to update the Vault PIN.' });
+        return;
+      }
+      const ok = await verifyPasswordScrypt(currentPassword, store.passwordHash, store.passwordSalt);
+      if (!ok) {
+        res.status(401).json({ error: 'Current password is incorrect.' });
+        return;
+      }
+
+      if (!disable && !/^\d{6}$/.test(pin)) {
+        res.status(400).json({ error: 'Vault Security PIN must be exactly 6 digits (0-9).' });
+        return;
+      }
+
+      const pinHashed = disable ? null : await hashPasswordScrypt(pin);
+      const nextVersion = (store.credentialVersion ?? 1) + 1;
+      const updated: AdminAuthStore = {
+        ...store,
+        securityPinHash: pinHashed?.hash,
+        securityPinSalt: pinHashed?.salt,
+        credentialVersion: nextVersion,
+        updatedAt: Date.now(),
+      };
+      await writeAuthStoreAsync(updated);
+
+      const session = (req as Request & { adminSession: AdminSessionRecord }).adminSession;
+      activeSessions.clear();
+      const refreshed = createAdminSession(updated.email, session.method, nextVersion);
+
+      res.json({
+        ok: true,
+        hasSecurityPin: !disable,
+        token: refreshed.token,
+        expiresAt: refreshed.expiresAt,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to update Vault Security PIN.' });
     }
   });
 

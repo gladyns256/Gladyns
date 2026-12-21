@@ -1,3 +1,22 @@
+create schema if not exists private_gladyns;
+revoke all on schema private_gladyns from public, anon, authenticated;
+
+create table if not exists private_gladyns.server_secrets (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
+alter table private_gladyns.server_secrets enable row level security;
+revoke all on table private_gladyns.server_secrets from public, anon, authenticated;
+
+create table if not exists private_gladyns.admin_vault (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table private_gladyns.admin_vault enable row level security;
+revoke all on table private_gladyns.admin_vault from public, anon, authenticated;
+
 create table if not exists public.gladyns_store_state (
   key text primary key,
   value jsonb not null,
@@ -7,22 +26,35 @@ create table if not exists public.gladyns_store_state (
 create index if not exists idx_gladyns_store_state_updated_at
   on public.gladyns_store_state (updated_at desc);
 
--- Private server-only config table (ZERO access for anon/authenticated browsers)
-create table if not exists public.gladyns_private_config (
-  key text primary key,
-  value text not null,
-  updated_at timestamptz not null default now()
-);
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'gladyns_private_config'
+  ) then
+    insert into private_gladyns.server_secrets (key, value, updated_at)
+    select key, value, updated_at from public.gladyns_private_config
+    on conflict (key) do nothing;
+    drop table public.gladyns_private_config;
+  end if;
+end $$;
 
-alter table public.gladyns_private_config enable row level security;
-revoke all on table public.gladyns_private_config from public, anon, authenticated;
-
--- Set your Admin RPC secret (also set SUPABASE_RPC_ADMIN_SECRET to the same value in Vercel / .env)
-insert into public.gladyns_private_config (key, value)
+insert into private_gladyns.server_secrets (key, value)
 values ('admin_rpc_secret', 'gladyns-rpc-guard-2026-change-me')
 on conflict (key) do nothing;
 
--- Keep updated_at fresh on every upsert (pinned search_path for Security Advisor)
+do $$
+begin
+  insert into private_gladyns.admin_vault (key, value, updated_at)
+  select key, value, updated_at
+  from public.gladyns_store_state
+  where key = 'gladyns_admin_auth_store'
+  on conflict (key) do nothing;
+
+  delete from public.gladyns_store_state
+  where key = 'gladyns_admin_auth_store' or key like 'gladyns_private_%';
+end $$;
+
 create or replace function public.set_gladyns_updated_at()
 returns trigger
 language plpgsql
@@ -39,12 +71,6 @@ create trigger trg_gladyns_store_state_updated_at
 before update on public.gladyns_store_state
 for each row execute function public.set_gladyns_updated_at();
 
--- ============================================================================
--- STRICT ROW LEVEL SECURITY (RLS)
--- 1. Public browsers can ONLY read non-sensitive storefront keys (NEVER admin auth hashes).
--- 2. Direct anonymous INSERT / UPDATE / DELETE on gladyns_store_state is BLOCKED.
--- 3. All writes go through validated SECURITY DEFINER RPC functions below.
--- ============================================================================
 grant usage on schema public to anon, authenticated;
 revoke insert, update, delete on table public.gladyns_store_state from anon, authenticated;
 grant select on table public.gladyns_store_state to anon, authenticated;
@@ -55,6 +81,7 @@ drop policy if exists "gladyns_store_state_select_all" on public.gladyns_store_s
 drop policy if exists "gladyns_store_state_insert_all" on public.gladyns_store_state;
 drop policy if exists "gladyns_store_state_update_all" on public.gladyns_store_state;
 drop policy if exists "gladyns_store_state_delete_all" on public.gladyns_store_state;
+drop policy if exists "gladyns_store_state_select_public_only" on public.gladyns_store_state;
 
 create policy "gladyns_store_state_select_public_only"
   on public.gladyns_store_state
@@ -65,10 +92,6 @@ create policy "gladyns_store_state_select_public_only"
     and key not like 'gladyns_private_%'
   );
 
--- ============================================================================
--- HARDENED RPC #1: Storefront Public Telemetry & Customer State Writes
--- Strictly allowlists ONLY safe storefront keys (blocks product/price/settings tampering).
--- ============================================================================
 create or replace function public.gladyns_rpc_write_public_state(
   p_key text,
   p_value jsonb
@@ -128,10 +151,6 @@ $$;
 revoke all on function public.gladyns_rpc_write_public_state(text, jsonb) from public;
 grant execute on function public.gladyns_rpc_write_public_state(text, jsonb) to anon, authenticated;
 
--- ============================================================================
--- HARDENED RPC #2: Server-Verified Admin Catalog, Pricing & Settings Writes
--- Called ONLY by Express /api/admin/state/upsert after verifying Admin Session.
--- ============================================================================
 create or replace function public.gladyns_rpc_admin_write_state(
   p_key text,
   p_value jsonb,
@@ -149,8 +168,13 @@ begin
     raise exception 'Invalid admin RPC arguments' using errcode = '22023';
   end if;
 
+  if p_key = 'gladyns_admin_auth_store' or p_key like 'gladyns_private_%' then
+    raise exception 'Admin auth must be written via gladyns_rpc_write_admin_auth'
+      using errcode = '42501';
+  end if;
+
   select value into v_expected
-  from public.gladyns_private_config
+  from private_gladyns.server_secrets
   where key = 'admin_rpc_secret';
 
   if v_expected is null or p_secret <> v_expected then
@@ -170,9 +194,6 @@ $$;
 revoke all on function public.gladyns_rpc_admin_write_state(text, jsonb, text) from public;
 grant execute on function public.gladyns_rpc_admin_write_state(text, jsonb, text) to anon, authenticated;
 
--- ============================================================================
--- HARDENED RPC #3: Server-Only Admin Auth Store Read (Hidden from anon SELECT)
--- ============================================================================
 create or replace function public.gladyns_rpc_read_admin_auth(
   p_secret text
 )
@@ -186,7 +207,7 @@ declare
   v_auth jsonb;
 begin
   select value into v_expected
-  from public.gladyns_private_config
+  from private_gladyns.server_secrets
   where key = 'admin_rpc_secret';
 
   if v_expected is null or p_secret is null or p_secret <> v_expected then
@@ -194,7 +215,7 @@ begin
   end if;
 
   select value into v_auth
-  from public.gladyns_store_state
+  from private_gladyns.admin_vault
   where key = 'gladyns_admin_auth_store';
 
   return v_auth;
@@ -203,6 +224,47 @@ $$;
 
 revoke all on function public.gladyns_rpc_read_admin_auth(text) from public;
 grant execute on function public.gladyns_rpc_read_admin_auth(text) to anon, authenticated;
+
+create or replace function public.gladyns_rpc_write_admin_auth(
+  p_value jsonb,
+  p_secret text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_expected text;
+  v_email text;
+begin
+  select value into v_expected
+  from private_gladyns.server_secrets
+  where key = 'admin_rpc_secret';
+
+  if v_expected is null or p_secret is null or p_secret <> v_expected then
+    raise exception 'Forbidden: invalid admin RPC secret' using errcode = '42501';
+  end if;
+
+  v_email := lower(trim(coalesce(p_value->>'email', '')));
+  if v_email = '' or v_email not like '%@gladyns.mom' then
+    raise exception 'Admin email must end with @gladyns.mom' using errcode = '42501';
+  end if;
+
+  insert into private_gladyns.admin_vault (key, value, updated_at)
+  values ('gladyns_admin_auth_store', p_value, now())
+  on conflict (key) do update
+    set value = excluded.value,
+        updated_at = now();
+
+  delete from public.gladyns_store_state where key = 'gladyns_admin_auth_store';
+
+  return true;
+end;
+$$;
+
+revoke all on function public.gladyns_rpc_write_admin_auth(jsonb, text) from public;
+grant execute on function public.gladyns_rpc_write_admin_auth(jsonb, text) to anon, authenticated;
 
 create or replace function public.gladyns_emergency_logout_all_admins()
 returns integer
@@ -213,7 +275,7 @@ as $$
 declare
   v_next_version integer;
 begin
-  update public.gladyns_store_state
+  update private_gladyns.admin_vault
   set value = jsonb_set(
         value,
         '{credentialVersion}',
@@ -230,7 +292,6 @@ $$;
 
 revoke all on function public.gladyns_emergency_logout_all_admins() from public, anon, authenticated;
 
--- Enable Supabase Realtime so Admin edits & new orders sync live across all open browsers
 do $$
 begin
   if not exists (
