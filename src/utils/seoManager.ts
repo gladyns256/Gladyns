@@ -66,10 +66,12 @@ function toAbsoluteUrl(pathOrUrl: string): string {
 function toSocialOgImageUrl(rawUrl: string): string {
   const abs = toAbsoluteUrl(rawUrl);
   if (abs.includes('res.cloudinary.com/') && abs.includes('/image/upload/')) {
-    const cleaned = abs.replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/');
+    const cleaned = abs
+      .replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/')
+      .replace(/\.(webp|png|avif|gif|heic)(\?.*)?$/i, '.jpg');
     return cleaned.replace(
       '/image/upload/',
-      '/image/upload/c_fit,w_1080,h_540,e_sharpen:30/c_pad,w_1200,h_630,b_rgb:FFFFFF,f_jpg,q_80/'
+      '/image/upload/c_pad,w_1200,h_630,b_auto:border,e_sharpen:30,f_jpg,q_82/'
     );
   }
   return abs;

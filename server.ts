@@ -4986,47 +4986,18 @@ ${itemsXml}
         absolute = `${baseUrl}${absolute.startsWith('/') ? '' : '/'}${absolute}`;
       }
     }
-    // Transform Cloudinary URLs into crisp, full-image 1200x630 studio social share cards:
-    // Stage 1 (c_fit,w_1080,h_540) ensures 100% of the product is shown with ZERO cropping;
-    // Stage 2 (c_pad,w_1200,h_630,b_rgb:FFFFFF) centers it on a 1200x630 canvas (< 100KB JPEG)
-    // so Facebook and WhatsApp always render the LARGE full-width preview card.
+    // Transform Cloudinary URLs into clean, fast, true .jpg 1200x630 social share cards:
+    // - Uses c_pad,w_1200,h_630,b_auto:border so 100% of the product fills the full 630px height with ZERO cropping
+    // - Converts trailing .webp/.png/.avif extension to .jpg (WhatsApp checks URL extension for large cards!)
+    // - Short URL without heavy text-layer chains so WhatsApp/Facebook always render the LARGE full-width card (< 100KB)
     if (absolute.includes('res.cloudinary.com/') && absolute.includes('/image/upload/')) {
-      const cleaned = absolute.replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/');
-      const transforms: string[] = [
-        'c_fit,w_1080,h_540,e_sharpen:30',
-        'c_pad,w_1200,h_630,b_rgb:FFFFFF',
-      ];
-
-      const storeBadge = encodeCloudinaryOverlayText(
-        (cardMeta?.storeName || 'GLADYNS MARKETPLACE').toUpperCase()
+      const cleaned = absolute
+        .replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/')
+        .replace(/\.(webp|png|avif|gif|heic)(\?.*)?$/i, '.jpg');
+      return cleaned.replace(
+        '/image/upload/',
+        '/image/upload/c_pad,w_1200,h_630,b_auto:border,e_sharpen:30,f_jpg,q_82/'
       );
-      if (storeBadge) {
-        transforms.push(
-          `co_rgb:ffffff,b_rgb:0B1F4D,bo_8px_solid_rgb:0B1F4D,l_text:Arial_18_bold:${storeBadge}/fl_layer_apply,g_north_west,x_24,y_20`
-        );
-      }
-
-      if (cardMeta?.badgeLabel) {
-        const badgeText = encodeCloudinaryOverlayText(cardMeta.badgeLabel.toUpperCase());
-        const badgeBg = (cardMeta.badgeColorHex || 'E11D48').replace(/[^0-9A-Fa-f]/g, '') || 'E11D48';
-        if (badgeText) {
-          transforms.push(
-            `co_rgb:ffffff,b_rgb:${badgeBg},bo_8px_solid_rgb:${badgeBg},l_text:Arial_20_bold:${badgeText}/fl_layer_apply,g_north_east,x_24,y_20`
-          );
-        }
-      }
-
-      if (cardMeta?.priceLabel) {
-        const priceText = encodeCloudinaryOverlayText(cardMeta.priceLabel);
-        if (priceText) {
-          transforms.push(
-            `co_rgb:ffffff,b_rgb:1D4ED8,bo_10px_solid_rgb:1D4ED8,l_text:Arial_30_bold:${priceText}/fl_layer_apply,g_south_east,x_24,y_20`
-          );
-        }
-      }
-
-      transforms.push('f_jpg,q_80');
-      return cleaned.replace('/image/upload/', `/image/upload/${transforms.join('/')}/`);
     }
     return absolute;
   }
@@ -5238,15 +5209,17 @@ ${itemsXml}
             ? 'E11D48'
             : '1D4ED8';
 
-        title = `${prodName} (${fcfaStr}) — ${storeName}`;
-        description = `${prodBrand ? `${prodBrand} ` : ''}${prodName} · ${fcfaStr}. ${prodDesc} Official warranty & fast delivery in ${city}.`.trim();
+        const cleanProductLabel = formatCleanProductTitle(prodBrand, prodName);
+        title = `${cleanProductLabel} — ${fcfaStr} | ${storeName}`;
+        description = `${cleanProductLabel} · ${fcfaStr}. ${prodDesc} Official warranty & fast delivery in ${city}.`.trim();
         image = toWhatsAppOgImageUrl(prodImage, baseUrl, {
           storeName,
           priceLabel: fcfaStr,
           badgeLabel,
           badgeColorHex,
         });
-        ogType = 'product';
+        // Keep og:type="website" so WhatsApp & Facebook consistently render the LARGE full-width preview card
+        ogType = 'website';
       }
     } else if (requestedBrand) {
       const lower = requestedBrand.toLowerCase();

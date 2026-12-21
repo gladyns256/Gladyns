@@ -84,7 +84,7 @@ const THEME_TOKENS = {
     tabActive: 'bg-[#1D4ED8] text-white shadow-xs',
     tabIdle: 'text-slate-600 hover:text-[#1D4ED8]',
     cardSurface:
-      'bg-white ring-1 ring-blue-100/90 hover:ring-blue-300 hover:shadow-[0_18px_36px_-18px_rgba(29,78,216,0.18)]',
+      'bg-white hover:shadow-[0_18px_36px_-18px_rgba(29,78,216,0.16)]',
     imageFrame: 'bg-[#F4F8FF]/70',
     cardTitle: 'text-slate-900 group-hover:text-[#1D4ED8]',
     cardMeta: 'text-slate-500',
@@ -848,8 +848,8 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       }
                       className={`relative flex-1 flex flex-col justify-between rounded-2xl bg-white text-slate-900 overflow-hidden transition-all duration-300 group-hover:-translate-y-1 ${
                         isLightTheme
-                          ? 'ring-1 ring-slate-200/95 shadow-[0_14px_28px_-14px_rgba(15,23,42,0.22),0_3px_6px_-2px_rgba(15,23,42,0.08)] group-hover:ring-blue-300'
-                          : 'ring-1 ring-white/30 shadow-[0_18px_36px_-14px_rgba(0,0,0,0.52)]'
+                          ? 'shadow-[0_14px_28px_-14px_rgba(15,23,42,0.16),0_2px_6px_-2px_rgba(15,23,42,0.06)]'
+                          : 'shadow-[0_18px_36px_-14px_rgba(0,0,0,0.45)]'
                       }`}
                     >
                       {/* Retail Hang-Tab Top Strip with Cutout Slot where Hook Enters */}
@@ -875,10 +875,10 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       </div>
 
                       <div>
-                        {/* Product Photo Box (Full Uncropped Studio Frame) */}
+                        {/* Product Photo Box (Borderless Full Uncropped Studio Frame) */}
                         <div
                           onClick={() => onOpenProduct(product)}
-                          className="relative aspect-square bg-white m-2 sm:m-2.5 p-2 sm:p-2.5 rounded-xl overflow-hidden cursor-pointer ring-1 ring-slate-100 flex items-center justify-center"
+                          className="relative aspect-square bg-white m-2 sm:m-2.5 p-2 sm:p-2.5 rounded-xl overflow-hidden cursor-pointer flex items-center justify-center"
                         >
                           <ResilientImage
                             src={product.image}
@@ -1030,18 +1030,18 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
 
                 return (
                   <div key={product.id} className="group flex flex-col">
-                    {/* Elevated Product Showcase Unit */}
+                    {/* Elevated Borderless Product Showcase Unit */}
                     <article
                       className={`relative flex-1 flex flex-col justify-between rounded-t-2xl rounded-b-lg overflow-hidden transition-transform duration-300 group-hover:-translate-y-1.5 ${
                         isLightTheme
-                          ? 'bg-white ring-1 ring-slate-200/90 shadow-[0_12px_24px_-14px_rgba(15,23,42,0.2)]'
-                          : 'bg-white text-slate-900 ring-1 ring-white/25 shadow-[0_18px_36px_-16px_rgba(0,0,0,0.48)]'
+                          ? 'bg-white shadow-[0_12px_24px_-14px_rgba(15,23,42,0.16)]'
+                          : 'bg-white text-slate-900 shadow-[0_18px_36px_-16px_rgba(0,0,0,0.45)]'
                       }`}
                     >
                       <div>
                         <div
                           onClick={() => onOpenProduct(product)}
-                          className="relative aspect-square bg-white p-2.5 sm:p-3 overflow-hidden cursor-pointer flex items-center justify-center border-b border-slate-100"
+                          className="relative aspect-square bg-white p-2.5 sm:p-3 overflow-hidden cursor-pointer flex items-center justify-center"
                         >
                           <ResilientImage
                             src={product.image}
@@ -1182,9 +1182,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                     <div
                       onClick={() => onOpenProduct(product)}
                       className={`relative aspect-square sm:aspect-[4/3] bg-white p-2.5 sm:p-4 overflow-hidden cursor-pointer flex items-center justify-center ${
-                        isBrandNative
-                          ? 'm-2 sm:m-3 rounded-xl sm:rounded-2xl ring-1 ring-white/20'
-                          : 'border-b border-slate-100'
+                        isBrandNative ? 'm-2 sm:m-3 rounded-xl sm:rounded-2xl' : ''
                       }`}
                     >
                       <ResilientImage
