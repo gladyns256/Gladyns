@@ -1,9 +1,3 @@
--- ============================================================================
--- Gladyns Marketplace — Hardened Supabase Cloud Sync + RLS & RPC Security Schema
--- Run once in your Supabase Dashboard -> SQL Editor -> New Query -> Run
--- Project ID: zfuqksqhbnkexjxrajvf
--- ============================================================================
-
 create table if not exists public.gladyns_store_state (
   key text primary key,
   value jsonb not null,
@@ -32,7 +26,7 @@ on conflict (key) do nothing;
 create or replace function public.set_gladyns_updated_at()
 returns trigger
 language plpgsql
-set search_path = public, pg_catalog
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
@@ -82,7 +76,7 @@ create or replace function public.gladyns_rpc_write_public_state(
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = ''
 as $$
 declare
   v_allowed boolean;
@@ -146,7 +140,7 @@ create or replace function public.gladyns_rpc_admin_write_state(
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = ''
 as $$
 declare
   v_expected text;
@@ -185,7 +179,7 @@ create or replace function public.gladyns_rpc_read_admin_auth(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = ''
 as $$
 declare
   v_expected text;
@@ -209,6 +203,32 @@ $$;
 
 revoke all on function public.gladyns_rpc_read_admin_auth(text) from public;
 grant execute on function public.gladyns_rpc_read_admin_auth(text) to anon, authenticated;
+
+create or replace function public.gladyns_emergency_logout_all_admins()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_next_version integer;
+begin
+  update public.gladyns_store_state
+  set value = jsonb_set(
+        value,
+        '{credentialVersion}',
+        to_jsonb(coalesce((value->>'credentialVersion')::integer, 1) + 1),
+        true
+      ),
+      updated_at = now()
+  where key = 'gladyns_admin_auth_store'
+  returning (value->>'credentialVersion')::integer into v_next_version;
+
+  return coalesce(v_next_version, 0);
+end;
+$$;
+
+revoke all on function public.gladyns_emergency_logout_all_admins() from public, anon, authenticated;
 
 -- Enable Supabase Realtime so Admin edits & new orders sync live across all open browsers
 do $$
