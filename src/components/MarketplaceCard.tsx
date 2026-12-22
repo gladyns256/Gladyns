@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, ShoppingCart, Eye, Check, Flame, Sparkles, Star } from 'lucide-react';
+import { Heart, Eye, Flame, Sparkles, Star } from 'lucide-react';
 import { Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
 import { AddToCartButton } from './AddToCartButton';
@@ -27,7 +27,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
 }) => (
   <article className="group bg-transparent flex flex-col justify-between transition-all duration-300 hover:-translate-y-1">
     <div>
-      <div className="relative aspect-square rounded-2xl bg-white overflow-hidden mb-3">
+      <div className="relative aspect-square bg-white overflow-hidden mb-3">
         <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#1D4ED8] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums">
           <Flame className="w-2.5 h-2.5 shrink-0" />
           <span>{product.discountPercent ? `-${product.discountPercent}%` : 'Deal'}</span>
@@ -48,7 +48,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
         <button
           type="button"
           onClick={() => onOpenProduct(product)}
-          className="w-full h-full block cursor-pointer p-2.5 sm:p-3 bg-white"
+          className="w-full h-full block cursor-pointer p-0 bg-white"
         >
           <ResilientImage
             src={product.image}
@@ -58,7 +58,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
         </button>
       </div>
 
-      <div className="px-1">
+      <div className="px-0.5">
         <p className="text-[11px] font-medium text-slate-400 truncate">
           {isUnbrandedBrand(product.brand)
             ? product.subCategoryName || product.categoryName
@@ -97,7 +97,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
   </article>
 );
 
-// Responsive showcase card for New Arrivals (crisp 2-col mobile, spacious gallery desktop)
+// Responsive edgeless & borderless showcase card for New Arrivals
 export const NewArrivalCard: React.FC<CardBaseProps> = ({
   product,
   isWishlisted,
@@ -109,7 +109,7 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
 }) => (
   <article className="group flex flex-col justify-between bg-transparent transition-all duration-300 hover:-translate-y-1">
     <div>
-      <div className="relative aspect-square sm:aspect-[4/3] rounded-xl sm:rounded-2xl bg-white overflow-hidden mb-2.5 sm:mb-4">
+      <div className="relative aspect-square sm:aspect-[4/3] bg-white overflow-hidden mb-2.5 sm:mb-4">
         <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs">
           <Sparkles className="w-2.5 h-2.5 shrink-0" />
           <span>New</span>
@@ -122,7 +122,7 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
               onClick={() => onQuickView(product)}
               title="Quick View"
               aria-label={`Quick view ${product.name}`}
-              className="hidden sm:flex w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs ring-1 ring-blue-100 text-slate-600 hover:bg-[#1D4ED8] hover:text-white hover:ring-[#1D4ED8] shadow-xs items-center justify-center transition-all cursor-pointer"
+              className="hidden sm:flex w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs text-slate-600 hover:bg-[#1D4ED8] hover:text-white shadow-xs items-center justify-center transition-all cursor-pointer"
             >
               <Eye className="w-4 h-4" />
             </button>
@@ -144,7 +144,7 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
         <button
           type="button"
           onClick={() => onOpenProduct(product)}
-          className="w-full h-full block cursor-pointer p-2.5 sm:p-3 bg-white"
+          className="w-full h-full block cursor-pointer p-0 bg-white"
         >
           <ResilientImage
             src={product.image}
@@ -154,7 +154,7 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
         </button>
       </div>
 
-      <div className="px-0.5 sm:px-1">
+      <div className="px-0.5">
         <div className="flex items-center justify-between gap-2 text-[10.5px] sm:text-xs text-slate-400 mb-0.5 sm:mb-1">
           <span className="font-bold text-[#1D4ED8] truncate">
             {isUnbrandedBrand(product.brand)
@@ -180,7 +180,7 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
       </div>
     </div>
 
-    <div className="px-0.5 sm:px-1 mt-2.5 sm:mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+    <div className="px-0.5 mt-2.5 sm:mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
       <span className="text-[13.5px] sm:text-base font-extrabold text-slate-900 tabular-nums truncate">
         {formatFCFA(product.price)}
       </span>
@@ -211,7 +211,6 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
               brandTheme.primaryHex,
               0.36
             )} 100%)`,
-            border: `1px solid ${hexWithAlpha(brandTheme.accentHex, 0.34)}`,
             boxShadow: `0 18px 34px -20px ${hexWithAlpha(brandTheme.darkHex, 0.78)}`,
           }
         : undefined
@@ -221,12 +220,12 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
     }`}
   >
     <div>
-      <div className="relative aspect-square rounded-2xl overflow-hidden mb-3 bg-white">
+      <div className="relative aspect-square overflow-hidden mb-3 bg-white">
         {product.allocation === 'hot_deal' || product.isHotDeal ? (
           <span
             style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
             className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums ${
-              brandTheme ? 'ring-1 ring-white/25' : 'bg-[#2563EB]'
+              brandTheme ? '' : 'bg-[#2563EB]'
             }`}
           >
             <Flame className="w-2.5 h-2.5 shrink-0" />
@@ -236,7 +235,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
           <span
             style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
             className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs ${
-              brandTheme ? 'ring-1 ring-white/25' : 'bg-[#1D4ED8]'
+              brandTheme ? '' : 'bg-[#1D4ED8]'
             }`}
           >
             <Sparkles className="w-2.5 h-2.5 shrink-0" />
@@ -246,7 +245,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
           <span
             style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
             className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs ${
-              brandTheme ? 'ring-1 ring-white/25' : 'bg-blue-600'
+              brandTheme ? '' : 'bg-blue-600'
             }`}
           >
             <Star className="w-2.5 h-2.5 shrink-0" />
@@ -269,7 +268,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
         <button
           type="button"
           onClick={() => onOpenProduct(product)}
-          className="w-full h-full block cursor-pointer p-2.5 sm:p-3 bg-white"
+          className="w-full h-full block cursor-pointer p-0 bg-white"
         >
           <ResilientImage
             src={product.image}
@@ -279,7 +278,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
         </button>
       </div>
 
-      <div className="px-1">
+      <div className="px-0.5">
         <p
           style={brandTheme ? { color: brandTheme.accentHex } : undefined}
           className={`text-[11px] font-medium truncate ${brandTheme ? 'font-bold' : 'text-slate-400'}`}
@@ -331,7 +330,6 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
       accentHex={brandTheme?.primaryHex}
       fullWidth
       size="md"
-      className={brandTheme ? 'ring-1 ring-white/25' : ''}
     />
   </article>
 );

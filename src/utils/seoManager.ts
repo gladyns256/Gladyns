@@ -71,7 +71,7 @@ function toSocialOgImageUrl(rawUrl: string): string {
       .replace(/\.(webp|png|avif|gif|heic)(\?.*)?$/i, '.jpg');
     return cleaned.replace(
       '/image/upload/',
-      '/image/upload/c_pad,w_1200,h_630,b_auto:border,e_sharpen:30,f_jpg,q_82/'
+      '/image/upload/c_limit,w_1080,h_1080,e_sharpen:30,f_jpg,q_85/'
     );
   }
   return abs;
@@ -380,8 +380,8 @@ export function syncStorefrontSeo({
   upsertMeta('property', 'og:image', socialOgImage);
   upsertMeta('property', 'og:image:secure_url', socialOgImage);
   upsertMeta('property', 'og:image:type', 'image/jpeg');
-  upsertMeta('property', 'og:image:width', '1200');
-  upsertMeta('property', 'og:image:height', '630');
+  upsertMeta('property', 'og:image:width', '1080');
+  upsertMeta('property', 'og:image:height', '1080');
   upsertMeta('name', 'twitter:card', 'summary_large_image');
   upsertMeta('name', 'twitter:title', title);
   upsertMeta('name', 'twitter:description', description);

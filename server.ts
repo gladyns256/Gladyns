@@ -4986,17 +4986,17 @@ ${itemsXml}
         absolute = `${baseUrl}${absolute.startsWith('/') ? '' : '/'}${absolute}`;
       }
     }
-    // Transform Cloudinary URLs into clean, fast, true .jpg 1200x630 social share cards:
-    // - Uses c_pad,w_1200,h_630,b_auto:border so 100% of the product fills the full 630px height with ZERO cropping
-    // - Converts trailing .webp/.png/.avif extension to .jpg (WhatsApp checks URL extension for large cards!)
-    // - Short URL without heavy text-layer chains so WhatsApp/Facebook always render the LARGE full-width card (< 100KB)
+    // Transform Cloudinary URLs into crisp, full-frame edge-to-edge .jpg images:
+    // - Uses c_limit,w_1080,h_1080 (NO c_pad sidebars, NO cropping!) so square/portrait
+    //   product posters fill WhatsApp Status & chats edge-to-edge at full height
+    // - Converts trailing .webp/.png/.avif extension to .jpg so WhatsApp renders the large card
     if (absolute.includes('res.cloudinary.com/') && absolute.includes('/image/upload/')) {
       const cleaned = absolute
         .replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/')
         .replace(/\.(webp|png|avif|gif|heic)(\?.*)?$/i, '.jpg');
       return cleaned.replace(
         '/image/upload/',
-        '/image/upload/c_pad,w_1200,h_630,b_auto:border,e_sharpen:30,f_jpg,q_82/'
+        '/image/upload/c_limit,w_1080,h_1080,e_sharpen:30,f_jpg,q_85/'
       );
     }
     return absolute;
@@ -5324,8 +5324,8 @@ ${itemsXml}
     <meta property="og:image:url" content="${escapeHtmlAttr(image)}" />
     <meta property="og:image:secure_url" content="${escapeHtmlAttr(image)}" />
     <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image:width" content="1080" />
+    <meta property="og:image:height" content="1080" />
     <meta property="og:image:alt" content="${escapeHtmlAttr(title)}" />${extraProductTags}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />

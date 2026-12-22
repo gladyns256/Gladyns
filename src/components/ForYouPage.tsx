@@ -586,19 +586,19 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
               return (
                 <article
                   key={product.id}
-                  className="group bg-white rounded-2xl sm:rounded-3xl p-2.5 sm:p-3.5 ring-1 ring-slate-100 hover:ring-blue-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-22px_rgba(29,78,216,0.22)] transition-all duration-200 flex flex-col justify-between"
+                  className="group bg-transparent hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="relative aspect-square rounded-xl sm:rounded-2xl bg-[#F4F8FF]/70 overflow-hidden mb-2.5 sm:mb-3.5">
+                    <div className="relative aspect-square bg-white overflow-hidden mb-2.5 sm:mb-3.5">
                       <button
                         type="button"
                         onClick={() => onOpenProduct(product)}
-                        className="w-full h-full block cursor-pointer"
+                        className="w-full h-full block cursor-pointer p-0 bg-white"
                       >
                         <ResilientImage
                           src={product.image}
                           alt={product.name}
-                          className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
+                          className={`w-full h-full object-contain transition-transform duration-500 group-hover:scale-105 ${
                             !isAvailable ? 'opacity-65 grayscale-[25%]' : ''
                           }`}
                         />

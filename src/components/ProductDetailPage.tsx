@@ -321,10 +321,19 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     productShareUrl,
   ]);
 
+  const cleanShareTitle = useMemo(() => {
+    const name = (product.name || '').trim();
+    const brand = (product.brand || '').trim();
+    if (!brand || isUnbrandedBrand(brand) || name.toLowerCase().startsWith(brand.toLowerCase())) {
+      return name;
+    }
+    return `${brand} ${name}`;
+  }, [product.brand, product.name]);
+
   const shareMessage = useMemo(
     () =>
-      `${productShareUrl}\n\n${product.brand} ${product.name} (${formatFCFA(product.price, fcfaRate)}) — ${storeName}`,
-    [product, fcfaRate, storeName, productShareUrl]
+      `${cleanShareTitle} · ${formatFCFA(product.price, fcfaRate)}\n${productShareUrl}`,
+    [cleanShareTitle, product.price, fcfaRate, productShareUrl]
   );
 
   const handleCopyProductLink = async () => {
@@ -1531,7 +1540,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         </a>
 
                         <a
-                          href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${product.brand} ${product.name} on ${storeName}`)}&url=${encodeURIComponent(productShareUrl)}`}
+                          href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${cleanShareTitle} on ${storeName}`)}&url=${encodeURIComponent(productShareUrl)}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => setShareMenuOpen(false)}
@@ -1544,7 +1553,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         </a>
 
                         <a
-                          href={`mailto:?subject=${encodeURIComponent(`${product.brand} ${product.name} — ${storeName}`)}&body=${encodeURIComponent(shareMessage)}`}
+                          href={`mailto:?subject=${encodeURIComponent(`${cleanShareTitle} — ${storeName}`)}&body=${encodeURIComponent(shareMessage)}`}
                           onClick={() => setShareMenuOpen(false)}
                           className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-50 text-left text-xs font-semibold text-slate-800 flex items-center gap-2"
                         >

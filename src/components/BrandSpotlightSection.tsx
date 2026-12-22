@@ -875,10 +875,10 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       </div>
 
                       <div>
-                        {/* Product Photo Box (Borderless Full Uncropped Studio Frame) */}
+                        {/* Product Photo Box (100% Edgeless & Borderless) */}
                         <div
                           onClick={() => onOpenProduct(product)}
-                          className="relative aspect-square bg-white m-2 sm:m-2.5 p-2 sm:p-2.5 rounded-xl overflow-hidden cursor-pointer flex items-center justify-center"
+                          className="relative aspect-square bg-white overflow-hidden cursor-pointer flex items-center justify-center"
                         >
                           <ResilientImage
                             src={product.image}
@@ -1041,7 +1041,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       <div>
                         <div
                           onClick={() => onOpenProduct(product)}
-                          className="relative aspect-square bg-white p-2.5 sm:p-3 overflow-hidden cursor-pointer flex items-center justify-center"
+                          className="relative aspect-square bg-white overflow-hidden cursor-pointer flex items-center justify-center"
                         >
                           <ResilientImage
                             src={product.image}
@@ -1181,9 +1181,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                   <div>
                     <div
                       onClick={() => onOpenProduct(product)}
-                      className={`relative aspect-square sm:aspect-[4/3] bg-white p-2.5 sm:p-4 overflow-hidden cursor-pointer flex items-center justify-center ${
-                        isBrandNative ? 'm-2 sm:m-3 rounded-xl sm:rounded-2xl' : ''
-                      }`}
+                      className="relative aspect-square sm:aspect-[4/3] bg-white overflow-hidden cursor-pointer flex items-center justify-center"
                     >
                       <ResilientImage
                         src={product.image}
