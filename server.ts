@@ -321,6 +321,26 @@ async function upsertServerStoreStateRow(key: string, value: unknown): Promise<{
     });
     if (rpcResp.ok) return { ok: true, via: 'rpc' };
 
+    let rpcErrorDetail = `HTTP ${rpcResp.status}`;
+    try {
+      const errBody = (await rpcResp.json()) as { message?: string; error?: string };
+      if (typeof errBody?.message === 'string' && errBody.message.trim()) {
+        rpcErrorDetail = errBody.message.trim();
+      } else if (typeof errBody?.error === 'string' && errBody.error.trim()) {
+        rpcErrorDetail = errBody.error.trim();
+      }
+    } catch {
+      // Ignore non-JSON error body
+    }
+
+    if (rpcResp.status === 401 || rpcResp.status === 403) {
+      return {
+        ok: false,
+        via: 'none',
+        error: `Supabase Admin RPC rejected write (${rpcErrorDetail}). Sync admin_rpc_secret in Supabase with SUPABASE_RPC_ADMIN_SECRET.`,
+      };
+    }
+
     // 3. Backwards-compatible fallback if hardened SQL hasn't been executed in Supabase yet
     const restResp = await fetch(`${cfg.url}/rest/v1/gladyns_store_state?on_conflict=key`, {
       method: 'POST',
@@ -334,7 +354,7 @@ async function upsertServerStoreStateRow(key: string, value: unknown): Promise<{
       signal: controller.signal,
     });
     if (restResp.ok) return { ok: true, via: 'rest' };
-    return { ok: false, via: 'none', error: `HTTP ${rpcResp.status}` };
+    return { ok: false, via: 'none', error: rpcErrorDetail };
   } catch (err) {
     return { ok: false, via: 'none', error: err instanceof Error ? err.message : 'Network error' };
   } finally {
@@ -368,6 +388,11 @@ async function readCloudAuthStore(): Promise<{ found: boolean; store: AdminAuthS
       }
       const normalized = normalizeAuthStore(val);
       return { found: Boolean(normalized), store: normalized, reachable: true };
+    }
+    // Fail-closed: if the hidden vault RPC exists and returned 401/403 (secret mismatch),
+    // NEVER fall back to public table and falsely report configured=false!
+    if (rpcResp.status === 401 || rpcResp.status === 403) {
+      return { found: false, store: null, reachable: false };
     }
 
     // 2. Fallback to REST SELECT (using service role key if present, else publishable key)

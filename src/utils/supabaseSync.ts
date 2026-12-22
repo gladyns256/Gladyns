@@ -11,6 +11,7 @@ import {
 } from './supabaseClient';
 
 export const CLOUD_SYNC_UPDATED_EVENT = 'gladyns-cloud-sync-updated';
+export const CLOUD_SYNC_ERROR_EVENT = 'gladyns-cloud-sync-error';
 
 /**
  * Every store & admin dataset synced globally via Supabase Cloud so localhost, Vercel,
@@ -121,6 +122,15 @@ function isMissingTableError(error: { code?: string; message?: string } | null |
   return msg.includes('could not find the table') || msg.includes('does not exist');
 }
 
+function dispatchCloudSyncError(key: string, message: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<{ key: string; message: string; at: number }>(CLOUD_SYNC_ERROR_EVENT, {
+      detail: { key, message, at: Date.now() },
+    })
+  );
+}
+
 function dispatchCloudSyncEvent(keys: string[]): void {
   if (typeof window === 'undefined' || keys.length === 0) return;
   window.dispatchEvent(
@@ -181,8 +191,23 @@ async function flushKeyToSupabase(key: string): Promise<void> {
             lastSyncedTimestamp = Date.now();
             return;
           }
-        } catch {
-          // Fall through if server proxy temporarily unreachable
+          let errMsg = `Cloud save rejected (HTTP ${resp.status})`;
+          try {
+            const payload = (await resp.json()) as { error?: string };
+            if (typeof payload?.error === 'string' && payload.error.trim()) {
+              errMsg = payload.error.trim();
+            }
+          } catch {
+            // ignore non-JSON
+          }
+          dispatchCloudSyncError(key, errMsg);
+          return;
+        } catch (err) {
+          dispatchCloudSyncError(
+            key,
+            err instanceof Error ? err.message : 'Unable to reach Admin cloud sync server.'
+          );
+          return;
         }
       } else {
         // Non-admin storefront visitor must NEVER overwrite admin-only catalog/pricing keys

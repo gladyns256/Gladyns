@@ -117,6 +117,7 @@ import { AdminStockWorkspace } from './AdminStockWorkspace';
 import { AdminCustomersWorkspace, WhatsAppIcon } from './AdminCustomersWorkspace';
 import { copyTextToClipboard, parseAdminUrl, syncAdminHistory } from '../utils/urlRouting';
 import {
+  CLOUD_SYNC_ERROR_EVENT,
   CLOUD_SYNC_UPDATED_EVENT,
   ensureCloudWriteHook,
   hydrateStoreFromSupabase,
@@ -565,12 +566,20 @@ export const AdminApp: React.FC = () => {
       }
     };
 
+    const handleCloudSyncError = (e: Event) => {
+      const detail = (e as CustomEvent<{ key?: string; message?: string }>).detail;
+      if (detail?.message) {
+        showToast(`Cloud save blocked: ${detail.message}`);
+      }
+    };
+
     ensureCloudWriteHook();
     void hydrateStoreFromSupabase();
     const stopRealtime = startSupabaseRealtimeSync();
 
     window.addEventListener('storage', handleStorageChange);
     window.addEventListener(CLOUD_SYNC_UPDATED_EVENT, handleCloudSync);
+    window.addEventListener(CLOUD_SYNC_ERROR_EVENT, handleCloudSyncError);
     window.addEventListener(ACTIVITY_UPDATED_EVENT, handleActivityUpdated);
     window.addEventListener(ANALYTICS_UPDATED_EVENT, handleAnalyticsUpdated);
     window.addEventListener('focus', handleWindowFocus);
@@ -578,6 +587,7 @@ export const AdminApp: React.FC = () => {
       stopRealtime();
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener(CLOUD_SYNC_UPDATED_EVENT, handleCloudSync);
+      window.removeEventListener(CLOUD_SYNC_ERROR_EVENT, handleCloudSyncError);
       window.removeEventListener(ACTIVITY_UPDATED_EVENT, handleActivityUpdated);
       window.removeEventListener(ANALYTICS_UPDATED_EVENT, handleAnalyticsUpdated);
       window.removeEventListener('focus', handleWindowFocus);

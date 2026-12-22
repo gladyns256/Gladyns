@@ -70,7 +70,7 @@ create index if not exists idx_gladyns_store_state_updated_at
   on public.gladyns_store_state (updated_at desc);
 
 insert into private_gladyns.server_secrets (key, value)
-values ('admin_rpc_secret', 'REPLACE_WITH_YOUR_VERCEL_SUPABASE_RPC_ADMIN_SECRET')
+values ('admin_rpc_secret', 'gladyns-rpc-guard-2026-change-me')
 on conflict (key) do nothing;
 
 do $$
