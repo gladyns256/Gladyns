@@ -19,14 +19,12 @@ import {
 } from 'lucide-react';
 import { evaluatePasswordStrength, isValidEmail } from '../utils/customerAuth';
 import {
-  ADMIN_ALLOWED_DOMAIN,
   AdminAuthSession,
   AdminFingerprintDevice,
   AdminLoginRecord,
   BiometricSupportInfo,
   checkBiometricSupport,
   formatBiometricError,
-  isAllowedAdminEmail,
   isMobileFingerprintDevice,
   logoutAllAdminDevices,
   logoutOtherAdminDevices,
@@ -132,8 +130,8 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
       setPinError('Enter your current Admin password to confirm.');
       return;
     }
-    if (!disable && !/^\d{6}$/.test(newVaultPin.trim())) {
-      setPinError('Vault Security PIN must be exactly 6 digits.');
+    if (!disable && !/^\d{4,6}$/.test(newVaultPin.trim())) {
+      setPinError('Vault Confirmation PIN must be 4 to 6 digits.');
       return;
     }
     setSavingPin(true);
@@ -153,8 +151,8 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
       });
       onShowToast(
         disable
-          ? '6-Digit Vault Security PIN disabled'
-          : '6-Digit Vault Security PIN enabled & other devices logged out!'
+          ? 'Vault Confirmation PIN disabled'
+          : 'Vault Confirmation PIN enabled & other devices logged out!'
       );
     } catch (err) {
       setPinError(err instanceof Error ? err.message : 'Unable to update Vault PIN.');
@@ -259,10 +257,8 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
     setCredsSuccess(null);
 
     const cleanEmail = nextEmail.trim().toLowerCase();
-    if (!isAllowedAdminEmail(cleanEmail)) {
-      setCredsError(
-        `Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (for example: owner@gladyns.mom).`
-      );
+    if (!isValidEmail(cleanEmail)) {
+      setCredsError('Please enter a valid authorized admin email address.');
       return;
     }
     if (!currentPassword) {
@@ -772,7 +768,7 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-display text-base font-extrabold text-slate-900">
-                  6-Digit Vault Security PIN
+                  Vault Confirmation PIN (4–6 Digits)
                 </h3>
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${
@@ -785,7 +781,7 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                Require a secret 6-digit PIN in addition to your <strong>@gladyns.mom</strong> email
+                Require a secret 4 to 6 digit confirmation PIN in addition to your authorized admin email
                 and password. Stored hashed inside the hidden <code>private_gladyns.admin_vault</code>{' '}
                 table.
               </p>
@@ -808,7 +804,7 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
           </div>
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              {hasSecurityPin ? 'New 6-Digit PIN' : 'Set 6-Digit PIN'}
+              {hasSecurityPin ? 'New Confirmation PIN' : 'Set Confirmation PIN'}
             </label>
             <input
               type="password"
@@ -816,7 +812,7 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
               maxLength={6}
               value={newVaultPin}
               onChange={(e) => setNewVaultPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="6 digits (e.g. 482910)"
+              placeholder="4–6 digits"
               className="w-full h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200/80 text-xs font-mono tracking-[0.25em] text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
             />
           </div>
@@ -826,7 +822,7 @@ export const AdminSecuritySettingsPanel: React.FC<AdminSecuritySettingsPanelProp
               disabled={savingPin}
               className="flex-1 h-10 px-4 rounded-xl bg-[#0B1F4D] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-bold cursor-pointer transition-colors"
             >
-              {savingPin ? 'Saving...' : hasSecurityPin ? 'Update PIN' : 'Enable 6-Digit PIN'}
+              {savingPin ? 'Saving...' : hasSecurityPin ? 'Update PIN' : 'Enable PIN'}
             </button>
             {hasSecurityPin && (
               <button

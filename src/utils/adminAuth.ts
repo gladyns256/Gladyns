@@ -23,17 +23,10 @@ export interface AdminLoginRecord {
   method: 'password' | 'fingerprint';
 }
 
-export const ADMIN_ALLOWED_DOMAIN = '@gladyns.mom';
-
-export function isAllowedAdminEmail(email: string): boolean {
-  return /^[^\s@]+@gladyns\.mom$/i.test((email || '').trim().toLowerCase());
-}
-
 export interface AdminAuthStatus {
   configured: boolean;
   envOverride: boolean;
   emailHint: string;
-  allowedDomain?: string;
   hasSecurityPin?: boolean;
   requiresDomainMigration?: boolean;
   hasFingerprint: boolean;

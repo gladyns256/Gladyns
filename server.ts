@@ -97,11 +97,14 @@ const SESSION_MAX_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const CHALLENGE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const RATE_LIMIT_MAX_ATTEMPTS = 5;
-const ADMIN_ALLOWED_DOMAIN = '@gladyns.mom';
+const ADMIN_ALLOWED_DOMAIN = (process.env.ADMIN_ALLOWED_DOMAIN || '@gladyns.mom')
+  .trim()
+  .toLowerCase();
 
 function isAllowedAdminEmail(email: string): boolean {
   const clean = (email || '').trim().toLowerCase();
-  return /^[^\s@]+@gladyns\.mom$/i.test(clean);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return false;
+  return clean.endsWith(ADMIN_ALLOWED_DOMAIN);
 }
 
 const ADMIN_AUTH_CLOUD_KEY = 'gladyns_admin_auth_store';
@@ -806,9 +809,8 @@ function appendAdminLoginRecord(
     res.json({
       configured,
       envOverride: false,
-      // Never leak owner email hints to unauthenticated visitors
+      // Never leak owner email hints or private email domain to unauthenticated visitors
       emailHint: '',
-      allowedDomain: ADMIN_ALLOWED_DOMAIN,
       hasSecurityPin,
       requiresDomainMigration,
       hasFingerprint: creds.length > 0,
@@ -846,7 +848,7 @@ function appendAdminLoginRecord(
 
       if (!isAllowedAdminEmail(rawEmail)) {
         res.status(403).json({
-          error: `Admin access is locked strictly to authorized ${ADMIN_ALLOWED_DOMAIN} email addresses.`,
+          error: 'This email address is not authorized for Admin access.',
         });
         return;
       }
@@ -854,8 +856,8 @@ function appendAdminLoginRecord(
         res.status(400).json({ error: 'Admin password must be at least 10 characters long.' });
         return;
       }
-      if (rawPin && !/^\d{6}$/.test(rawPin)) {
-        res.status(400).json({ error: 'Security PIN must be exactly 6 digits.' });
+      if (rawPin && !/^\d{4,6}$/.test(rawPin)) {
+        res.status(400).json({ error: 'Confirmation PIN must be 4 to 6 digits.' });
         return;
       }
 
@@ -925,7 +927,7 @@ function appendAdminLoginRecord(
         typeof req.body?.newSecurityPin === 'string' ? req.body.newSecurityPin.trim() : '';
 
       if (!rawEmail || !rawPassword) {
-        res.status(400).json({ error: 'Please enter both your @gladyns.mom email and password.' });
+        res.status(400).json({ error: 'Please enter both your admin email and password.' });
         return;
       }
 
@@ -933,11 +935,11 @@ function appendAdminLoginRecord(
         hasCloudPassword && store && !isAllowedAdminEmail(store.email)
       );
 
-      // Strict domain firewall: block EVERY non-@gladyns.mom email once owner is on @gladyns.mom
+      // Strict silent domain firewall: block unauthorized domains without revealing the secret suffix
       if (!isLegacyNonGladynsOwner && !isAllowedAdminEmail(rawEmail)) {
         recordFailedAttempt(ip);
-        res.status(403).json({
-          error: `Access denied. Only authorized ${ADMIN_ALLOWED_DOMAIN} accounts can access Admin.`,
+        res.status(401).json({
+          error: 'Invalid admin credentials.',
         });
         return;
       }
@@ -959,8 +961,8 @@ function appendAdminLoginRecord(
       } else if (envCfg.enabled) {
         if (!isAllowedAdminEmail(rawEmail)) {
           recordFailedAttempt(ip);
-          res.status(403).json({
-            error: `Access denied. Only authorized ${ADMIN_ALLOWED_DOMAIN} accounts can access Admin.`,
+          res.status(401).json({
+            error: 'Invalid admin credentials.',
           });
           return;
         }
@@ -994,11 +996,11 @@ function appendAdminLoginRecord(
         return;
       }
 
-      // Enforce 6-digit Vault Security PIN when enabled
+      // Enforce Vault Confirmation PIN (4-6 digits) when enabled
       if (store?.securityPinHash && store?.securityPinSalt) {
-        if (!/^\d{6}$/.test(rawPin)) {
+        if (!/^\d{4,6}$/.test(rawPin)) {
           res.status(401).json({
-            error: 'Enter your 6-digit Admin Security PIN to unlock the vault.',
+            error: 'Enter your Admin Confirmation PIN to unlock the vault.',
             pinRequired: true,
           });
           return;
@@ -1006,7 +1008,7 @@ function appendAdminLoginRecord(
         const pinOk = await verifyPasswordScrypt(rawPin, store.securityPinHash, store.securityPinSalt);
         if (!pinOk) {
           recordFailedAttempt(ip);
-          res.status(401).json({ error: 'Incorrect 6-digit Admin Security PIN.', pinRequired: true });
+          res.status(401).json({ error: 'Incorrect Admin Confirmation PIN.', pinRequired: true });
           return;
         }
       }
@@ -1016,18 +1018,18 @@ function appendAdminLoginRecord(
         if (!migrateEmail) {
           res.status(200).json({
             requiresDomainMigration: true,
-            message: `Security upgrade required: choose your new ${ADMIN_ALLOWED_DOMAIN} admin email to lock your Admin Vault permanently.`,
+            message: 'Security upgrade required: enter your authorized owner admin email to lock your Admin Vault permanently.',
           });
           return;
         }
         if (!isAllowedAdminEmail(migrateEmail)) {
           res.status(403).json({
-            error: `Your new Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (for example: owner@gladyns.mom).`,
+            error: 'This email address is not authorized for Admin access.',
           });
           return;
         }
-        if (newPin && !/^\d{6}$/.test(newPin)) {
-          res.status(400).json({ error: 'Optional Vault Security PIN must be exactly 6 digits.' });
+        if (newPin && !/^\d{4,6}$/.test(newPin)) {
+          res.status(400).json({ error: 'Optional Vault Confirmation PIN must be 4 to 6 digits.' });
           return;
         }
         const pinHashed = newPin ? await hashPasswordScrypt(newPin) : null;
@@ -1284,7 +1286,7 @@ function appendAdminLoginRecord(
 
       if (!isAllowedAdminEmail(nextEmail)) {
         res.status(403).json({
-          error: `Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (e.g. owner@gladyns.mom).`,
+          error: 'This email address is not authorized for Admin access.',
         });
         return;
       }
@@ -1364,8 +1366,8 @@ function appendAdminLoginRecord(
         return;
       }
 
-      if (!disable && !/^\d{6}$/.test(pin)) {
-        res.status(400).json({ error: 'Vault Security PIN must be exactly 6 digits (0-9).' });
+      if (!disable && !/^\d{4,6}$/.test(pin)) {
+        res.status(400).json({ error: 'Vault Confirmation PIN must be 4 to 6 digits (0-9).' });
         return;
       }
 

@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { evaluatePasswordStrength, isValidEmail } from '../utils/customerAuth';
 import {
-  ADMIN_ALLOWED_DOMAIN,
   AdminAuthSession,
   AdminAuthStatus,
   BiometricSupportInfo,
@@ -24,7 +23,6 @@ import {
   checkBiometricSupport,
   fetchAdminAuthStatus,
   formatBiometricError,
-  isAllowedAdminEmail,
   isMobileFingerprintDevice,
   loginAdminWithFingerprint,
   loginAdminWithPassword,
@@ -63,7 +61,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [iframeBlocked, setIframeBlocked] = useState(false);
 
-  // One-time legacy email -> @gladyns.mom Vault migration step
+  // One-time legacy email -> Vault domain migration step
   const [migrationStep, setMigrationStep] = useState(false);
   const [migrateEmail, setMigrateEmail] = useState('');
   const [migratePin, setMigratePin] = useState('');
@@ -134,8 +132,8 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
     setIframeBlocked(false);
 
     const cleanEmail = setupEmail.trim().toLowerCase();
-    if (!isAllowedAdminEmail(cleanEmail)) {
-      setErrorMsg(`Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (e.g. owner@gladyns.mom).`);
+    if (!isValidEmail(cleanEmail)) {
+      setErrorMsg('Please enter a valid authorized admin email address.');
       return;
     }
     if (setupPassword.length < 10) {
@@ -146,8 +144,8 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       setErrorMsg('Passwords do not match.');
       return;
     }
-    if (setupPin.trim() && !/^\d{6}$/.test(setupPin.trim())) {
-      setErrorMsg('Vault Security PIN must be exactly 6 digits (or leave blank).');
+    if (setupPin.trim() && !/^\d{4,6}$/.test(setupPin.trim())) {
+      setErrorMsg('Confirmation PIN must be 4 to 6 digits (or leave blank).');
       return;
     }
 
@@ -206,28 +204,24 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      setErrorMsg('Please enter your @gladyns.mom admin email and password.');
+      setErrorMsg('Please enter your admin email and password.');
       return;
     }
-    if (!status?.requiresDomainMigration && !isAllowedAdminEmail(cleanEmail)) {
-      setErrorMsg(
-        `Access denied. Only authorized ${ADMIN_ALLOWED_DOMAIN} email addresses can sign in to Admin.`
-      );
+    if (!isValidEmail(cleanEmail)) {
+      setErrorMsg('Invalid admin credentials.');
       return;
     }
-    if (status?.hasSecurityPin && !/^\d{6}$/.test(securityPin.trim())) {
-      setErrorMsg('Please enter your 6-digit Admin Vault Security PIN.');
+    if (status?.hasSecurityPin && !/^\d{4,6}$/.test(securityPin.trim())) {
+      setErrorMsg('Please enter your Admin Vault Confirmation PIN.');
       return;
     }
     if (migrationStep) {
-      if (!isAllowedAdminEmail(migrateEmail.trim().toLowerCase())) {
-        setErrorMsg(
-          `Your new Admin email MUST end with ${ADMIN_ALLOWED_DOMAIN} (e.g. owner@gladyns.mom).`
-        );
+      if (!isValidEmail(migrateEmail.trim().toLowerCase())) {
+        setErrorMsg('Please enter a valid authorized admin email address.');
         return;
       }
-      if (migratePin.trim() && !/^\d{6}$/.test(migratePin.trim())) {
-        setErrorMsg('Vault Security PIN must be exactly 6 digits (or leave blank).');
+      if (migratePin.trim() && !/^\d{4,6}$/.test(migratePin.trim())) {
+        setErrorMsg('Confirmation PIN must be 4 to 6 digits (or leave blank).');
         return;
       }
     }
@@ -464,7 +458,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                       autoComplete="username"
                       value={setupEmail}
                       onChange={(e) => setSetupEmail(e.target.value)}
-                      placeholder="admin@gladyns.ci"
+                      placeholder="Enter authorized admin email"
                       className={`${inputBaseClass} pl-10`}
                     />
                   </div>
@@ -531,6 +525,24 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                     placeholder="Re-enter your password"
                     className={inputBaseClass}
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Vault Confirmation PIN (4–6 digits)
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={setupPin}
+                      onChange={(e) => setSetupPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="4 to 6 digit confirmation PIN"
+                      className={`${inputBaseClass} pl-10 font-mono tracking-[0.28em]`}
+                    />
+                  </div>
                 </div>
 
                 {/* Optional Mobile-Only Fingerprint Step Toggle */}
@@ -619,14 +631,14 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
                 {!showMobileFingerprint || authTab === 'password' ? (
                   <form onSubmit={handlePasswordLogin} className="space-y-4">
-                    {/* Strict @gladyns.mom Domain Vault Notice */}
+                    {/* Private Vault Notice */}
                     <div className="rounded-xl bg-[#0B1F4D] text-white px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px]">
                       <span className="inline-flex items-center gap-1.5 font-bold">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <span>Private Vault Lock</span>
                       </span>
                       <span className="font-mono font-bold text-blue-200">
-                        *{ADMIN_ALLOWED_DOMAIN} only
+                        Restricted Access
                       </span>
                     </div>
 
@@ -634,32 +646,31 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                       <div className="space-y-3.5 rounded-2xl bg-amber-50 border border-amber-200 p-4">
                         <div>
                           <p className="text-xs font-extrabold text-amber-950">
-                            Upgrade Your Owner Login to {ADMIN_ALLOWED_DOMAIN}
+                            Upgrade Your Owner Admin Login
                           </p>
                           <p className="text-[11px] text-amber-900 mt-1 leading-relaxed">
-                            Your current password is verified. Set your permanent{' '}
-                            <strong>@gladyns.mom</strong> email below to lock out all @gmail.com
-                            logins and move your vault out of the public database.
+                            Your current password is verified. Set your permanent authorized owner
+                            email below to lock your Admin Vault.
                           </p>
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-800 mb-1">
-                            New Admin Email ({ADMIN_ALLOWED_DOMAIN})
+                            New Authorized Admin Email
                           </label>
                           <input
                             type="email"
                             required
                             value={migrateEmail}
                             onChange={(e) => setMigrateEmail(e.target.value)}
-                            placeholder="owner@gladyns.mom"
+                            placeholder="Enter authorized admin email"
                             className={`${inputBaseClass}`}
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-800 mb-1">
-                            6-Digit Vault Security PIN (Recommended)
+                            Vault Confirmation PIN (4–6 digits)
                           </label>
                           <input
                             type="password"
@@ -667,7 +678,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                             maxLength={6}
                             value={migratePin}
                             onChange={(e) => setMigratePin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="Optional 6-digit PIN (e.g. 482910)"
+                            placeholder="4 to 6 digit PIN"
                             className={`${inputBaseClass} font-mono tracking-[0.25em]`}
                           />
                         </div>
@@ -675,14 +686,9 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                     ) : (
                       <>
                         <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label className="text-xs font-bold text-slate-700">
-                              Authorized Admin Email
-                            </label>
-                            <span className="text-[10.5px] font-mono font-semibold text-[#1D4ED8]">
-                              @gladyns.mom
-                            </span>
-                          </div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Authorized Admin Email
+                          </label>
                           <div className="relative">
                             <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
@@ -691,7 +697,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                               autoComplete="username"
                               value={email}
                               onChange={(e) => setEmail(e.target.value)}
-                              placeholder="name@gladyns.mom"
+                              placeholder="Enter your admin email"
                               className={`${inputBaseClass} pl-10`}
                             />
                           </div>
@@ -730,7 +736,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                         {status?.hasSecurityPin && (
                           <div>
                             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                              6-Digit Vault Security PIN
+                              Vault Confirmation PIN
                             </label>
                             <div className="relative">
                               <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -743,7 +749,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                                 onChange={(e) =>
                                   setSecurityPin(e.target.value.replace(/\D/g, '').slice(0, 6))
                                 }
-                                placeholder="••••••"
+                                placeholder="••••"
                                 className={`${inputBaseClass} pl-10 font-mono tracking-[0.35em] text-base`}
                               />
                             </div>
@@ -769,7 +775,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
                         {busy
                           ? 'Verifying Vault...'
                           : migrationStep
-                            ? 'Lock Vault to @gladyns.mom & Sign In'
+                            ? 'Lock Admin Vault & Sign In'
                             : 'Unlock Admin Vault'}
                       </span>
                       <ArrowRight className="w-4 h-4" />

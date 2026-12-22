@@ -248,7 +248,7 @@ begin
 
   v_email := lower(trim(coalesce(p_value->>'email', '')));
   if v_email = '' or v_email not like '%@gladyns.mom' then
-    raise exception 'Admin email must end with @gladyns.mom' using errcode = '42501';
+    raise exception 'Unauthorized admin email' using errcode = '42501';
   end if;
 
   insert into private_gladyns.admin_vault (key, value, updated_at)
