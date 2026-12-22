@@ -883,7 +883,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                           <ResilientImage
                             src={product.image}
                             alt={product.name}
-                            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
 
                           {product.discountPercent ? (
@@ -1046,7 +1046,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                           <ResilientImage
                             src={product.image}
                             alt={product.name}
-                            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
                           {product.discountPercent ? (
                             <span
@@ -1186,7 +1186,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       <ResilientImage
                         src={product.image}
                         alt={product.name}
-                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
 
                       {product.discountPercent ? (
