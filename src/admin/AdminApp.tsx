@@ -121,6 +121,7 @@ import {
   CLOUD_SYNC_UPDATED_EVENT,
   ensureCloudWriteHook,
   hydrateStoreFromSupabase,
+  pushKeyToSupabaseNow,
   setSupabaseAdminAuthToken,
   startSupabaseRealtimeSync,
 } from '../utils/supabaseSync';
@@ -1028,12 +1029,14 @@ export const AdminApp: React.FC = () => {
     setCustomProducts((prev) => {
       const next = [newProduct, ...prev];
       writeStorage(STORAGE_KEYS.customProducts, next);
+      pushKeyToSupabaseNow(STORAGE_KEYS.customProducts, next);
       return next;
     });
     setDeletedProductIds((prev) => {
       if (!prev.includes(newProduct.id)) return prev;
       const next = prev.filter((id) => id !== newProduct.id);
       writeStorage(STORAGE_KEYS.deletedProductIds, next);
+      pushKeyToSupabaseNow(STORAGE_KEYS.deletedProductIds, next);
       return next;
     });
 
@@ -1100,9 +1103,19 @@ export const AdminApp: React.FC = () => {
 
   const handleUpdateProduct = (productId: string, updated: Product) => {
     if (customProductIds.has(productId)) {
-      setCustomProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
+      setCustomProducts((prev) => {
+        const next = prev.map((p) => (p.id === productId ? updated : p));
+        writeStorage(STORAGE_KEYS.customProducts, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.customProducts, next);
+        return next;
+      });
     } else {
-      setProductOverrides((prev) => ({ ...prev, [productId]: updated }));
+      setProductOverrides((prev) => {
+        const next = { ...prev, [productId]: updated };
+        writeStorage(STORAGE_KEYS.productOverrides, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.productOverrides, next);
+        return next;
+      });
     }
     setStockOverrides((prev) => ({
       ...prev,
@@ -1130,6 +1143,7 @@ export const AdminApp: React.FC = () => {
       setCustomProducts((prev) => {
         const next = prev.filter((p) => p.id !== productId);
         writeStorage(STORAGE_KEYS.customProducts, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.customProducts, next);
         return next;
       });
     } else {
@@ -1137,6 +1151,7 @@ export const AdminApp: React.FC = () => {
         if (prev.includes(productId)) return prev;
         const next = [...prev, productId];
         writeStorage(STORAGE_KEYS.deletedProductIds, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.deletedProductIds, next);
         return next;
       });
     }
@@ -1145,6 +1160,7 @@ export const AdminApp: React.FC = () => {
       const next = { ...prev };
       delete next[productId];
       writeStorage(STORAGE_KEYS.productOverrides, next);
+      pushKeyToSupabaseNow(STORAGE_KEYS.productOverrides, next);
       return next;
     });
     if (target) {
@@ -2408,6 +2424,7 @@ export const AdminApp: React.FC = () => {
         storeName={siteSettings.storeName || 'Gladyns Marketplace'}
         lockReason={lockReason}
         onAuthenticated={(session) => {
+          setSupabaseAdminAuthToken(session.token);
           setAdminSession(session);
           setLockReason(null);
           recordActivity({

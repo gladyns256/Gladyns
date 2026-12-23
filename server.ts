@@ -290,7 +290,7 @@ async function upsertServerStoreStateRow(key: string, value: unknown): Promise<{
   const serviceKey = getServerSupabaseServiceKey();
   const rpcSecret = getServerAdminRpcSecret();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
     // 1. Prefer Supabase Service Role Key when configured (bypasses RLS strictly server-side)
     if (serviceKey) {
@@ -368,7 +368,7 @@ async function readCloudAuthStore(): Promise<{ found: boolean; store: AdminAuthS
   const serviceKey = getServerSupabaseServiceKey();
   const rpcSecret = getServerAdminRpcSecret();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     // 1. Try hardened RPC gladyns_rpc_read_admin_auth first (works even when anon SELECT is blocked by RLS)
     const rpcResp = await fetch(`${cfg.url}/rest/v1/rpc/gladyns_rpc_read_admin_auth`, {
@@ -427,7 +427,7 @@ async function writeCloudAuthStore(store: AdminAuthStore): Promise<boolean> {
   const serviceKey = getServerSupabaseServiceKey();
   const rpcSecret = getServerAdminRpcSecret();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
     // 1. Prefer hardened private_gladyns.admin_vault RPC (completely hidden from public schema)
     const rpcResp = await fetch(`${cfg.url}/rest/v1/rpc/gladyns_rpc_write_admin_auth`, {
@@ -792,14 +792,14 @@ function appendAdminLoginRecord(
   return [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, 15);
 }
 
-  const defaultJsonParser = express.json({ limit: '256kb' });
-  const adminStateJsonParser = express.json({ limit: '4mb' });
+  const defaultJsonParser = express.json({ limit: '1mb' });
+  const adminStateJsonParser = express.json({ limit: '8mb' });
   app.use((req, res, next) => {
     if (req.path === '/api/media/upload') {
       mediaJsonParser(req, res, next);
       return;
     }
-    if (req.path === '/api/admin/state/upsert') {
+    if (req.path.startsWith('/api/admin/state/')) {
       adminStateJsonParser(req, res, next);
       return;
     }

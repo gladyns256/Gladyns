@@ -95,7 +95,7 @@ const pendingPushValues = new Map<string, unknown>();
 const inFlightKeys = new Set<string>();
 const recentLocalWriteAt = new Map<string, number>();
 const lastPushedSerialized = new Map<string, string>();
-const LOCAL_WRITE_PROTECTION_MS = 5000;
+const LOCAL_WRITE_PROTECTION_MS = 15000;
 
 function isKeyLocallyProtected(key: string): boolean {
   if (pendingPushValues.has(key) || inFlightKeys.has(key)) return true;
@@ -176,39 +176,46 @@ async function flushKeyToSupabase(key: string): Promise<void> {
     // 1. Admin-protected keys MUST go through authenticated server RPC proxy when Admin is signed in
     if (ADMIN_ONLY_SYNC_KEYS.has(key)) {
       if (activeAdminAuthToken) {
-        try {
-          const resp = await fetch('/api/admin/state/upsert', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${activeAdminAuthToken}`,
-            },
-            body: JSON.stringify({ key, value }),
-          });
-          if (resp.ok) {
-            tableReadyState = true;
-            lastPushedSerialized.set(key, serialized);
-            lastSyncedTimestamp = Date.now();
-            return;
-          }
-          let errMsg = `Cloud save rejected (HTTP ${resp.status})`;
+        let lastErr = 'Unable to reach Admin cloud sync server.';
+        for (let attempt = 0; attempt < 2; attempt += 1) {
           try {
-            const payload = (await resp.json()) as { error?: string };
-            if (typeof payload?.error === 'string' && payload.error.trim()) {
-              errMsg = payload.error.trim();
+            const resp = await fetch('/api/admin/state/upsert', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${activeAdminAuthToken}`,
+              },
+              body: JSON.stringify({ key, value }),
+            });
+            if (resp.ok) {
+              tableReadyState = true;
+              lastPushedSerialized.set(key, serialized);
+              lastSyncedTimestamp = Date.now();
+              return;
             }
-          } catch {
-            // ignore non-JSON
+            let errMsg = `Cloud save rejected (HTTP ${resp.status})`;
+            try {
+              const payload = (await resp.json()) as { error?: string };
+              if (typeof payload?.error === 'string' && payload.error.trim()) {
+                errMsg = payload.error.trim();
+              }
+            } catch {
+              // ignore non-JSON
+            }
+            lastErr = errMsg;
+            if (resp.status >= 400 && resp.status < 500) {
+              break;
+            }
+          } catch (err) {
+            lastErr =
+              err instanceof Error ? err.message : 'Unable to reach Admin cloud sync server.';
           }
-          dispatchCloudSyncError(key, errMsg);
-          return;
-        } catch (err) {
-          dispatchCloudSyncError(
-            key,
-            err instanceof Error ? err.message : 'Unable to reach Admin cloud sync server.'
-          );
-          return;
+          if (attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+          }
         }
+        dispatchCloudSyncError(key, lastErr);
+        return;
       } else {
         // Non-admin storefront visitor must NEVER overwrite admin-only catalog/pricing keys
         return;
