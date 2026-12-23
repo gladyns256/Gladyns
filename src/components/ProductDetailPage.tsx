@@ -587,11 +587,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         </div>
       </div>
 
-      {/* CLEAN STUDIO PRODUCT GALLERY — TAP ANYWHERE ON PHOTO FOR TRUE FULL-SCREEN IMAGE PAGE */}
-      <section aria-label="Product gallery" className="w-full bg-[#F8FAFF] pt-3 sm:pt-5">
-        <div className="max-w-[1360px] mx-auto px-3 sm:px-6 pb-3 sm:pb-4">
+      {/* CLEAN STUDIO PRODUCT GALLERY — EDGE-TO-EDGE FULL WIDTH ON MOBILE, TAP FOR FULL SCREEN */}
+      <section aria-label="Product gallery" className="w-full bg-white sm:bg-[#F8FAFF] pt-0 sm:pt-5">
+        <div className="max-w-[1360px] mx-auto px-0 sm:px-6 pb-2 sm:pb-4">
           <div
-            className={`w-full relative bg-gradient-to-b from-white via-white to-[#F4F8FF]/60 rounded-2xl sm:rounded-3xl ring-1 ring-blue-100/90 shadow-[0_18px_42px_-24px_rgba(15,23,42,0.2)] overflow-hidden select-none ${
+            className={`w-full relative bg-white sm:bg-gradient-to-b sm:from-white sm:via-white sm:to-[#F4F8FF]/60 rounded-none sm:rounded-3xl ring-0 sm:ring-1 sm:ring-blue-100/90 shadow-none sm:shadow-[0_18px_42px_-24px_rgba(15,23,42,0.2)] overflow-hidden select-none ${
               isDraggingSlide ? 'cursor-grabbing' : 'cursor-zoom-in'
             }`}
             onTouchStart={(e) => {
@@ -661,7 +661,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               openLightboxAt(activeIndex);
             }}
           >
-            <div className="relative w-full h-[350px] sm:h-[460px] lg:h-[540px] overflow-hidden bg-white">
+            <div className="relative w-full aspect-square sm:aspect-auto sm:h-[460px] lg:h-[540px] overflow-hidden bg-white">
               {/* Smooth Horizontal Sliding Track */}
               <div
                 className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
@@ -672,7 +672,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   return (
                     <div
                       key={`${product.id}-slide-${idx}`}
-                      className="w-full h-full shrink-0 relative overflow-hidden bg-white flex items-center justify-center p-2.5 sm:p-6"
+                      className="w-full h-full shrink-0 relative overflow-hidden bg-white flex items-center justify-center p-0 sm:p-6"
                     >
                       <div
                         className="w-full h-full transition-transform duration-200 ease-out will-change-transform flex items-center justify-center"
@@ -684,7 +684,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         <ResilientImage
                           src={imgSrc}
                           alt={`${product.name} — view ${idx + 1}`}
-                          className="w-full h-full object-contain object-center pointer-events-none drop-shadow-[0_14px_26px_rgba(15,23,42,0.12)]"
+                          className="w-full h-full object-cover sm:object-contain object-center pointer-events-none sm:drop-shadow-[0_14px_26px_rgba(15,23,42,0.12)]"
                         />
                       </div>
                     </div>
@@ -1696,7 +1696,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
             {/* Full-Viewport Edge-to-Edge Image Stage (Not a tiny square!) */}
             <div
-              className="relative flex-1 w-full min-h-0 flex items-center justify-center overflow-auto bg-black p-2 sm:p-4"
+              className="relative flex-1 w-full min-h-0 flex items-center justify-center overflow-auto bg-black p-0 sm:p-4"
               onClick={() => setLightboxZoomed((z) => !z)}
             >
               {sliderImages.length > 1 && (
@@ -1724,7 +1724,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   src={sliderImages[lightboxIndex] || product.image}
                   alt={`${product.name} — view ${lightboxIndex + 1}`}
                   darkFallback
-                  className="w-full h-full max-w-[98vw] max-h-[82vh] object-contain select-none"
+                  className="w-full h-full max-w-[100vw] max-h-[84vh] object-contain select-none"
                 />
               </div>
 
