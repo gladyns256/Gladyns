@@ -1021,6 +1021,78 @@ export const AdminApp: React.FC = () => {
     showToast(`#${target.id} updated to ${nextStatus} · ${target.customerId} notified`);
   };
 
+  // Helper: 2-way group sync so linking A -> [B, C] automatically links B <-> C <-> A
+  const syncBidirectionalProductLinks = (
+    savedId: string,
+    nextLinkedIds: string[],
+    prevLinkedIds: string[] = []
+  ) => {
+    const cleanNext = Array.from(new Set(nextLinkedIds.filter((id) => id && id !== savedId)));
+    const removedIds = prevLinkedIds.filter((id) => id !== savedId && !cleanNext.includes(id));
+    if (cleanNext.length === 0 && removedIds.length === 0) return;
+
+    const fullCluster = Array.from(new Set([savedId, ...cleanNext]));
+    const affectedIds = new Set<string>([...cleanNext, ...removedIds]);
+
+    setCustomProducts((prev) => {
+      let changed = false;
+      const next = prev.map((p) => {
+        if (!affectedIds.has(p.id)) return p;
+        const existing = Array.isArray(p.linkedProductIds) ? p.linkedProductIds : [];
+        let updatedLinks: string[];
+        if (cleanNext.includes(p.id)) {
+          updatedLinks = Array.from(new Set([...existing, ...fullCluster])).filter(
+            (id) => id !== p.id
+          );
+        } else {
+          updatedLinks = existing.filter((id) => id !== savedId);
+        }
+        const same =
+          updatedLinks.length === existing.length &&
+          updatedLinks.every((v, idx) => v === existing[idx]);
+        if (same) return p;
+        changed = true;
+        return { ...p, linkedProductIds: updatedLinks };
+      });
+      if (changed) {
+        writeStorage(STORAGE_KEYS.customProducts, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.customProducts, next);
+      }
+      return changed ? next : prev;
+    });
+
+    // Also sync built-in catalog products via productOverrides when linked
+    setProductOverrides((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const targetId of affectedIds) {
+        if (customProductIds.has(targetId)) continue;
+        const baseProd = allProducts.find((p) => p.id === targetId);
+        if (!baseProd) continue;
+        const existing = Array.isArray(next[targetId]?.linkedProductIds)
+          ? (next[targetId]?.linkedProductIds as string[])
+          : Array.isArray(baseProd.linkedProductIds)
+            ? baseProd.linkedProductIds
+            : [];
+        const updatedLinks = cleanNext.includes(targetId)
+          ? Array.from(new Set([...existing, ...fullCluster])).filter((id) => id !== targetId)
+          : existing.filter((id) => id !== savedId);
+        const same =
+          updatedLinks.length === existing.length &&
+          updatedLinks.every((v, idx) => v === existing[idx]);
+        if (!same) {
+          changed = true;
+          next[targetId] = { ...(next[targetId] || {}), linkedProductIds: updatedLinks };
+        }
+      }
+      if (changed) {
+        writeStorage(STORAGE_KEYS.productOverrides, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.productOverrides, next);
+      }
+      return changed ? next : prev;
+    });
+  };
+
   // Product Create / Update / Delete Handlers
   const handleCreateProduct = (newProduct: Product) => {
     const nowMs = Date.now();
@@ -1032,6 +1104,9 @@ export const AdminApp: React.FC = () => {
       pushKeyToSupabaseNow(STORAGE_KEYS.customProducts, next);
       return next;
     });
+    if (Array.isArray(newProduct.linkedProductIds) && newProduct.linkedProductIds.length > 0) {
+      syncBidirectionalProductLinks(newProduct.id, newProduct.linkedProductIds, []);
+    }
     setDeletedProductIds((prev) => {
       if (!prev.includes(newProduct.id)) return prev;
       const next = prev.filter((id) => id !== newProduct.id);
@@ -1102,6 +1177,14 @@ export const AdminApp: React.FC = () => {
   };
 
   const handleUpdateProduct = (productId: string, updated: Product) => {
+    const previousProd = allProducts.find((p) => p.id === productId);
+    const prevLinkedIds = Array.isArray(previousProd?.linkedProductIds)
+      ? previousProd.linkedProductIds
+      : [];
+    const nextLinkedIds = Array.isArray(updated.linkedProductIds)
+      ? updated.linkedProductIds
+      : [];
+
     if (customProductIds.has(productId)) {
       setCustomProducts((prev) => {
         const next = prev.map((p) => (p.id === productId ? updated : p));
@@ -1117,6 +1200,7 @@ export const AdminApp: React.FC = () => {
         return next;
       });
     }
+    syncBidirectionalProductLinks(productId, nextLinkedIds, prevLinkedIds);
     setStockOverrides((prev) => ({
       ...prev,
       [productId]: updated.inStock && updated.stockCount > 0,

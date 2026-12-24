@@ -240,6 +240,14 @@ export interface Product {
   reviewHighlight?: string;
   specs: { label: string; value: string }[];
   reviews: ProductReview[];
+  /** Optional short pill label shown in the Product Page model/variant switcher (e.g. "iPhone 11", "11 Pro", "256GB") */
+  variantLabel?: string;
+  /** Optional heading shown above the model/variant chips (e.g. "Choose Phone Model") */
+  variantGroupTitle?: string;
+  /** Manually linked sibling product IDs shown as clickable model chips on the Product Page */
+  linkedProductIds?: string[];
+  /** When true, only manually linked products appear as chips (disables smart auto-matching) */
+  disableAutoVariantLinks?: boolean;
 }
 
 export interface CartItem {

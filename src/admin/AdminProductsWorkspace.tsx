@@ -15,6 +15,7 @@ import {
   Hash,
   Image as ImageIcon,
   Layers,
+  Link2,
   Plus,
   Search,
   SlidersHorizontal,
@@ -57,6 +58,7 @@ import {
   getSpecTemplateById,
   parseSpecsFromTitle,
 } from './productSpecTemplates';
+import { suggestVariantChipLabel } from '../utils/productVariants';
 
 export const CURATED_STUDIO_IMAGES: { src: string; label: string }[] = [
   { src: '/src/assets/images/prod_laptop_silver_1794953195870.jpg', label: 'Silver Laptop' },
@@ -178,6 +180,10 @@ export interface ProductFormDraft {
   galleryImages: string[];
   activeSlotIdx: number;
   previewImgIdx: number;
+  prodVariantLabel?: string;
+  prodVariantGroupTitle?: string;
+  linkedProductIds?: string[];
+  disableAutoVariantLinks?: boolean;
   returnBannerMessage?: string;
 }
 
@@ -348,6 +354,21 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       : generateStructuredSKU(brands[0]?.name || 'Apple', categories[0]?.slug || 'laptops-computers')
   );
   const [copiedIdType, setCopiedIdType] = useState<'barcode' | 'sku' | null>(null);
+
+  // Linked Model / Number Switcher Chips State
+  const [prodVariantLabel, setProdVariantLabel] = useState<string>(
+    initialDraft?.prodVariantLabel || ''
+  );
+  const [prodVariantGroupTitle, setProdVariantGroupTitle] = useState<string>(
+    initialDraft?.prodVariantGroupTitle || ''
+  );
+  const [linkedProductIds, setLinkedProductIds] = useState<string[]>(
+    initialDraft?.linkedProductIds || []
+  );
+  const [disableAutoVariantLinks, setDisableAutoVariantLinks] = useState<boolean>(
+    Boolean(initialDraft?.disableAutoVariantLinks)
+  );
+  const [linkPickerQuery, setLinkPickerQuery] = useState<string>('');
 
   // Up to 4 Product Images Gallery State
   const [galleryImages, setGalleryImages] = useState<string[]>(
@@ -529,6 +550,10 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     galleryImages,
     activeSlotIdx,
     previewImgIdx,
+    prodVariantLabel,
+    prodVariantGroupTitle,
+    linkedProductIds,
+    disableAutoVariantLinks,
   });
 
   const handleSelectSpecTemplate = (id: ProductSpecTemplateId) => {
@@ -590,6 +615,11 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setGalleryImages([CURATED_STUDIO_IMAGES[0].src]);
     setActiveSlotIdx(0);
     setPreviewImgIdx(0);
+    setProdVariantLabel('');
+    setProdVariantGroupTitle('');
+    setLinkedProductIds([]);
+    setDisableAutoVariantLinks(false);
+    setLinkPickerQuery('');
     setUrlInput('');
     setFormError(null);
     setMode('form');
@@ -668,6 +698,11 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setGalleryImages(existingGallery);
     setActiveSlotIdx(0);
     setPreviewImgIdx(0);
+    setProdVariantLabel(product.variantLabel || '');
+    setProdVariantGroupTitle(product.variantGroupTitle || '');
+    setLinkedProductIds(Array.isArray(product.linkedProductIds) ? product.linkedProductIds : []);
+    setDisableAutoVariantLinks(Boolean(product.disableAutoVariantLinks));
+    setLinkPickerQuery('');
     setUrlInput('');
     setFormError(null);
     setMode('form');
@@ -678,9 +713,15 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     openEditStudio(product);
     setEditingProductId(null);
     setProdName(`${product.name} (Copy)`);
+    setProdVariantLabel('');
+    // Automatically link the duplicated variant to the original product & its sibling group
+    const siblingGroup = Array.from(
+      new Set([product.id, ...(Array.isArray(product.linkedProductIds) ? product.linkedProductIds : [])])
+    );
+    setLinkedProductIds(siblingGroup);
     setProdBarcode(generateEAN13Barcode());
     setProdSku(generateStructuredSKU(product.brand, product.category));
-    setAutoFillNotice('Duplicated product — adjust capacity, specs, or price to publish a new variant');
+    setAutoFillNotice('Duplicated product & auto-linked as a sibling model — update name, chip label & price');
     window.setTimeout(() => setAutoFillNotice(null), 4000);
   };
 
@@ -1016,6 +1057,10 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
         }. Official factory-sealed edition with express dispatch.`,
       specs: mergedSpecs,
       reviews: existing?.reviews ?? [],
+      variantLabel: prodVariantLabel.trim() || undefined,
+      variantGroupTitle: prodVariantGroupTitle.trim() || undefined,
+      linkedProductIds: linkedProductIds.filter((id) => id && id !== editingProductId),
+      disableAutoVariantLinks: disableAutoVariantLinks || undefined,
     };
 
     if (editingProductId) {
@@ -2606,6 +2651,226 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
               </span>
             </div>
           </div>
+
+          {/* Card 6: Linked Model / Number Switcher Chips (Product Page Cross-Links) */}
+          {(() => {
+            const candidatePool = allProducts
+              .filter((p) => p.id !== editingProductId)
+              .filter((p) => {
+                const q = linkPickerQuery.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  p.name.toLowerCase().includes(q) ||
+                  p.brand.toLowerCase().includes(q) ||
+                  (p.subCategoryName || '').toLowerCase().includes(q) ||
+                  (p.variantLabel || '').toLowerCase().includes(q) ||
+                  (p.sku || '').toLowerCase().includes(q)
+                );
+              })
+              .sort((a, b) => {
+                const aLinked = linkedProductIds.includes(a.id) ? 1 : 0;
+                const bLinked = linkedProductIds.includes(b.id) ? 1 : 0;
+                if (bLinked !== aLinked) return bLinked - aLinked;
+                const aSameCat = a.category === prodCategory ? 1 : 0;
+                const bSameCat = b.category === prodCategory ? 1 : 0;
+                if (bSameCat !== aSameCat) return bSameCat - aSameCat;
+                const aSameBrand = a.brand === prodBrand ? 1 : 0;
+                const bSameBrand = b.brand === prodBrand ? 1 : 0;
+                if (bSameBrand !== aSameBrand) return bSameBrand - aSameBrand;
+                return a.name.localeCompare(b.name, undefined, { numeric: true });
+              });
+
+            const selectedLinkedProducts = linkedProductIds
+              .map((id) => allProducts.find((p) => p.id === id))
+              .filter((p): p is Product => Boolean(p));
+
+            const currentSuggestedChip = suggestVariantChipLabel({
+              name: prodName || 'This Product',
+              brand: prodBrand,
+              variantLabel: prodVariantLabel,
+            });
+
+            const toggleLinkedProduct = (targetId: string) => {
+              setLinkedProductIds((prev) =>
+                prev.includes(targetId)
+                  ? prev.filter((id) => id !== targetId)
+                  : [...prev, targetId]
+              );
+            };
+
+            return (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                      <Link2 className="w-4.5 h-4.5 text-[#1D4ED8]" />
+                      <span>6. Linked Models / Number Chips</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Link sibling models (e.g. <strong>iPhone 11</strong> ↔{' '}
+                      <strong>iPhone 11 Pro</strong> ↔ <strong>iPhone 11 Pro Max</strong>) so
+                      customers can tap any model chip right on the Product Page to switch instantly.
+                      Linking works 2-way automatically.
+                    </p>
+                  </div>
+                  {selectedLinkedProducts.length > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-[#1D4ED8] text-[11px] font-bold">
+                      {selectedLinkedProducts.length} linked
+                    </span>
+                  )}
+                </div>
+
+                {/* Live Mini Preview of Chips */}
+                <div className="rounded-xl bg-[#F4F8FF]/80 border border-blue-100 p-3.5 space-y-2">
+                  <p className="text-[11px] font-bold text-slate-600">
+                    {prodVariantGroupTitle.trim() || 'Choose Model'} (Live Storefront Preview)
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-bold shadow-xs">
+                      <Check className="w-3 h-3" />
+                      <span>{currentSuggestedChip}</span>
+                    </span>
+                    {selectedLinkedProducts.map((sp) => (
+                      <span
+                        key={`preview-chip-${sp.id}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-xs font-semibold"
+                      >
+                        <span>{suggestVariantChipLabel(sp)}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleLinkedProduct(sp.id)}
+                          aria-label={`Unlink ${sp.name}`}
+                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                    {selectedLinkedProducts.length === 0 && (
+                      <span className="text-[11px] text-slate-400 italic">
+                        {disableAutoVariantLinks
+                          ? 'Pick products below to show clickable model chips'
+                          : 'Auto-links matching models of the same brand & part type, or tick specific products below'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Chip Label & Group Heading Inputs */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Short Chip Label for This Product
+                    </label>
+                    <input
+                      type="text"
+                      value={prodVariantLabel}
+                      onChange={(e) => setProdVariantLabel(e.target.value)}
+                      placeholder={`Auto: ${currentSuggestedChip}`}
+                      maxLength={32}
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Switcher Heading (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={prodVariantGroupTitle}
+                      onChange={(e) => setProdVariantGroupTitle(e.target.value)}
+                      placeholder="e.g. Choose Phone Model"
+                      maxLength={40}
+                      className="w-full h-10 px-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    />
+                  </div>
+                </div>
+
+                {/* Search & Tick Sibling Products */}
+                <div className="space-y-2.5">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={linkPickerQuery}
+                      onChange={(e) => setLinkPickerQuery(e.target.value)}
+                      placeholder="Search sibling models to link (e.g. iPhone 11 Pro, Hot 9, A12)..."
+                      className="w-full h-10 pl-9 pr-8 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                    />
+                    {linkPickerQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setLinkPickerQuery('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+                    {candidatePool.slice(0, 30).map((cand) => {
+                      const isChecked = linkedProductIds.includes(cand.id);
+                      const chipLbl = suggestVariantChipLabel(cand);
+                      return (
+                        <button
+                          key={`link-cand-${cand.id}`}
+                          type="button"
+                          onClick={() => toggleLinkedProduct(cand.id)}
+                          className={`w-full px-3 py-2.5 flex items-center gap-3 text-left transition-colors cursor-pointer ${
+                            isChecked ? 'bg-blue-50/75' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                              isChecked
+                                ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                                : 'bg-white border-slate-300'
+                            }`}
+                          >
+                            {isChecked && <Check className="w-3.5 h-3.5" />}
+                          </span>
+                          <div className="w-9 h-9 rounded-lg overflow-hidden bg-slate-100 shrink-0">
+                            <ResilientImage
+                              src={cand.image}
+                              alt={cand.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-900 truncate">{cand.name}</p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              Chip: <strong className="text-[#1D4ED8]">{chipLbl}</strong> ·{' '}
+                              {formatFCFA(cand.price, fcfaRate)}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {candidatePool.length === 0 && (
+                      <p className="px-4 py-5 text-center text-xs text-slate-400">
+                        No matching products found.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Auto-Link Fallback Toggle */}
+                <label className="flex items-center gap-2.5 text-xs text-slate-600 cursor-pointer select-none pt-1">
+                  <input
+                    type="checkbox"
+                    checked={!disableAutoVariantLinks}
+                    onChange={(e) => setDisableAutoVariantLinks(!e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-[#1D4ED8] focus:ring-[#1D4ED8]"
+                  />
+                  <span>
+                    Automatically show matching sibling models (same brand &amp; part type) when no
+                    manual links are ticked
+                  </span>
+                </label>
+              </div>
+            );
+          })()}
 
           {/* Inline Validation / Upload Feedback Right Above Save */}
           {formError && (

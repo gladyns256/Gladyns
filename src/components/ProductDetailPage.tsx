@@ -49,6 +49,7 @@ import { copyTextToClipboard, getShareableStorefrontUrl } from '../utils/urlRout
 import { formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
 import { useLanguage } from '../utils/i18n';
 import { ANALYTICS_UPDATED_EVENT, getProductViewCount } from '../utils/storeAnalytics';
+import { resolveProductVariantChips } from '../utils/productVariants';
 
 interface ProductDetailPageProps {
   products?: Product[];
@@ -359,6 +360,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     }
     setShareMenuOpen((prev) => !prev);
   };
+
+  const variantGroup = useMemo(
+    () => resolveProductVariantChips(product, catalogProducts),
+    [product, catalogProducts]
+  );
 
   const relatedProducts = useMemo(() => {
     const prodCat = (product.category || '').trim().toLowerCase();
@@ -1248,6 +1254,64 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   </p>
                 )}
               </div>
+
+              {/* Clickable Linked Model / Variant Switcher Pills (e.g. iPhone 11 | iPhone 11 Pro | iPhone 11 Pro Max) */}
+              {variantGroup && variantGroup.chips.length > 1 && (
+                <div className="px-5 py-4 sm:px-7 border-b border-blue-100/80 bg-[#F8FAFF]/60 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                      <span>{variantGroup.title}</span>
+                    </p>
+                    <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                      {variantGroup.chips.length} models
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {variantGroup.chips.map((chip) => {
+                      const href = `/product/${encodeURIComponent(chip.product.id)}`;
+                      return (
+                        <a
+                          key={`variant-chip-${chip.product.id}`}
+                          href={href}
+                          onClick={(e) => {
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                            e.preventDefault();
+                            if (!chip.isCurrent) {
+                              onOpenProduct(chip.product);
+                            }
+                          }}
+                          aria-current={chip.isCurrent ? 'page' : undefined}
+                          title={`${chip.product.name} — ${formatFCFA(chip.product.price, fcfaRate)}`}
+                          className={`group inline-flex flex-col items-start px-3 py-2 rounded-xl border text-left transition-all duration-150 ${
+                            chip.isCurrent
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white shadow-[0_10px_22px_-10px_rgba(29,78,216,0.7)] ring-2 ring-[#1D4ED8]/20'
+                              : chip.inStock
+                                ? 'bg-white border-slate-200 hover:border-[#1D4ED8] hover:bg-blue-50/50 text-slate-900 shadow-2xs'
+                                : 'bg-slate-50 border-slate-200/80 text-slate-400 hover:border-slate-300'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1 text-xs font-extrabold leading-tight">
+                            {chip.isCurrent && <Check className="w-3 h-3 shrink-0" />}
+                            <span>{chip.label}</span>
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold tabular-nums mt-0.5 ${
+                              chip.isCurrent
+                                ? 'text-blue-100'
+                                : chip.inStock
+                                  ? 'text-[#1D4ED8]'
+                                  : 'text-rose-500'
+                            }`}
+                          >
+                            {chip.inStock ? formatFCFA(chip.product.price, fcfaRate) : 'Sold out'}
+                          </span>
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Action Controls & Guarantees */}
               <div className="p-5 sm:p-7 space-y-3.5">
