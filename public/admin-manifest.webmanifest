@@ -1,11 +1,15 @@
 {
-  "id": "/admin?app=gladyns-admin",
+  "id": "/admin",
   "name": "Gladyns Admin",
   "short_name": "Gladyns Admin",
   "description": "Gladyns Marketplace Admin Operations Console — live orders, inventory, products, and push notifications.",
-  "start_url": "/admin?source=pwa",
+  "start_url": "/admin",
   "scope": "/admin",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
   "background_color": "#0F172A",
   "theme_color": "#0F172A",
   "orientation": "portrait-primary",

@@ -1,11 +1,15 @@
 {
-  "id": "/?app=gladyns-storefront",
+  "id": "/",
   "name": "Gladyns Marketplace",
   "short_name": "Gladyns",
   "description": "Verified official tech, audio, smartphones, watches & lifestyle marketplace in Abidjan.",
-  "start_url": "/?source=pwa",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
   "background_color": "#ffffff",
   "theme_color": "#1D4ED8",
   "orientation": "portrait-primary",
