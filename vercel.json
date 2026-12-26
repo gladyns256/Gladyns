@@ -47,9 +47,57 @@
       "headers": [
         { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
       ]
+    },
+    {
+      "source": "/hq-admin-manifest.webmanifest",
+      "headers": [
+        { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }
+      ]
     }
   ],
   "rewrites": [
+    {
+      "source": "/admin-manifest.webmanifest",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/hq-admin-manifest.webmanifest"
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/hq-admin-manifest.webmanifest"
+    },
+    {
+      "source": "/sw.js",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/admin-sw.js"
+    },
+    {
+      "source": "/robots.txt",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api/(.*)",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|hq-admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt).*)",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/admin.html"
+    },
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/api/sitemap", "destination": "/api/sitemap" },
     { "source": "/feed/google-merchant.xml", "destination": "/api/index" },

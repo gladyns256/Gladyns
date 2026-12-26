@@ -21,6 +21,7 @@ import { ResilientImage } from '../components/ResilientImage';
 import { CustomSelect } from '../components/CustomSelect';
 import { CURATED_STUDIO_IMAGES } from './AdminProductsWorkspace';
 import { uploadImageFileToCloudinary } from '../utils/cloudinaryMedia';
+import { getStorefrontBaseUrl } from '../utils/urlRouting';
 
 interface AdminHeroAdsWorkspaceProps {
   heroAds: HeroAdItem[];
@@ -169,7 +170,7 @@ export const AdminHeroAdsWorkspace: React.FC<AdminHeroAdsWorkspaceProps> = ({
             <span>{bannerMsg}</span>
           </div>
           <a
-            href="/"
+            href={getStorefrontBaseUrl()}
             className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
           >
             <span>Preview on Home</span>

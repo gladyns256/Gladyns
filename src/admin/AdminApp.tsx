@@ -115,7 +115,7 @@ import { AdminBrandsWorkspace } from './AdminBrandsWorkspace';
 import { AdminCategoriesWorkspace } from './AdminCategoriesWorkspace';
 import { AdminStockWorkspace } from './AdminStockWorkspace';
 import { AdminCustomersWorkspace, WhatsAppIcon } from './AdminCustomersWorkspace';
-import { copyTextToClipboard, parseAdminUrl, syncAdminHistory } from '../utils/urlRouting';
+import { copyTextToClipboard, getStorefrontBaseUrl, parseAdminUrl, syncAdminHistory } from '../utils/urlRouting';
 import {
   CLOUD_SYNC_ERROR_EVENT,
   CLOUD_SYNC_UPDATED_EVENT,
@@ -2471,7 +2471,7 @@ export const AdminApp: React.FC = () => {
           <LanguageToggle compact={isCompact} />
         </div>
         <a
-          href="/"
+          href={getStorefrontBaseUrl()}
           title="Back to Storefront"
           className={`w-full flex items-center rounded-xl text-slate-600 hover:text-[#1D4ED8] hover:bg-slate-100/80 transition-colors ${
             isCompact ? 'justify-center h-10' : 'justify-between gap-2 px-3 h-10 text-xs font-semibold'
@@ -2829,7 +2829,7 @@ export const AdminApp: React.FC = () => {
                   </button>
 
                   <a
-                    href="/"
+                    href={getStorefrontBaseUrl()}
                     className="w-full px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-[#F4F8FF] hover:text-[#1D4ED8] flex items-center gap-2.5"
                   >
                     <Store className="w-4 h-4 text-slate-500" />

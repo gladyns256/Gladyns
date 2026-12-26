@@ -403,6 +403,35 @@ export interface AdminRouteState {
   customerId?: string | null;
 }
 
+/**
+ * Returns true when the Admin Portal is served from its dedicated private subdomain/domain
+ * (e.g. https://hq.gladyns.store) rather than under /admin on the public storefront.
+ */
+export function isDedicatedAdminHost(hostnameOverride?: string): boolean {
+  const host = (
+    hostnameOverride !== undefined
+      ? hostnameOverride
+      : typeof window !== 'undefined'
+        ? window.location.hostname
+        : ''
+  )
+    .trim()
+    .toLowerCase();
+  if (!host || host === 'localhost' || host === '127.0.0.1') return false;
+  return host === 'hq.gladyns.store' || /^(hq|admin|ops|portal|console)\./i.test(host);
+}
+
+/**
+ * Returns the public storefront URL so "Visit Storefront" / "Back to Storefront" links
+ * inside Admin always jump to https://gladyns.store/ when running on hq.gladyns.store.
+ */
+export function getStorefrontBaseUrl(): string {
+  if (isDedicatedAdminHost()) {
+    return 'https://gladyns.store/';
+  }
+  return '/';
+}
+
 export function parseAdminUrl(
   search: string,
   validTabs: ReadonlySet<string>,
@@ -421,18 +450,20 @@ export function parseAdminUrl(
   let orderId = params.get('order')?.trim() || null;
   let customerId = params.get('customer')?.trim() || null;
 
-  // Support clean /admin/<tab>/<id> paths as well as /admin?tab=...
+  // Support BOTH /admin/<tab>/<id> (shared domain) AND /<tab>/<id> (dedicated hq.gladyns.store domain)
   const segments = pathname.split('/').filter(Boolean).map(safeDecodeSegment);
-  if (segments[0]?.toLowerCase() === 'admin' && segments[1]) {
-    const pathTab = segments[1].toLowerCase();
+  const startIdx = segments[0]?.toLowerCase() === 'admin' ? 1 : isDedicatedAdminHost() ? 0 : -1;
+  if (startIdx >= 0 && segments[startIdx]) {
+    const pathTab = segments[startIdx].toLowerCase();
     if (!tab && validTabs.has(pathTab)) {
       tab = pathTab;
     }
-    if (segments[2]) {
+    const idSeg = segments[startIdx + 1];
+    if (idSeg) {
       if ((tab === 'orders' || tab === 'receipts') && !orderId) {
-        orderId = segments[2];
+        orderId = idSeg;
       } else if (tab === 'customers' && !customerId) {
-        customerId = segments[2];
+        customerId = idSeg;
       }
     }
   }
@@ -445,6 +476,17 @@ export function parseAdminUrl(
 }
 
 export function buildAdminPath(route: AdminRouteState): string {
+  if (isDedicatedAdminHost()) {
+    if (!route.tab || route.tab === 'overview') return '/';
+    if ((route.tab === 'orders' || route.tab === 'receipts') && route.orderId) {
+      return `/${encodeURIComponent(route.tab)}/${encodeURIComponent(route.orderId)}`;
+    }
+    if (route.tab === 'customers' && route.customerId) {
+      return `/customers/${encodeURIComponent(route.customerId)}`;
+    }
+    return `/${encodeURIComponent(route.tab)}`;
+  }
+
   const basePath =
     typeof window !== 'undefined' && window.location.pathname === '/admin.html'
       ? '/admin.html'

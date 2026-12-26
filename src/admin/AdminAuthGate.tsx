@@ -30,6 +30,7 @@ import {
 } from '../utils/adminAuth';
 import { LanguageToggle } from '../utils/i18n';
 import { PwaInstallButton } from '../components/PwaInstallPrompt';
+import { getStorefrontBaseUrl } from '../utils/urlRouting';
 
 interface AdminAuthGateProps {
   storeName: string;
@@ -278,7 +279,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       {/* Top Minimal Navigation Bar */}
       <header className="w-full max-w-5xl mx-auto px-5 py-5 flex items-center justify-between gap-4">
         <a
-          href="/"
+          href={getStorefrontBaseUrl()}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#1D4ED8] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

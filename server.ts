@@ -806,6 +806,37 @@ function appendAdminLoginRecord(
     defaultJsonParser(req, res, next);
   });
 
+  // Optional firewall: when BLOCK_PUBLIC_ADMIN=true is enabled in Vercel, reject /api/admin/*
+  // on the public storefront host (gladyns.store) while allowing hq.gladyns.store & localhost.
+  function getRequestHostName(req: Request): string {
+    const fwd =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : '';
+    const raw = (fwd || String(req.headers.host || '')).trim().toLowerCase();
+    return raw.split(':')[0];
+  }
+
+  function isDedicatedAdminHostRequest(req: Request): boolean {
+    const host = getRequestHostName(req);
+    const configuredAdminHost = (process.env.ADMIN_PORTAL_HOST || 'hq.gladyns.store')
+      .trim()
+      .toLowerCase();
+    return Boolean(host && (host === configuredAdminHost || host === 'hq.gladyns.store'));
+  }
+
+  app.use('/api/admin', (req, res, next) => {
+    if (String(process.env.BLOCK_PUBLIC_ADMIN || '').toLowerCase() === 'true') {
+      const host = getRequestHostName(req);
+      const isLocal = host === 'localhost' || host === '127.0.0.1';
+      if (!isLocal && !isDedicatedAdminHostRequest(req)) {
+        res.status(404).json({ error: 'Not found.' });
+        return;
+      }
+    }
+    next();
+  });
+
   // Basic hardening headers for API routes (iframe-friendly — never sets X-Frame-Options)
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -3861,6 +3892,11 @@ function appendAdminLoginRecord(
   }
 
   app.get('/robots.txt', (req, res) => {
+    if (isDedicatedAdminHostRequest(req)) {
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
+      return;
+    }
     const baseUrl = resolveBaseUrl(req);
     const body = [
       '# Gladyns Marketplace — Search Engine & AI Discovery Policy',
