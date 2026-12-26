@@ -15,10 +15,28 @@
     />
     <meta name="author" content="Gladyns Marketplace" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href="https://gladyns.store/" />
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
     <link rel="alternate" type="text/plain" title="LLMs Directory" href="/llms.txt" />
     <link rel="alternate" type="text/plain" title="LLMs Full Product Catalog" href="/llms-full.txt" />
     <link rel="alternate" type="application/json" title="AI Store Product Catalog" href="/api/ai-catalog.json" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Store",
+        "name": "Gladyns Marketplace",
+        "url": "https://gladyns.store/",
+        "description": "Official tech, phone spare parts, laptops, audio, and electronics marketplace in Abidjan, Côte d'Ivoire.",
+        "telephone": "+2250500619923",
+        "priceRange": "FCFA (XOF)",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Boulevard François Mitterrand, Riviera Palmeraie",
+          "addressLocality": "Abidjan",
+          "addressCountry": "CI"
+        }
+      }
+    </script>
 
     <!-- Open Graph (WhatsApp, Facebook, LinkedIn link previews) -->
     <meta property="og:site_name" content="Gladyns Marketplace" />
@@ -63,6 +81,23 @@
   </head>
   <body class="bg-white text-slate-900 antialiased selection:bg-[#1D4ED8] selection:text-white">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:960px;margin:24px auto;padding:16px;font-family:system-ui,sans-serif">
+        <h1>Gladyns Marketplace — Electronics, Phone Spare Parts &amp; Tech Store in Abidjan</h1>
+        <p>Shop authentic laptops, smartphones, replacement screens, batteries, studio audio, and accessories in Abidjan, Côte d'Ivoire with Wave, Orange Money, MTN MoMo &amp; Cash on Delivery.</p>
+        <nav>
+          <a href="https://gladyns.store/all-products">All Products Directory</a> ·
+          <a href="https://gladyns.store/hot-deals">Hot Deals</a> ·
+          <a href="https://gladyns.store/new-arrivals">New Arrivals</a> ·
+          <a href="https://gladyns.store/categories">Categories</a> ·
+          <a href="https://gladyns.store/brands">Official Brands</a> ·
+          <a href="https://gladyns.store/location">Abidjan Showrooms</a> ·
+          <a href="https://gladyns.store/about">About Us</a> ·
+          <a href="https://gladyns.store/refund-policy">Refund &amp; Warranty Policy</a> ·
+          <a href="https://gladyns.store/terms">Terms &amp; Conditions</a>
+        </nav>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

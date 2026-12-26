@@ -3801,6 +3801,8 @@ function appendAdminLoginRecord(
       brand: string;
       category: string;
       categoryName: string;
+      subCategory: string;
+      subCategoryName: string;
       priceBase: number;
       priceXof: number;
       priceFormatted: string;
@@ -3848,6 +3850,8 @@ function appendAdminLoginRecord(
         brand: String(merged.brand || 'Official Brand').trim(),
         category: String(merged.category || 'general').trim(),
         categoryName: String(merged.categoryName || merged.category || 'General').trim(),
+        subCategory: String(merged.subCategory || '').trim(),
+        subCategoryName: String(merged.subCategoryName || '').trim(),
         priceBase,
         priceXof,
         priceFormatted: formatServerFcfa(priceBase, fcfaRate),
@@ -4042,6 +4046,37 @@ function appendAdminLoginRecord(
       { loc: `${snap.baseUrl}/refund-policy`, priority: '0.4', changefreq: 'yearly' },
     ];
 
+    // Only include populated categories, subcategories, and brands in sitemap.xml
+    // so Googlebot focuses crawl budget on pages with real inventory instead of 0-product pages.
+    const populatedCatSlugs = new Set(
+      snap.liveProducts.map((p) => p.category.toLowerCase()).filter(Boolean)
+    );
+    const populatedSubKeys = new Set<string>();
+    const populatedBrandNames = new Set<string>();
+    for (const p of snap.liveProducts) {
+      if (p.brand && !/^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand)) {
+        populatedBrandNames.add(p.brand.toLowerCase());
+      }
+      if (p.category && p.subCategory) {
+        populatedSubKeys.add(`${p.category.toLowerCase()}::${p.subCategory.toLowerCase()}`);
+      }
+      if (p.category && p.subCategoryName) {
+        populatedSubKeys.add(`${p.category.toLowerCase()}::${p.subCategoryName.toLowerCase()}`);
+      }
+    }
+
+    const activeCategories = snap.liveCategories.filter((c) =>
+      populatedCatSlugs.has(c.slug.toLowerCase())
+    );
+    const activeSubCategories = snap.liveSubCategories.filter(
+      (sc) =>
+        populatedSubKeys.has(`${sc.categorySlug.toLowerCase()}::${sc.slug.toLowerCase()}`) ||
+        populatedSubKeys.has(`${sc.categorySlug.toLowerCase()}::${sc.name.toLowerCase()}`)
+    );
+    const activeBrands = snap.liveBrands.filter((b) =>
+      populatedBrandNames.has(b.name.toLowerCase())
+    );
+
     const urlBlocks: string[] = [
       ...staticEntries.map(
         (u) =>
@@ -4052,7 +4087,7 @@ function appendAdminLoginRecord(
           `    <priority>${u.priority}</priority>\n` +
           `  </url>`
       ),
-      ...snap.liveCategories.map(
+      ...activeCategories.map(
         (c) =>
           `  <url>\n` +
           `    <loc>${escapeXml(c.url)}</loc>\n` +
@@ -4065,7 +4100,7 @@ function appendAdminLoginRecord(
           `    </image:image>\n` +
           `  </url>`
       ),
-      ...snap.liveSubCategories.map(
+      ...activeSubCategories.map(
         (sc) =>
           `  <url>\n` +
           `    <loc>${escapeXml(sc.url)}</loc>\n` +
@@ -4078,7 +4113,7 @@ function appendAdminLoginRecord(
           `    </image:image>\n` +
           `  </url>`
       ),
-      ...snap.liveBrands.map(
+      ...activeBrands.map(
         (b) =>
           `  <url>\n` +
           `    <loc>${escapeXml(b.url)}</loc>\n` +
@@ -5421,9 +5456,57 @@ ${itemsXml}
             : [{ '@type': 'ListItem', position: 2, name: cleanProductLabel, item: canonicalUrl }]),
         ],
       };
+      const relatedProds = allCatalog
+        .filter((p) => {
+          const pid = String(p.id || '');
+          if (!pid || pid === prodId) return false;
+          return (
+            (prodCatSlug && String(p.category || '').toLowerCase() === prodCatSlug.toLowerCase()) ||
+            (prodBrand && String(p.brand || '').toLowerCase() === prodBrand.toLowerCase())
+          );
+        })
+        .slice(0, 10);
+      const relatedLinksHtml = relatedProds
+        .map((rp) => {
+          const rid = String(rp.id || '');
+          const rTitle = formatCleanProductTitle(
+            /^(no brand|unbranded|generic|none|n\/a)$/i.test(String(rp.brand || '').trim())
+              ? ''
+              : String(rp.brand || '').trim(),
+            String(rp.name || 'Product')
+          );
+          const rPrice = formatServerFcfa(Number(rp.price) || 0, fcfaRate);
+          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(rid)}">${escapeHtmlAttr(rTitle)} — ${escapeHtmlAttr(rPrice)}</a></li>`;
+        })
+        .join('');
+
+      const faqSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: [
+          {
+            '@type': 'Question',
+            name: `How fast is delivery for ${cleanProductLabel} in ${city}?`,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: `${storeName} offers same-day express delivery across ${city} (Cocody, Marcory, Plateau, Treichville, Yopougon, Bingerville) and nationwide shipping.`,
+            },
+          },
+          {
+            '@type': 'Question',
+            name: `What payment methods are accepted for ${cleanProductLabel}?`,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: `Pay with Cash on Delivery (FCFA), Wave, Orange Money, MTN MoMo, or Visa/Mastercard.`,
+            },
+          },
+        ],
+      };
+
       extraJsonLd =
         `\n    <script type="application/ld+json">${JSON.stringify(productSchema).replace(/</g, '\\u003c')}</script>` +
-        `\n    <script type="application/ld+json">${JSON.stringify(breadcrumbSchema).replace(/</g, '\\u003c')}</script>`;
+        `\n    <script type="application/ld+json">${JSON.stringify(breadcrumbSchema).replace(/</g, '\\u003c')}</script>` +
+        `\n    <script type="application/ld+json">${JSON.stringify(faqSchema).replace(/</g, '\\u003c')}</script>`;
 
       const specRows = Array.isArray(prod.specs)
         ? (prod.specs as Array<{ label?: string; value?: string }>)
@@ -5436,11 +5519,17 @@ ${itemsXml}
             .join('')
         : '';
       bodyDetailsHtml = `
-    <p><strong>Price:</strong> ${escapeHtmlAttr(fcfaStr)} · ${prodInStock ? 'In Stock' : 'Out of Stock'}</p>
-    ${specRows ? `<ul>${specRows}</ul>` : ''}
+    <p><strong>Price:</strong> ${escapeHtmlAttr(fcfaStr)} · ${prodInStock ? 'In Stock' : 'Out of Stock'} · SKU: ${escapeHtmlAttr(prodSku)}</p>
+    <p>Available in ${escapeHtmlAttr(city)} with same-day delivery, Wave, Orange Money, MTN MoMo, and Cash on Delivery.</p>
+    ${specRows ? `<h2>Specifications</h2><ul>${specRows}</ul>` : ''}
+    ${relatedLinksHtml ? `<h2>Related Products</h2><ul>${relatedLinksHtml}</ul>` : ''}
     <nav><a href="${escapeHtmlAttr(baseUrl)}/">Home</a> · ${
       prodCatSlug
         ? `<a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(prodCatSlug)}">${escapeHtmlAttr(prodCatName)}</a> · `
+        : ''
+    }${
+      prodBrand
+        ? `<a href="${escapeHtmlAttr(baseUrl)}/brand/${encodeURIComponent(prodBrand)}">${escapeHtmlAttr(prodBrand)} Store</a> · `
         : ''
     }<a href="${escapeHtmlAttr(baseUrl)}/all-products">All Products</a></nav>`;
     } else if (requestedBrand) {
@@ -5517,26 +5606,58 @@ ${itemsXml}
     } else if (first === 'new-arrivals' || params.get('view') === 'new-arrivals') {
       title = `New Arrivals — ${storeName}`;
       description = `Discover the newest factory-sealed laptops, audio, wearables, and smart home releases on ${storeName}.`;
+    } else if (first === 'for-you' || params.get('view') === 'for-you') {
+      title = `Explore Storefront Catalog (For You) — ${storeName}`;
+      description = `Browse curated electronics, phone spare parts, laptops, and accessories tailored for shoppers in ${city} on ${storeName}.`;
+    } else if (first === 'categories' || params.get('view') === 'categories') {
+      title = `Shop All Categories — ${storeName}`;
+      description = `Explore every product category on ${storeName} in ${city}: phone screens, batteries, laptops, audio, TV parts, smartwatches, and accessories.`;
+    } else if (first === 'brands' || params.get('view') === 'brands') {
+      title = `Official Verified Brands — ${storeName}`;
+      description = `Shop authentic global brands on ${storeName} in ${city} including Apple, Samsung, Oraimo, HP, JBL, Sony, Dell, Lenovo, and more.`;
     } else if (first === 'location' || params.get('view') === 'location') {
       title = `Our Locations & Pickup Hubs in ${city} — ${storeName}`;
       description = `Visit ${storeName} Cocody Riviera Flagship or Marcory Zone 4 Express Hub in ${city}.`;
     } else if (first === 'about' || params.get('view') === 'about') {
       title = `About ${storeName}`;
-      description = `Learn about ${storeName}, our 12 verified global brands, official warranty coverage, and fast delivery across ${city}.`;
+      description = `Learn about ${storeName}, our verified global brands, official warranty coverage, and fast delivery across ${city}.`;
+    } else if (first === 'refund-policy' || params.get('view') === 'refund-policy') {
+      title = `Refund, Return & Warranty Policy — ${storeName}`;
+      description = `Transparent return, exchange, and official brand warranty protection on every order placed at ${storeName} in ${city}.`;
+    } else if (first === 'terms' || params.get('view') === 'terms') {
+      title = `Terms & Conditions — ${storeName}`;
+      description = `Official marketplace Terms & Conditions covering authentic hardware, pricing in FCFA, delivery, payments, returns, and warranties on ${storeName}.`;
     }
 
     if (!bodyDetailsHtml) {
-      const matchedItems = requestedCategory
-        ? allCatalog.filter(
-            (p) => String(p.category || '').toLowerCase() === requestedCategory.toLowerCase()
-          )
-        : requestedBrand
-          ? allCatalog.filter(
-              (p) => String(p.brand || '').toLowerCase() === requestedBrand.toLowerCase()
-            )
-          : allCatalog;
+      let matchedItems = allCatalog;
+      if (requestedCategory) {
+        const catLower = requestedCategory.toLowerCase();
+        const subLower = requestedSubCategory.toLowerCase();
+        matchedItems = allCatalog.filter((p) => {
+          if (String(p.category || '').toLowerCase() !== catLower) return false;
+          if (subLower && subLower !== 'all') {
+            const pSub = String(p.subCategory || '').toLowerCase();
+            const pSubName = String(p.subCategoryName || '').toLowerCase();
+            return pSub === subLower || pSubName === subLower;
+          }
+          return true;
+        });
+      } else if (requestedBrand) {
+        matchedItems = allCatalog.filter(
+          (p) => String(p.brand || '').toLowerCase() === requestedBrand.toLowerCase()
+        );
+      } else if (first === 'hot-deals') {
+        matchedItems = allCatalog.filter(
+          (p) => Boolean(p.isHotDeal) || String(p.allocation || '') === 'hot_deal' || (Number(p.discountPercent) || 0) > 0
+        );
+      } else if (first === 'new-arrivals') {
+        matchedItems = allCatalog.filter(
+          (p) => Boolean(p.isNewArrival) || String(p.allocation || '') === 'new_arrival'
+        );
+      }
       const itemLinks = matchedItems
-        .slice(0, 30)
+        .slice(0, 40)
         .map((p) => {
           const pid = String(p.id || '');
           const pname = String(p.name || 'Product');
@@ -5544,9 +5665,29 @@ ${itemsXml}
           return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(pid)}">${escapeHtmlAttr(pname)} — ${escapeHtmlAttr(pfcfa)}</a></li>`;
         })
         .join('');
+      const categoryLinks =
+        first === 'categories'
+          ? (live.categories.length > 0 ? live.categories : CATEGORIES)
+              .map(
+                (c) =>
+                  `<li><a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(String(c.slug || ''))}">${escapeHtmlAttr(String(c.name || c.slug || ''))}</a></li>`
+              )
+              .join('')
+          : '';
+      const brandLinks =
+        first === 'brands'
+          ? (live.brands.length > 0 ? live.brands : BRANDS)
+              .map(
+                (b) =>
+                  `<li><a href="${escapeHtmlAttr(baseUrl)}/brand/${encodeURIComponent(String(b.name || ''))}">${escapeHtmlAttr(String(b.name || ''))} Official Store</a></li>`
+              )
+              .join('')
+          : '';
       bodyDetailsHtml = `
     <nav><a href="${escapeHtmlAttr(baseUrl)}/">Home</a> · <a href="${escapeHtmlAttr(baseUrl)}/all-products">All Products</a> · <a href="${escapeHtmlAttr(baseUrl)}/categories">Categories</a> · <a href="${escapeHtmlAttr(baseUrl)}/brands">Brands</a> · <a href="${escapeHtmlAttr(baseUrl)}/hot-deals">Hot Deals</a> · <a href="${escapeHtmlAttr(baseUrl)}/new-arrivals">New Arrivals</a></nav>
-    ${itemLinks ? `<ul>${itemLinks}</ul>` : ''}`;
+    ${categoryLinks ? `<h2>Categories</h2><ul>${categoryLinks}</ul>` : ''}
+    ${brandLinks ? `<h2>Official Brands</h2><ul>${brandLinks}</ul>` : ''}
+    ${itemLinks ? `<h2>Products (${matchedItems.length})</h2><ul>${itemLinks}</ul>` : ''}`;
     }
 
     const extraProductTags =
