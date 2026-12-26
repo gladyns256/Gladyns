@@ -580,7 +580,7 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
                 : product.discountPercent
                   ? { text: `-${product.discountPercent}%`, cls: 'bg-[#DC2626] text-white' }
                   : product.isNewArrival
-                    ? { text: 'New', cls: 'bg-[#1D4ED8] text-white' }
+                    ? { text: 'New', cls: 'bg-[#16A34A] text-white' }
                     : null;
 
               return (
@@ -722,7 +722,7 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
                         -{product.discountPercent}%
                       </span>
                     ) : product.isNewArrival ? (
-                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#1D4ED8] text-white text-[10px] font-bold">
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#16A34A] text-white text-[10px] font-bold">
                         New
                       </span>
                     ) : null}

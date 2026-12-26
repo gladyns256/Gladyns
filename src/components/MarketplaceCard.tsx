@@ -116,7 +116,7 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
             <span>-{product.discountPercent}%</span>
           </span>
         ) : (
-          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs">
+          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#16A34A] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs">
             <Sparkles className="w-2.5 h-2.5 shrink-0" />
             <span>New</span>
           </span>
@@ -234,12 +234,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
             <span>{product.discountPercent ? `-${product.discountPercent}%` : 'Deal'}</span>
           </span>
         ) : product.allocation === 'new_arrival' || product.isNewArrival ? (
-          <span
-            style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
-            className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs ${
-              brandTheme ? '' : 'bg-[#1D4ED8]'
-            }`}
-          >
+          <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#16A34A] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs">
             <Sparkles className="w-2.5 h-2.5 shrink-0" />
             <span>New</span>
           </span>

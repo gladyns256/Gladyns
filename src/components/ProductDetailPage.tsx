@@ -517,7 +517,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           <span>Save {product.discountPercent}%</span>
         </span>
       ) : product.isNewArrival ? (
-        <span className="absolute top-4 left-4 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl shadow-md ring-1 ring-white/20">
+        <span className="absolute top-4 left-4 z-10 inline-flex items-center gap-1 bg-[#16A34A] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl shadow-md ring-1 ring-white/20">
           <Sparkles className="w-3.5 h-3.5 shrink-0" />
           <span>New Arrival</span>
         </span>

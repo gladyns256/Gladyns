@@ -571,7 +571,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                     : item.productBadge === 'new_arrival'
                       ? {
                           label: 'New',
-                          pillClass: 'bg-[#1D4ED8] text-white shadow-xs',
+                          pillClass: 'bg-[#16A34A] text-white shadow-xs',
                           cornerClass: 'bg-[#1D4ED8] text-white',
                           icon: Sparkles,
                         }

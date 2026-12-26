@@ -891,12 +891,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                               -{product.discountPercent}%
                             </span>
                           ) : product.isNewArrival ? (
-                            <span
-                              style={isBrandNative ? { backgroundColor: brandPalette.primaryHex } : undefined}
-                              className={`absolute top-2 left-2 z-10 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shadow-xs ${
-                                isBrandNative ? '' : 'bg-[#2563EB]'
-                              }`}
-                            >
+                            <span className="absolute top-2 left-2 z-10 bg-[#16A34A] text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shadow-xs">
                               New
                             </span>
                           ) : null}
@@ -1184,12 +1179,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                           -{product.discountPercent}%
                         </span>
                       ) : product.isNewArrival ? (
-                        <span
-                          style={isBrandNative ? { backgroundColor: brandPalette.primaryHex } : undefined}
-                          className={`absolute top-2.5 left-2.5 z-10 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs ${
-                            isBrandNative ? 'ring-1 ring-white/25' : 'bg-[#2563EB]'
-                          }`}
-                        >
+                        <span className="absolute top-2.5 left-2.5 z-10 bg-[#16A34A] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs ring-1 ring-white/25">
                           New
                         </span>
                       ) : null}

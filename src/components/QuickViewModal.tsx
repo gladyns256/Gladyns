@@ -121,7 +121,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
                   <span>-{product.discountPercent}%</span>
                 </span>
               ) : product.isNewArrival ? (
-                <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-1 rounded-lg shadow-xs">
+                <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 bg-[#16A34A] text-white text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-1 rounded-lg shadow-xs">
                   <Sparkles className="w-3 h-3 shrink-0" />
                   <span>New Arrival</span>
                 </span>

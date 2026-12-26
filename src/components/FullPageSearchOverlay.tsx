@@ -178,7 +178,7 @@ function getBadgeStyle(product: Product): { label: string; className: string; is
   if (product.isNewArrival) {
     return {
       label: 'New',
-      className: 'bg-[#1D4ED8] text-white',
+      className: 'bg-[#16A34A] text-white',
       isNew: true,
     };
   }
