@@ -1005,7 +1005,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                         className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ring-1 ${
                           isBlackFriday
                             ? 'bg-[#DC2626] text-white ring-red-400/50'
-                            : 'bg-[#2563EB] text-white ring-white/25'
+                            : 'bg-[#DC2626] text-white ring-red-300/40'
                         }`}
                       >
                         -{currentImageSlide.product.discountPercent}%

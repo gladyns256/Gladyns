@@ -2129,7 +2129,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                   />
                                   {prod.discountPercent ? (
-                                    <span className="absolute top-1.5 left-1.5 bg-[#1D4ED8] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded tabular-nums">
+                                    <span className="absolute top-1.5 left-1.5 bg-[#DC2626] text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded tabular-nums">
                                       -{prod.discountPercent}%
                                     </span>
                                   ) : null}

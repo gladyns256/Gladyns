@@ -115,8 +115,8 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
           <div className="space-y-3">
             {/* Main Aspect-Locked Product Image */}
             <div className="relative aspect-[4/3] sm:aspect-square w-full rounded-2xl bg-white ring-1 ring-blue-100/80 overflow-hidden shadow-xs">
-              {product.isHotDeal && product.discountPercent ? (
-                <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-1 rounded-lg shadow-xs tabular-nums">
+              {product.discountPercent ? (
+                <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 bg-[#DC2626] text-white text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-1 rounded-lg shadow-xs tabular-nums">
                   <Flame className="w-3 h-3 shrink-0" />
                   <span>-{product.discountPercent}%</span>
                 </span>

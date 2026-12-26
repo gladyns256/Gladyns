@@ -28,7 +28,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
   <article className="group bg-transparent flex flex-col justify-between transition-all duration-300 hover:-translate-y-1">
     <div>
       <div className="relative aspect-square rounded-2xl bg-[#F4F8FF]/60 overflow-hidden mb-3">
-        <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#1D4ED8] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums">
+        <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#DC2626] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums">
           <Flame className="w-2.5 h-2.5 shrink-0" />
           <span>{product.discountPercent ? `-${product.discountPercent}%` : 'Deal'}</span>
         </span>
@@ -110,10 +110,17 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
   <article className="group flex flex-col justify-between bg-transparent transition-all duration-300 hover:-translate-y-1">
     <div>
       <div className="relative aspect-square sm:aspect-[4/3] rounded-2xl bg-[#F4F8FF]/60 overflow-hidden mb-2.5 sm:mb-4">
-        <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs">
-          <Sparkles className="w-2.5 h-2.5 shrink-0" />
-          <span>New</span>
-        </span>
+        {product.discountPercent ? (
+          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#DC2626] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs tabular-nums">
+            <Flame className="w-2.5 h-2.5 shrink-0" />
+            <span>-{product.discountPercent}%</span>
+          </span>
+        ) : (
+          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-[9px] sm:text-[9.5px] leading-none font-extrabold tracking-wide uppercase px-1.5 py-1 sm:px-2 rounded-md shadow-xs">
+            <Sparkles className="w-2.5 h-2.5 shrink-0" />
+            <span>New</span>
+          </span>
+        )}
 
         <div className="absolute top-2 right-2 sm:top-3.5 sm:right-3.5 z-10 flex items-center gap-1.5">
           {onQuickView && (
@@ -221,13 +228,8 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
   >
     <div>
       <div className="relative aspect-square rounded-2xl overflow-hidden mb-3 bg-[#F4F8FF]/60">
-        {product.allocation === 'hot_deal' || product.isHotDeal ? (
-          <span
-            style={brandTheme ? { backgroundColor: brandTheme.primaryHex } : undefined}
-            className={`absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums ${
-              brandTheme ? '' : 'bg-[#2563EB]'
-            }`}
-          >
+        {product.discountPercent || product.allocation === 'hot_deal' || product.isHotDeal ? (
+          <span className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-0.5 bg-[#DC2626] text-white text-[9.5px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md shadow-xs tabular-nums">
             <Flame className="w-2.5 h-2.5 shrink-0" />
             <span>{product.discountPercent ? `-${product.discountPercent}%` : 'Deal'}</span>
           </span>

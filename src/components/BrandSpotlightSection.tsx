@@ -887,12 +887,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                           />
 
                           {product.discountPercent ? (
-                            <span
-                              style={isBrandNative ? { backgroundColor: brandPalette.primaryHex } : undefined}
-                              className={`absolute top-2 left-2 z-10 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-md tabular-nums shadow-xs ${
-                                isBrandNative ? '' : 'bg-[#1D4ED8]'
-                              }`}
-                            >
+                            <span className="absolute top-2 left-2 z-10 bg-[#DC2626] text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-md tabular-nums shadow-xs">
                               -{product.discountPercent}%
                             </span>
                           ) : product.isNewArrival ? (
@@ -1049,12 +1044,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
                           {product.discountPercent ? (
-                            <span
-                              style={isBrandNative ? { backgroundColor: brandPalette.primaryHex } : undefined}
-                              className={`absolute top-2.5 left-2.5 z-10 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md tabular-nums ${
-                                isBrandNative ? '' : 'bg-[#1D4ED8]'
-                              }`}
-                            >
+                            <span className="absolute top-2.5 left-2.5 z-10 bg-[#DC2626] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md tabular-nums shadow-xs">
                               -{product.discountPercent}%
                             </span>
                           ) : null}
@@ -1190,12 +1180,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       />
 
                       {product.discountPercent ? (
-                        <span
-                          style={isBrandNative ? { backgroundColor: brandPalette.primaryHex } : undefined}
-                          className={`absolute top-2.5 left-2.5 z-10 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md tabular-nums shadow-xs ${
-                            isBrandNative ? 'ring-1 ring-white/25' : 'bg-[#1D4ED8]'
-                          }`}
-                        >
+                        <span className="absolute top-2.5 left-2.5 z-10 bg-[#DC2626] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md tabular-nums shadow-xs ring-1 ring-white/25">
                           -{product.discountPercent}%
                         </span>
                       ) : product.isNewArrival ? (

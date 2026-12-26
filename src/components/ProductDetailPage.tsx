@@ -511,8 +511,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const renderPrimaryOverlayBadges = () => (
     <>
       {/* Top-left Status Badge */}
-      {product.isHotDeal && product.discountPercent ? (
-        <span className="absolute top-4 left-4 z-10 inline-flex items-center gap-1 bg-[#1D4ED8] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl tabular-nums shadow-md ring-1 ring-white/20">
+      {product.discountPercent ? (
+        <span className="absolute top-4 left-4 z-10 inline-flex items-center gap-1 bg-[#DC2626] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl tabular-nums shadow-md ring-1 ring-white/20">
           <Flame className="w-3.5 h-3.5 shrink-0" />
           <span>Save {product.discountPercent}%</span>
         </span>
@@ -1241,7 +1241,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     )}
                   </div>
                   {product.discountPercent && (
-                    <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-[#1D4ED8] text-white tabular-nums shadow-xs shrink-0">
+                    <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-[#DC2626] text-white tabular-nums shadow-xs shrink-0">
                       -{product.discountPercent}%
                     </span>
                   )}

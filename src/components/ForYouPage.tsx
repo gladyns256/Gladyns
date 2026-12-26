@@ -577,8 +577,8 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
               const isAvailable = product.inStock && product.stockCount > 0;
               const cornerTag = !isAvailable
                 ? { text: 'Sold Out', cls: 'bg-[#0B1F4D] text-white' }
-                : product.isHotDeal && product.discountPercent
-                  ? { text: `-${product.discountPercent}%`, cls: 'bg-[#E11D48] text-white' }
+                : product.discountPercent
+                  ? { text: `-${product.discountPercent}%`, cls: 'bg-[#DC2626] text-white' }
                   : product.isNewArrival
                     ? { text: 'New', cls: 'bg-[#1D4ED8] text-white' }
                     : null;
@@ -717,8 +717,8 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
                         !isAvailable ? 'opacity-65 grayscale-[25%]' : ''
                       }`}
                     />
-                    {product.isHotDeal && product.discountPercent ? (
-                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#E11D48] text-white text-[10px] font-bold tabular-nums">
+                    {product.discountPercent ? (
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#DC2626] text-white text-[10px] font-bold tabular-nums">
                         -{product.discountPercent}%
                       </span>
                     ) : product.isNewArrival ? (

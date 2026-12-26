@@ -208,8 +208,8 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
             >
               <div>
                 <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
-                  {product.isHotDeal && product.discountPercent && (
-                    <span className="absolute top-3 left-3 z-10 bg-[#E11D48] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-md tabular-nums">
+                  {product.discountPercent && (
+                    <span className="absolute top-3 left-3 z-10 bg-[#DC2626] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-md tabular-nums">
                       -{product.discountPercent}%
                     </span>
                   )}
