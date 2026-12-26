@@ -1,6 +1,13 @@
 import { CATEGORIES } from '../data/marketplace';
 import { AppView, BrandName, CategoryInfo, CategorySlug, Product, SiteSettings } from '../types/marketplace';
-import { formatFCFA, loadManagedCategories, toFCFA } from './marketplaceStorage';
+import {
+  formatFCFA,
+  formatPolicyDuration,
+  loadManagedCategories,
+  normalizePolicyUnit,
+  policyDurationToDays,
+  toFCFA,
+} from './marketplaceStorage';
 import { VIEW_PAGE_TITLES } from './urlRouting';
 import { resolveCloudinaryAsset } from './cloudinaryAssets';
 
@@ -158,7 +165,18 @@ export function syncStorefrontSeo({
     ogImage = toAbsoluteUrl(selectedProduct.image);
 
     const refundDays = siteSettings.refundPolicyDays ?? 14;
+    const refundUnit = normalizePolicyUnit(siteSettings.refundPolicyUnit, 'days');
+    const refundTotalDays = policyDurationToDays(refundDays, refundUnit);
     const warrantyMonths = siteSettings.warrantyMonths ?? 12;
+    const warrantyUnit = normalizePolicyUnit(siteSettings.warrantyUnit, 'months');
+    const refundHyphenLower = formatPolicyDuration(refundDays, refundUnit, {
+      hyphenated: true,
+      lowercase: true,
+    });
+    const warrantyHyphenLower = formatPolicyDuration(warrantyMonths, warrantyUnit, {
+      hyphenated: true,
+      lowercase: true,
+    });
     const deliveryXof = toFCFA(siteSettings.standardDeliveryFeeUsd ?? 12, fcfaRate);
     const freeOverXof = toFCFA(siteSettings.freeDeliveryThresholdUsd ?? 150, fcfaRate);
 
@@ -192,7 +210,7 @@ export function syncStorefrontSeo({
           '@type': 'MerchantReturnPolicy',
           applicableCountry: 'CI',
           returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
-          merchantReturnDays: refundDays,
+          merchantReturnDays: refundTotalDays,
           returnMethod: 'https://schema.org/ReturnInStore',
           returnFees: 'https://schema.org/FreeReturn',
         },
@@ -243,7 +261,7 @@ export function syncStorefrontSeo({
           name: `What warranty & return policy covers ${selectedProduct.name}? / Quelle garantie et retour ?`,
           acceptedAnswer: {
             '@type': 'Answer',
-            text: `Every unit on ${storeName} includes a ${warrantyMonths}-month official warranty and a ${refundDays}-day hassle-free exchange or refund guarantee. You can inspect packaging on delivery.`,
+            text: `Every unit on ${storeName} includes a ${warrantyHyphenLower} official warranty and a ${refundHyphenLower} hassle-free exchange or refund guarantee. You can inspect packaging on delivery.`,
           },
         },
         {

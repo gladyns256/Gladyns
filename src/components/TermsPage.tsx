@@ -18,7 +18,12 @@ import {
 } from 'lucide-react';
 import { AppView, Product, SiteSettings } from '../types/marketplace';
 import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
-import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
+import {
+  buildWhatsAppUrl,
+  formatFCFA,
+  formatPolicyDuration,
+  normalizePolicyUnit,
+} from '../utils/marketplaceStorage';
 
 const TERMS_HERO_IMAGES: HeroSlideImage[] = [
   { src: '/src/assets/images/hero_keyboard_mouse_1794782506971.jpg', alt: 'Gladyns Marketplace Customer Standards' },
@@ -64,7 +69,16 @@ export const TermsPage: React.FC<TermsPageProps> = ({
   const supportPhone = siteSettings !== undefined ? siteSettings.supportPhone : '+2250500619923';
   const whatsappPhone = siteSettings !== undefined ? siteSettings.whatsappPhone : '+2250500619923';
   const refundDays = siteSettings?.refundPolicyDays ?? 14;
+  const refundUnit = normalizePolicyUnit(siteSettings?.refundPolicyUnit, 'days');
   const warrantyMonths = siteSettings?.warrantyMonths ?? 12;
+  const warrantyUnit = normalizePolicyUnit(siteSettings?.warrantyUnit, 'months');
+  const refundHyphenTitle = formatPolicyDuration(refundDays, refundUnit, { hyphenated: true });
+  const refundTextLower = formatPolicyDuration(refundDays, refundUnit, { lowercase: true });
+  const warrantyHyphenLower = formatPolicyDuration(warrantyMonths, warrantyUnit, {
+    hyphenated: true,
+    lowercase: true,
+  });
+  const warrantyTextLower = formatPolicyDuration(warrantyMonths, warrantyUnit, { lowercase: true });
   const fcfaRate = siteSettings?.fcfaRate ?? 600;
   const freeThreshold = siteSettings?.freeDeliveryThresholdUsd ?? 150;
   const standardFee = siteSettings?.standardDeliveryFeeUsd ?? 12;
@@ -82,7 +96,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
       {
         icon: ShieldCheck,
         title: 'Factory-Sealed Authenticity',
-        desc: `Every product on ${storeName} is sourced from authorized brand partners with a ${warrantyMonths}-month warranty.`,
+        desc: `Every product on ${storeName} is sourced from authorized brand partners with a ${warrantyHyphenLower} warranty.`,
       },
       {
         icon: Banknote,
@@ -91,8 +105,8 @@ export const TermsPage: React.FC<TermsPageProps> = ({
       },
       {
         icon: RotateCcw,
-        title: `${refundDays}-Day Hassle-Free Returns`,
-        desc: `Inspect your order on arrival and return eligible unopened or defective hardware within ${refundDays} days.`,
+        title: `${refundHyphenTitle} Hassle-Free Returns`,
+        desc: `Inspect your order on arrival and return eligible unopened or defective hardware within ${refundTextLower}.`,
       },
       {
         icon: MapPin,
@@ -100,7 +114,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
         desc: 'Your device location is only requested when you explicitly click for directions on Our Location.',
       },
     ],
-    [storeName, warrantyMonths, refundDays]
+    [storeName, warrantyHyphenLower, refundHyphenTitle, refundTextLower]
   );
 
   const termsSections = useMemo<TermsSection[]>(() => {
@@ -171,10 +185,10 @@ export const TermsPage: React.FC<TermsPageProps> = ({
       {
         id: 'returns-refunds',
         number: '06',
-        title: `${refundDays}-Day Returns, Exchanges & Refunds`,
+        title: `${refundHyphenTitle} Returns, Exchanges & Refunds`,
         summary: 'Clear return windows, unopened condition guidelines, and refund timing.',
         paragraphs: [
-          `If you change your mind or receive an item with a manufacturing defect, you may request a return or exchange within ${refundDays} calendar days of delivery or in-store pickup.`,
+          `If you change your mind or receive an item with a manufacturing defect, you may request a return or exchange within ${refundTextLower} of delivery or in-store pickup.`,
           'Change-of-mind returns must be unused, factory-sealed in original retail packaging, and accompanied by all included cables, manuals, and proof of purchase. Opened items that are dead-on-arrival (DOA) or verified defective are eligible for immediate replacement or a full refund at no return fee.',
         ],
         keyPoints: [
@@ -187,9 +201,9 @@ export const TermsPage: React.FC<TermsPageProps> = ({
         id: 'warranty',
         number: '07',
         title: 'Official Manufacturer Warranties & Tech Bar Care',
-        summary: `Standard ${warrantyMonths}-month brand warranty and authorized local servicing.`,
+        summary: `Standard ${warrantyHyphenLower} brand warranty and authorized local servicing.`,
         paragraphs: [
-          `Every hardware product sold on ${storeName} carries the official manufacturer warranty (typically ${warrantyMonths} months from date of purchase, or longer where specified by the brand). Your ${storeName} order receipt serves as valid proof of purchase for warranty service.`,
+          `Every hardware product sold on ${storeName} carries the official manufacturer warranty (typically ${warrantyTextLower} from date of purchase, or longer where specified by the brand). Your ${storeName} order receipt serves as valid proof of purchase for warranty service.`,
           'Manufacturer warranties cover hardware defects in materials and workmanship, and do not cover accidental drops, liquid spills, unauthorized repairs, or normal battery wear.',
         ],
       },
@@ -235,8 +249,10 @@ export const TermsPage: React.FC<TermsPageProps> = ({
     standardFee,
     activePromo,
     hubsList,
-    refundDays,
-    warrantyMonths,
+    refundHyphenTitle,
+    refundTextLower,
+    warrantyHyphenLower,
+    warrantyTextLower,
   ]);
 
   const [searchQuery, setSearchQuery] = useState('');

@@ -46,7 +46,12 @@ import { VerifiedBadge } from './BrandMark';
 import { CatalogProductCard } from './MarketplaceCard';
 import { CustomSelect } from './CustomSelect';
 import { copyTextToClipboard, getShareableStorefrontUrl } from '../utils/urlRouting';
-import { formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
+import {
+  formatFCFA,
+  formatPolicyDuration,
+  isUnbrandedBrand,
+  normalizePolicyUnit,
+} from '../utils/marketplaceStorage';
 import { useLanguage } from '../utils/i18n';
 import { ANALYTICS_UPDATED_EVENT, getProductViewCount } from '../utils/storeAnalytics';
 import { resolveProductVariantChips } from '../utils/productVariants';
@@ -448,7 +453,19 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
   const bilingualFaqs = useMemo(() => {
     const refundDays = siteSettings?.refundPolicyDays ?? 14;
+    const refundUnit = normalizePolicyUnit(siteSettings?.refundPolicyUnit, 'days');
     const warrantyMonths = siteSettings?.warrantyMonths ?? 12;
+    const warrantyUnit = normalizePolicyUnit(siteSettings?.warrantyUnit, 'months');
+    const warrantyFr = formatPolicyDuration(warrantyMonths, warrantyUnit, { lang: 'fr' });
+    const refundFr = formatPolicyDuration(refundDays, refundUnit, { lang: 'fr' });
+    const warrantyEn = formatPolicyDuration(warrantyMonths, warrantyUnit, {
+      hyphenated: true,
+      lowercase: true,
+    });
+    const refundEn = formatPolicyDuration(refundDays, refundUnit, {
+      hyphenated: true,
+      lowercase: true,
+    });
     return [
       {
         q:
@@ -467,8 +484,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             : `What warranty & return policy covers this item?`,
         a:
           lang === 'fr'
-            ? `Produit 100% neuf avec garantie officielle de ${warrantyMonths} mois et échange/retour gratuit sous ${refundDays} jours. Vérifiez le colis à la livraison.`
-            : `Includes an official ${warrantyMonths}-month warranty and ${refundDays}-day return/exchange guarantee. Inspect packaging before completing Cash on Delivery.`,
+            ? `Produit 100% neuf avec garantie officielle de ${warrantyFr} et échange/retour gratuit sous ${refundFr}. Vérifiez le colis à la livraison.`
+            : `Includes an official ${warrantyEn} warranty and ${refundEn} return/exchange guarantee. Inspect packaging before completing Cash on Delivery.`,
       },
       {
         q:
@@ -481,7 +498,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             : `Yes! Pay Cash on Delivery (FCFA), or via Wave, Orange Money, MTN MoMo, and Visa/Mastercard at checkout.`,
       },
     ];
-  }, [lang, product.name, siteSettings?.refundPolicyDays, siteSettings?.warrantyMonths]);
+  }, [
+    lang,
+    product.name,
+    siteSettings?.refundPolicyDays,
+    siteSettings?.refundPolicyUnit,
+    siteSettings?.warrantyMonths,
+    siteSettings?.warrantyUnit,
+  ]);
 
   const handleSubmitReview = (e: React.FormEvent) => {
     e.preventDefault();

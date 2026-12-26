@@ -20,6 +20,7 @@ import {
 import { AppView, OrderRecord, Product, SiteSettings } from '../types/marketplace';
 import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
 import { CustomSelect } from './CustomSelect';
+import { formatPolicyDuration, normalizePolicyUnit } from '../utils/marketplaceStorage';
 
 const REFUND_HERO_IMAGES: HeroSlideImage[] = [
   { src: '/src/assets/images/cat_laptops_bento_1794953196110.jpg', alt: 'Gladyns Marketplace Return Protection' },
@@ -188,7 +189,13 @@ export const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({
   );
   const storeName = (siteSettings?.storeName || 'Gladyns Marketplace').trim() || 'Gladyns Marketplace';
   const refundDays = siteSettings?.refundPolicyDays ?? 14;
+  const refundUnit = normalizePolicyUnit(siteSettings?.refundPolicyUnit, 'days');
   const warrantyMonths = siteSettings?.warrantyMonths ?? 12;
+  const warrantyUnit = normalizePolicyUnit(siteSettings?.warrantyUnit, 'months');
+  const refundDisplay = formatPolicyDuration(refundDays, refundUnit);
+  const refundHyphen = formatPolicyDuration(refundDays, refundUnit, { hyphenated: true });
+  const warrantyShort = formatPolicyDuration(warrantyMonths, warrantyUnit, { short: true });
+  const warrantyHyphen = formatPolicyDuration(warrantyMonths, warrantyUnit, { hyphenated: true });
   const refundSummary = siteSettings?.refundPolicySummary || '';
   const hubsSummary =
     siteSettings?.showroomHubs && siteSettings.showroomHubs.length > 0
@@ -199,7 +206,7 @@ export const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({
   const refundMetrics = [
     {
       ...REFUND_METRICS_BASE[0],
-      value: `${refundDays} Days`,
+      value: refundDisplay,
     },
     {
       ...REFUND_METRICS_BASE[1],
@@ -208,7 +215,7 @@ export const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({
     },
     REFUND_METRICS_BASE[2],
     {
-      value: `${warrantyMonths} Mo`,
+      value: warrantyShort,
       label: 'Brand Warranty',
       detail: 'Official warranty & DOA protection',
     },
@@ -282,9 +289,9 @@ export const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-blue-200/90 mb-3">
                 <span>{storeName} Protection</span>
                 <span aria-hidden="true">·</span>
-                <span>{refundDays}-Day Guarantee</span>
+                <span>{refundHyphen} Guarantee</span>
                 <span aria-hidden="true">·</span>
-                <span>{warrantyMonths}-Month Warranty</span>
+                <span>{warrantyHyphen} Warranty</span>
               </div>
 
               <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.06] text-balance text-white">

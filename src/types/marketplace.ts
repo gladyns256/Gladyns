@@ -401,6 +401,8 @@ export interface SitePolicyClause {
   body: string;
 }
 
+export type PolicyDurationUnit = 'days' | 'weeks' | 'months';
+
 export interface SiteSettings {
   settingsVersion?: number;
   storeName: string;
@@ -427,7 +429,9 @@ export interface SiteSettings {
   locationSecondaryAddress: string;
   termsSummary: string;
   refundPolicyDays: number;
+  refundPolicyUnit?: PolicyDurationUnit;
   warrantyMonths: number;
+  warrantyUnit?: PolicyDurationUnit;
   refundPolicySummary: string;
   customContacts?: SiteContactItem[];
   showroomHubs?: SiteShowroomHub[];

@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  PolicyDurationUnit,
   SiteContactItem,
   SitePolicyClause,
   SiteSettings,
@@ -38,7 +39,9 @@ import {
   DEFAULT_SITE_SETTINGS,
   buildWhatsAppUrl,
   formatFCFA,
+  formatPolicyDuration,
   fromFCFA,
+  normalizePolicyUnit,
   toFCFA,
 } from '../utils/marketplaceStorage';
 import { CustomSelect } from '../components/CustomSelect';
@@ -98,6 +101,12 @@ export const AdminSettingsWorkspace: React.FC<AdminSettingsWorkspaceProps> = ({
   const [standardDeliveryInput, setStandardDeliveryInput] = useState<string>(() =>
     String(toFCFA(settings.standardDeliveryFeeUsd, settings.fcfaRate))
   );
+  const [refundDurationInput, setRefundDurationInput] = useState<string>(() =>
+    String(settings.refundPolicyDays ?? 14)
+  );
+  const [warrantyDurationInput, setWarrantyDurationInput] = useState<string>(() =>
+    String(settings.warrantyMonths ?? 12)
+  );
 
   useEffect(() => {
     setDisplayNameDraft(adminDisplayName);
@@ -139,6 +148,8 @@ export const AdminSettingsWorkspace: React.FC<AdminSettingsWorkspaceProps> = ({
     setDraft(settings);
     setFreeDeliveryInput(String(toFCFA(settings.freeDeliveryThresholdUsd, settings.fcfaRate)));
     setStandardDeliveryInput(String(toFCFA(settings.standardDeliveryFeeUsd, settings.fcfaRate)));
+    setRefundDurationInput(String(settings.refundPolicyDays ?? 14));
+    setWarrantyDurationInput(String(settings.warrantyMonths ?? 12));
   }, [settings]);
 
   // Instant live commit so every edit, addition, or removal takes effect immediately across the website
@@ -1726,37 +1737,193 @@ export const AdminSettingsWorkspace: React.FC<AdminSettingsWorkspaceProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Return &amp; Refund Window (Days)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={draft.refundPolicyDays}
-                  onChange={(e) =>
-                    updateField('refundPolicyDays', Math.max(1, Number(e.target.value) || 14))
-                  }
-                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
-                />
-              </div>
+              {(() => {
+                const refundUnit = normalizePolicyUnit(draft.refundPolicyUnit, 'days');
+                const refundPresets: Array<{ label: string; value: number; unit: PolicyDurationUnit }> = [
+                  { label: '1 Day', value: 1, unit: 'days' },
+                  { label: '3 Days', value: 3, unit: 'days' },
+                  { label: '1 Week', value: 1, unit: 'weeks' },
+                  { label: '7 Days', value: 7, unit: 'days' },
+                  { label: '14 Days', value: 14, unit: 'days' },
+                  { label: '1 Month', value: 1, unit: 'months' },
+                ];
+                return (
+                  <div className="rounded-2xl bg-[#F8FAFF] border border-slate-100 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-700">
+                        Return &amp; Refund Window
+                      </label>
+                      <span className="text-[11px] font-bold text-[#1D4ED8] bg-blue-50 px-2.5 py-0.5 rounded-full">
+                        Live: {formatPolicyDuration(draft.refundPolicyDays, refundUnit)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="e.g. 1, 3, 7"
+                        value={refundDurationInput}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
+                          setRefundDurationInput(raw);
+                          if (raw !== '') {
+                            const parsed = Math.min(365, Math.max(1, Number(raw)));
+                            if (parsed !== draft.refundPolicyDays) {
+                              commitLive({ ...draft, refundPolicyDays: parsed, refundPolicyUnit: refundUnit });
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!refundDurationInput || Number(refundDurationInput) < 1) {
+                            setRefundDurationInput(String(draft.refundPolicyDays || 1));
+                          }
+                        }}
+                        className="w-24 sm:w-28 h-11 px-4 rounded-xl bg-white border border-slate-200/80 text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                      />
+                      <select
+                        value={refundUnit}
+                        onChange={(e) => {
+                          const nextUnit = normalizePolicyUnit(e.target.value, 'days');
+                          commitLive(
+                            { ...draft, refundPolicyUnit: nextUnit },
+                            `Return window set to ${formatPolicyDuration(draft.refundPolicyDays, nextUnit)}`
+                          );
+                        }}
+                        className="flex-1 h-11 px-3.5 rounded-xl bg-white border border-slate-200/80 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 cursor-pointer"
+                      >
+                        <option value="days">{draft.refundPolicyDays === 1 ? 'Day' : 'Days'}</option>
+                        <option value="weeks">{draft.refundPolicyDays === 1 ? 'Week' : 'Weeks'}</option>
+                        <option value="months">{draft.refundPolicyDays === 1 ? 'Month' : 'Months'}</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {refundPresets.map((preset) => {
+                        const active =
+                          draft.refundPolicyDays === preset.value && refundUnit === preset.unit;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              setRefundDurationInput(String(preset.value));
+                              commitLive(
+                                {
+                                  ...draft,
+                                  refundPolicyDays: preset.value,
+                                  refundPolicyUnit: preset.unit,
+                                },
+                                `Return window set to ${preset.label}`
+                              );
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#1D4ED8] text-white'
+                                : 'bg-white text-slate-600 border border-slate-200/80 hover:border-[#1D4ED8]/40 hover:text-[#1D4ED8]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Official Brand Warranty (Months)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={draft.warrantyMonths}
-                  onChange={(e) =>
-                    updateField('warrantyMonths', Math.max(1, Number(e.target.value) || 12))
-                  }
-                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
-                />
-              </div>
+              {(() => {
+                const warrantyUnit = normalizePolicyUnit(draft.warrantyUnit, 'months');
+                const warrantyPresets: Array<{ label: string; value: number; unit: PolicyDurationUnit }> = [
+                  { label: '3 Days', value: 3, unit: 'days' },
+                  { label: '1 Week', value: 1, unit: 'weeks' },
+                  { label: '1 Month', value: 1, unit: 'months' },
+                  { label: '3 Months', value: 3, unit: 'months' },
+                  { label: '6 Months', value: 6, unit: 'months' },
+                  { label: '12 Months', value: 12, unit: 'months' },
+                ];
+                return (
+                  <div className="rounded-2xl bg-[#F8FAFF] border border-slate-100 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-700">
+                        Official Brand Warranty
+                      </label>
+                      <span className="text-[11px] font-bold text-[#1D4ED8] bg-blue-50 px-2.5 py-0.5 rounded-full">
+                        Live: {formatPolicyDuration(draft.warrantyMonths, warrantyUnit)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="e.g. 1, 3, 7"
+                        value={warrantyDurationInput}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
+                          setWarrantyDurationInput(raw);
+                          if (raw !== '') {
+                            const parsed = Math.min(365, Math.max(1, Number(raw)));
+                            if (parsed !== draft.warrantyMonths) {
+                              commitLive({ ...draft, warrantyMonths: parsed, warrantyUnit });
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!warrantyDurationInput || Number(warrantyDurationInput) < 1) {
+                            setWarrantyDurationInput(String(draft.warrantyMonths || 1));
+                          }
+                        }}
+                        className="w-24 sm:w-28 h-11 px-4 rounded-xl bg-white border border-slate-200/80 text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25"
+                      />
+                      <select
+                        value={warrantyUnit}
+                        onChange={(e) => {
+                          const nextUnit = normalizePolicyUnit(e.target.value, 'months');
+                          commitLive(
+                            { ...draft, warrantyUnit: nextUnit },
+                            `Warranty set to ${formatPolicyDuration(draft.warrantyMonths, nextUnit)}`
+                          );
+                        }}
+                        className="flex-1 h-11 px-3.5 rounded-xl bg-white border border-slate-200/80 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 cursor-pointer"
+                      >
+                        <option value="days">{draft.warrantyMonths === 1 ? 'Day' : 'Days'}</option>
+                        <option value="weeks">{draft.warrantyMonths === 1 ? 'Week' : 'Weeks'}</option>
+                        <option value="months">{draft.warrantyMonths === 1 ? 'Month' : 'Months'}</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {warrantyPresets.map((preset) => {
+                        const active =
+                          draft.warrantyMonths === preset.value && warrantyUnit === preset.unit;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              setWarrantyDurationInput(String(preset.value));
+                              commitLive(
+                                {
+                                  ...draft,
+                                  warrantyMonths: preset.value,
+                                  warrantyUnit: preset.unit,
+                                },
+                                `Warranty set to ${preset.label}`
+                              );
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#1D4ED8] text-white'
+                                : 'bg-white text-slate-600 border border-slate-200/80 hover:border-[#1D4ED8]/40 hover:text-[#1D4ED8]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="sm:col-span-2">
                 <div className="flex items-center justify-between mb-1.5">

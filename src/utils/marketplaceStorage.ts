@@ -17,6 +17,7 @@ import {
   ManagedReview,
   NotificationItem,
   OrderRecord,
+  PolicyDurationUnit,
   Product,
   SavedAddress,
   SiteSettings,
@@ -88,7 +89,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   termsSummary:
     'All devices sold by Gladyns Marketplace are 100% factory-sealed and serial-registered. Customers may inspect packaging upon delivery across Abidjan (Cocody, Plateau, Marcory, Treichville, Yopougon, Bingerville) before completing Cash on Delivery or Mobile Money payment.',
   refundPolicyDays: 14,
+  refundPolicyUnit: 'days',
   warrantyMonths: 12,
+  warrantyUnit: 'months',
   refundPolicySummary:
     'Enjoy a 14-day hassle-free exchange or refund guarantee on sealed or factory-defective products, plus a full 12-month official brand warranty serviced at our Abidjan support benches.',
   showroomHubs: [
@@ -686,4 +689,87 @@ export function mergeCatalogProducts(
     }
     return p;
   });
+}
+
+export function normalizePolicyUnit(
+  unit: string | undefined | null,
+  fallback: PolicyDurationUnit = 'days'
+): PolicyDurationUnit {
+  if (unit === 'days' || unit === 'weeks' || unit === 'months') return unit;
+  return fallback;
+}
+
+export function policyDurationToDays(value: number, unit: PolicyDurationUnit): number {
+  const safeVal = Math.max(1, Math.round(Number(value) || 1));
+  if (unit === 'weeks') return safeVal * 7;
+  if (unit === 'months') return safeVal * 30;
+  return safeVal;
+}
+
+export function formatPolicyDuration(
+  value: number,
+  unit: PolicyDurationUnit,
+  opts?: {
+    lang?: 'en' | 'fr';
+    short?: boolean;
+    hyphenated?: boolean;
+    lowercase?: boolean;
+  }
+): string {
+  const safeVal = Math.max(1, Math.round(Number(value) || 1));
+  const lang = opts?.lang ?? 'en';
+  const short = Boolean(opts?.short);
+  const hyphenated = Boolean(opts?.hyphenated);
+  const lowercase = Boolean(opts?.lowercase);
+
+  if (lang === 'fr') {
+    if (short) {
+      const label = unit === 'days' ? 'j' : unit === 'weeks' ? 'sem' : 'mois';
+      return `${safeVal} ${label}`;
+    }
+    const label =
+      unit === 'days'
+        ? safeVal === 1
+          ? 'jour'
+          : 'jours'
+        : unit === 'weeks'
+          ? safeVal === 1
+            ? 'semaine'
+            : 'semaines'
+          : 'mois';
+    return `${safeVal} ${label}`;
+  }
+
+  if (short) {
+    const label =
+      unit === 'days'
+        ? safeVal === 1
+          ? 'Day'
+          : 'Days'
+        : unit === 'weeks'
+          ? safeVal === 1
+            ? 'Wk'
+            : 'Wks'
+          : 'Mo';
+    return `${safeVal} ${lowercase ? label.toLowerCase() : label}`;
+  }
+
+  if (hyphenated) {
+    const singular = unit === 'days' ? 'Day' : unit === 'weeks' ? 'Week' : 'Month';
+    return `${safeVal}-${lowercase ? singular.toLowerCase() : singular}`;
+  }
+
+  const label =
+    unit === 'days'
+      ? safeVal === 1
+        ? 'Day'
+        : 'Days'
+      : unit === 'weeks'
+        ? safeVal === 1
+          ? 'Week'
+          : 'Weeks'
+        : safeVal === 1
+          ? 'Month'
+          : 'Months';
+  return `${safeVal} ${lowercase ? label.toLowerCase() : label}`;
 }

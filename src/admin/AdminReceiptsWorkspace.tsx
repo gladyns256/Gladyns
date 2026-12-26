@@ -20,7 +20,12 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { OrderRecord, SiteSettings } from '../types/marketplace';
-import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
+import {
+  buildWhatsAppUrl,
+  formatFCFA,
+  formatPolicyDuration,
+  normalizePolicyUnit,
+} from '../utils/marketplaceStorage';
 import { WhatsAppIcon } from './AdminCustomersWorkspace';
 
 interface AdminReceiptsWorkspaceProps {
@@ -346,7 +351,18 @@ export const AdminReceiptsWorkspace: React.FC<AdminReceiptsWorkspaceProps> = ({
 
             <div className="pt-3 mt-3 border-t border-dashed border-slate-200 text-center text-[9.5px] text-slate-500 space-y-0.5">
               <p className="font-bold text-slate-700">
-                Garantie {settings.warrantyMonths} mois · Retour {settings.refundPolicyDays} jours
+                Garantie{' '}
+                {formatPolicyDuration(
+                  settings.warrantyMonths,
+                  normalizePolicyUnit(settings.warrantyUnit, 'months'),
+                  { lang: 'fr' }
+                )}{' '}
+                · Retour{' '}
+                {formatPolicyDuration(
+                  settings.refundPolicyDays,
+                  normalizePolicyUnit(settings.refundPolicyUnit, 'days'),
+                  { lang: 'fr' }
+                )}
               </p>
               <p>{settings.supportEmail}</p>
               <p>Merci pour votre commande chez {storeName} !</p>
@@ -548,7 +564,17 @@ export const AdminReceiptsWorkspace: React.FC<AdminReceiptsWorkspaceProps> = ({
                 <p className="font-semibold text-slate-700 inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <span>
-                    {settings.warrantyMonths}-Month Official Warranty · {settings.refundPolicyDays}-Day
+                    {formatPolicyDuration(
+                      settings.warrantyMonths,
+                      normalizePolicyUnit(settings.warrantyUnit, 'months'),
+                      { hyphenated: true }
+                    )}{' '}
+                    Official Warranty ·{' '}
+                    {formatPolicyDuration(
+                      settings.refundPolicyDays,
+                      normalizePolicyUnit(settings.refundPolicyUnit, 'days'),
+                      { hyphenated: true }
+                    )}{' '}
                     Return Policy
                   </span>
                 </p>
