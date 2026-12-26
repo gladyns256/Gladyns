@@ -28,7 +28,7 @@ import {
 import { ResilientImage } from './ResilientImage';
 import { BrandMark } from './BrandMark';
 import { HeroBackdropSlider, HeroSlideImage, buildLiveProductHeroSlides } from './HeroBackdropSlider';
-import { buildWhatsAppUrl, formatFCFA } from '../utils/marketplaceStorage';
+import { buildWhatsAppUrl, formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
 import { CustomSelect } from './CustomSelect';
 import {
   CatalogProductCard,
@@ -915,19 +915,19 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                 darkFallback
                 className="w-full h-full object-cover object-center"
               />
-              {/* Clean Left-Only Editorial Scrim — Switches to Obsidian & Gold during Black Friday */}
+              {/* Mobile: Bottom-only scrim so the product photo stays bright & unobstructed; Desktop: Editorial left scrim */}
               <div
                 className={`absolute inset-0 ${
                   isBlackFriday
-                    ? 'bg-gradient-to-r from-[#050507]/92 via-[#09090B]/65 to-transparent'
-                    : 'bg-gradient-to-r from-[#0B1F4D]/82 via-[#1E3A8A]/36 to-transparent'
+                    ? 'hidden sm:block bg-gradient-to-r from-[#050507]/92 via-[#09090B]/65 to-transparent'
+                    : 'hidden sm:block bg-gradient-to-r from-[#0B1F4D]/82 via-[#1E3A8A]/36 to-transparent'
                 }`}
               />
               <div
                 className={`absolute inset-0 ${
                   isBlackFriday
-                    ? 'bg-gradient-to-t from-[#09090B]/80 via-transparent to-transparent'
-                    : 'bg-gradient-to-t from-[#0B1F4D]/45 via-transparent to-transparent'
+                    ? 'bg-gradient-to-t from-[#050507]/92 via-[#09090B]/35 to-transparent sm:from-[#09090B]/80 sm:via-transparent'
+                    : 'bg-gradient-to-t from-[#0B1F4D]/90 via-[#0B1F4D]/22 to-transparent sm:from-[#0B1F4D]/45 sm:via-transparent'
                 }`}
               />
             </motion.div>
@@ -945,19 +945,19 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                 darkFallback
                 className="w-full h-full object-cover object-center"
               />
-              {/* Clean Left-Only Advert Scrim */}
+              {/* Mobile: Bottom-only advert scrim; Desktop: Editorial left scrim */}
               <div
                 className={`absolute inset-0 ${
                   isBlackFriday
-                    ? 'bg-gradient-to-r from-[#050507]/92 via-[#09090B]/65 to-transparent'
-                    : 'bg-gradient-to-r from-[#0B1F4D]/84 via-[#1E3A8A]/38 to-transparent'
+                    ? 'hidden sm:block bg-gradient-to-r from-[#050507]/92 via-[#09090B]/65 to-transparent'
+                    : 'hidden sm:block bg-gradient-to-r from-[#0B1F4D]/84 via-[#1E3A8A]/38 to-transparent'
                 }`}
               />
               <div
                 className={`absolute inset-0 ${
                   isBlackFriday
-                    ? 'bg-gradient-to-t from-[#09090B]/80 via-transparent to-transparent'
-                    : 'bg-gradient-to-t from-[#0B1F4D]/48 via-transparent to-transparent'
+                    ? 'bg-gradient-to-t from-[#050507]/92 via-[#09090B]/35 to-transparent sm:from-[#09090B]/80 sm:via-transparent'
+                    : 'bg-gradient-to-t from-[#0B1F4D]/90 via-[#0B1F4D]/25 to-transparent sm:from-[#0B1F4D]/48 sm:via-transparent'
                 }`}
               />
             </motion.div>
@@ -965,7 +965,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
         </AnimatePresence>
 
         {/* FOREGROUND CONTENT OVERLAY */}
-        <div className="relative z-10 max-w-[1360px] mx-auto w-full px-5 sm:px-14 pb-14 pt-8 sm:py-14">
+        <div className="relative z-10 max-w-[1360px] mx-auto w-full px-4 sm:px-14 pb-11 pt-6 sm:py-14">
           {currentImageSlide ? (
             <div className="max-w-xl text-left">
               <AnimatePresence mode="wait">
@@ -983,7 +983,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                       : { opacity: 0, y: -10, transition: { duration: 0.24 } }
                   }
                 >
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold mb-3">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold mb-2 sm:mb-3">
                     {isBlackFriday && (
                       <span className="bf-keep-badge px-2.5 py-0.5 rounded-md bg-[#FACC15] text-black text-[10px] font-black tracking-widest uppercase shadow-xs">
                         BLACK FRIDAY
@@ -996,7 +996,9 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                           : 'bg-white/20 backdrop-blur-md text-white ring-white/25'
                       }`}
                     >
-                      {currentImageSlide.kicker}
+                      {isUnbrandedBrand(currentImageSlide.kicker)
+                        ? currentImageSlide.product.subCategoryName || currentImageSlide.product.categoryName
+                        : currentImageSlide.kicker}
                     </span>
                     {currentImageSlide.product.discountPercent && (
                       <span
@@ -1011,7 +1013,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     )}
                   </div>
 
-                  <h1 className="font-display text-3xl sm:text-5xl lg:text-[52px] font-extrabold text-white leading-[1.05] tracking-tight text-balance mb-3 drop-shadow-xs">
+                  <h1 className="font-display text-[22px] sm:text-5xl lg:text-[52px] font-extrabold text-white leading-[1.12] sm:leading-[1.05] tracking-tight text-balance line-clamp-2 sm:line-clamp-none mb-2 sm:mb-3 drop-shadow-xs">
                     {isBlackFriday ? (
                       <>
                         {currentImageSlide.headline}{' '}
@@ -1022,25 +1024,28 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     )}
                   </h1>
 
+                  {/* Hide long product description on mobile so the hero image stays clean & unobstructed */}
                   <p
-                    className={`text-xs sm:text-sm leading-relaxed mb-4 max-w-md ${
+                    className={`hidden sm:block text-sm leading-relaxed mb-4 max-w-md ${
                       isBlackFriday ? 'text-zinc-200' : 'text-blue-50/95'
                     }`}
                   >
                     {currentImageSlide.subtitle}
                   </p>
 
-                  {/* Featured Product Quick Info Strip */}
-                  <div className="inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-white mb-6">
+                  {/* Featured Product Quick Info Strip — clean price focus on mobile */}
+                  <div className="inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-white mb-3.5 sm:mb-6">
                     <span
-                      className={`text-xs sm:text-sm font-semibold ${
+                      className={`hidden sm:inline text-sm font-semibold ${
                         isBlackFriday ? 'text-zinc-300' : 'text-blue-100'
                       }`}
                     >
-                      {currentImageSlide.product.brand} · {currentImageSlide.product.name}
+                      {isUnbrandedBrand(currentImageSlide.product.brand)
+                        ? currentImageSlide.product.name
+                        : `${currentImageSlide.product.brand} · ${currentImageSlide.product.name}`}
                     </span>
                     <span
-                      className={`font-display text-lg sm:text-2xl font-extrabold tabular-nums ${
+                      className={`font-display text-xl sm:text-2xl font-extrabold tabular-nums ${
                         isBlackFriday ? 'text-[#FACC15]' : 'text-white'
                       }`}
                     >
@@ -1057,11 +1062,11 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => onOpenProduct(currentImageSlide.product)}
-                      className={`inline-flex items-center gap-2 h-11 px-6 rounded-xl text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer shadow-lg ${
+                      className={`inline-flex items-center gap-2 h-10 sm:h-11 px-4 sm:px-6 rounded-xl text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer shadow-lg ${
                         isBlackFriday
                           ? 'bg-[#FACC15] hover:bg-[#FDE047] text-black'
                           : 'bg-white hover:bg-blue-50 text-[#1D4ED8]'
@@ -1069,15 +1074,19 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     >
                       <span>
                         {isBlackFriday
-                          ? `Shop Black Friday · ${currentImageSlide.product.brand}`
-                          : `Shop ${currentImageSlide.product.brand}`}
+                          ? isUnbrandedBrand(currentImageSlide.product.brand)
+                            ? 'Shop Black Friday'
+                            : `Shop Black Friday · ${currentImageSlide.product.brand}`
+                          : isUnbrandedBrand(currentImageSlide.product.brand)
+                            ? 'Shop Now'
+                            : `Shop ${currentImageSlide.product.brand}`}
                       </span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => onNavigate(currentImageSlide.secondaryView)}
-                      className={`inline-flex items-center gap-2 h-11 px-5 rounded-xl backdrop-blur-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ring-1 ${
+                      className={`inline-flex items-center gap-2 h-10 sm:h-11 px-4 sm:px-5 rounded-xl backdrop-blur-md text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ring-1 ${
                         isBlackFriday
                           ? 'bg-black/55 hover:bg-black/75 text-[#FACC15] ring-[#FACC15]/45'
                           : 'bg-white/18 hover:bg-white/28 text-white ring-white/25'
@@ -1170,11 +1179,11 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     >
                       {activeAdScene.eyebrow}
                     </p>
-                    <h1 className="font-display text-3xl sm:text-5xl lg:text-[54px] font-extrabold text-white leading-[1.04] tracking-tight text-balance mb-3">
+                    <h1 className="font-display text-2xl sm:text-5xl lg:text-[54px] font-extrabold text-white leading-[1.1] sm:leading-[1.04] tracking-tight text-balance line-clamp-2 sm:line-clamp-none mb-3.5 sm:mb-3">
                       {activeAdScene.headline}
                     </h1>
                     <p
-                      className={`text-sm sm:text-base leading-relaxed max-w-xl mb-6 ${
+                      className={`hidden sm:block text-sm sm:text-base leading-relaxed max-w-xl mb-6 ${
                         isBlackFriday ? 'text-zinc-200' : 'text-blue-50/95'
                       }`}
                     >
