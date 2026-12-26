@@ -138,6 +138,12 @@
     { "source": "/api/sitemap", "destination": "/api/sitemap" },
     { "source": "/feed/google-merchant.xml", "destination": "/api/index" },
     { "source": "/all-products", "destination": "/api/index" },
+    { "source": "/delivery", "destination": "/api/index" },
+    { "source": "/delivery/:path*", "destination": "/api/index" },
+    { "source": "/guides", "destination": "/api/index" },
+    { "source": "/guides/:path*", "destination": "/api/index" },
+    { "source": "/deals", "destination": "/api/index" },
+    { "source": "/deals/:path*", "destination": "/api/index" },
     { "source": "/privacy-policy", "destination": "/api/index" },
     { "source": "/privacy", "destination": "/api/index" },
     { "source": "/api/(.*)", "destination": "/api/index" },
@@ -146,7 +152,7 @@
     { "source": "/llms-full.txt", "destination": "/api/index" },
     { "source": "/.well-known/ai-store.json", "destination": "/api/index" },
     {
-      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|all-products|privacy-policy|privacy|feed/|\\.well-known/).*)",
+      "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|all-products|delivery|guides|deals|privacy-policy|privacy|feed/|\\.well-known/).*)",
       "has": [
         {
           "type": "header",

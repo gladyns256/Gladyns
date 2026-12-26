@@ -25,6 +25,11 @@ import {
   PRODUCTS,
   UNAVAILABLE_PRODUCTS,
 } from './src/data/marketplace.js';
+import {
+  BUDGET_DEAL_TIERS,
+  LOCAL_DELIVERY_ZONES,
+  SEO_BUYING_GUIDES,
+} from './src/data/seoCollections.js';
 import { resolveCloudinaryAsset } from './src/utils/cloudinaryAssets.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -4042,6 +4047,9 @@ function appendAdminLoginRecord(
       { loc: `${snap.baseUrl}/brands`, priority: '0.85', changefreq: 'weekly' },
       { loc: `${snap.baseUrl}/location`, priority: '0.8', changefreq: 'monthly' },
       { loc: `${snap.baseUrl}/about`, priority: '0.7', changefreq: 'monthly' },
+      { loc: `${snap.baseUrl}/delivery`, priority: '0.85', changefreq: 'weekly' },
+      { loc: `${snap.baseUrl}/guides`, priority: '0.85', changefreq: 'weekly' },
+      { loc: `${snap.baseUrl}/deals`, priority: '0.85', changefreq: 'daily' },
       { loc: `${snap.baseUrl}/terms`, priority: '0.4', changefreq: 'yearly' },
       { loc: `${snap.baseUrl}/refund-policy`, priority: '0.4', changefreq: 'yearly' },
     ];
@@ -4077,6 +4085,22 @@ function appendAdminLoginRecord(
       populatedBrandNames.has(b.name.toLowerCase())
     );
 
+    // Populated Brand + Category intersection URLs (e.g. /brand/Samsung/phones-parts)
+    const brandCatMap = new Map<string, { brand: string; categorySlug: string }>();
+    for (const p of snap.liveProducts) {
+      if (!p.brand || !p.category || /^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand)) {
+        continue;
+      }
+      const key = `${p.brand.toLowerCase()}::${p.category.toLowerCase()}`;
+      if (!brandCatMap.has(key)) {
+        brandCatMap.set(key, { brand: p.brand, categorySlug: p.category });
+      }
+    }
+    const brandCategoryUrls = Array.from(brandCatMap.values()).map(
+      (pair) =>
+        `${snap.baseUrl}/brand/${encodeURIComponent(pair.brand)}/${encodeURIComponent(pair.categorySlug)}`
+    );
+
     const urlBlocks: string[] = [
       ...staticEntries.map(
         (u) =>
@@ -4085,6 +4109,42 @@ function appendAdminLoginRecord(
           `    <lastmod>${today}</lastmod>\n` +
           `    <changefreq>${u.changefreq}</changefreq>\n` +
           `    <priority>${u.priority}</priority>\n` +
+          `  </url>`
+      ),
+      ...LOCAL_DELIVERY_ZONES.map(
+        (z) =>
+          `  <url>\n` +
+          `    <loc>${escapeXml(`${snap.baseUrl}/delivery/${z.slug}`)}</loc>\n` +
+          `    <lastmod>${today}</lastmod>\n` +
+          `    <changefreq>weekly</changefreq>\n` +
+          `    <priority>0.82</priority>\n` +
+          `  </url>`
+      ),
+      ...SEO_BUYING_GUIDES.map(
+        (g) =>
+          `  <url>\n` +
+          `    <loc>${escapeXml(`${snap.baseUrl}/guides/${g.slug}`)}</loc>\n` +
+          `    <lastmod>${today}</lastmod>\n` +
+          `    <changefreq>weekly</changefreq>\n` +
+          `    <priority>0.82</priority>\n` +
+          `  </url>`
+      ),
+      ...BUDGET_DEAL_TIERS.map(
+        (d) =>
+          `  <url>\n` +
+          `    <loc>${escapeXml(`${snap.baseUrl}/deals/${d.slug}`)}</loc>\n` +
+          `    <lastmod>${today}</lastmod>\n` +
+          `    <changefreq>daily</changefreq>\n` +
+          `    <priority>0.85</priority>\n` +
+          `  </url>`
+      ),
+      ...brandCategoryUrls.map(
+        (loc) =>
+          `  <url>\n` +
+          `    <loc>${escapeXml(loc)}</loc>\n` +
+          `    <lastmod>${today}</lastmod>\n` +
+          `    <changefreq>daily</changefreq>\n` +
+          `    <priority>0.82</priority>\n` +
           `  </url>`
       ),
       ...activeCategories.map(
@@ -4590,6 +4650,565 @@ function appendAdminLoginRecord(
 </body>
 </html>`;
 
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
+  // Shared fast mobile-first HTML shell for high-intent SEO Landing Pages (/delivery, /guides, /deals)
+  function renderSeoLandingShell(opts: {
+    baseUrl: string;
+    storeName: string;
+    whatsappPhone: string;
+    canonicalUrl: string;
+    title: string;
+    description: string;
+    eyebrow: string;
+    h1: string;
+    introHtml: string;
+    breadcrumbs: Array<{ name: string; url: string }>;
+    bodyHtml: string;
+    jsonLdObjects: Array<Record<string, unknown>>;
+  }): string {
+    const waDigits = (opts.whatsappPhone || '+2250500619923').replace(/[^\d]/g, '');
+    const waHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(
+      `Bonjour ${opts.storeName}, je viens de ${opts.h1} et j'ai une question.`
+    )}`;
+    const crumbHtml = opts.breadcrumbs
+      .map((c, idx) =>
+        idx === opts.breadcrumbs.length - 1
+          ? `<span>${escapeXml(c.name)}</span>`
+          : `<a href="${escapeXml(c.url)}">${escapeXml(c.name)}</a> &rsaquo; `
+      )
+      .join('');
+    const scriptsHtml = opts.jsonLdObjects
+      .map(
+        (obj) =>
+          `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`
+      )
+      .join('\n  ');
+
+    return `<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeXml(opts.title)}</title>
+  <meta name="description" content="${escapeXml(opts.description)}" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="${escapeXml(opts.canonicalUrl)}" />
+  <meta property="og:site_name" content="${escapeXml(opts.storeName)}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="${escapeXml(opts.title)}" />
+  <meta property="og:description" content="${escapeXml(opts.description)}" />
+  <meta property="og:url" content="${escapeXml(opts.canonicalUrl)}" />
+  ${scriptsHtml}
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#0f172a;line-height:1.55}
+    a{color:#1d4ed8;text-decoration:none}
+    a:hover{text-decoration:underline}
+    header{background:linear-gradient(135deg,#0b1f4d 0%,#1d4ed8 100%);color:#fff;padding:22px 16px 34px}
+    .wrap{max-width:1120px;margin:0 auto}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+    .brand{color:#fff;font-weight:800;font-size:18px;letter-spacing:-0.02em}
+    .topnav{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:600}
+    .topnav a{color:#dbeafe}
+    .topnav a:hover{color:#fff}
+    .crumbs{font-size:12px;color:#bfdbfe;margin-bottom:10px}
+    .crumbs a{color:#bfdbfe}
+    .eyebrow{display:inline-block;background:rgba(255,255,255,.15);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:10px}
+    h1{margin:0 0 10px;font-size:clamp(24px,4vw,36px);line-height:1.15;letter-spacing:-0.02em}
+    .intro{margin:0;max-width:780px;color:#e0e7ff;font-size:15px}
+    .cta-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:12px;font-weight:700;font-size:13px}
+    .btn-wa{background:#16a34a;color:#fff}
+    .btn-wa:hover{background:#15803d;text-decoration:none}
+    .btn-light{background:#fff;color:#0b1f4d}
+    .btn-light:hover{background:#eff6ff;text-decoration:none}
+    main{max-width:1120px;margin:24px auto 48px;padding:0 16px}
+    .card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:20px;margin-bottom:20px}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    .chip{display:inline-block;padding:6px 12px;border-radius:999px;background:#eff6ff;color:#1e40af;font-size:12px;font-weight:700}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:14px}
+    .pcard{display:flex;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;color:#0f172a;transition:transform .15s}
+    .pcard:hover{transform:translateY(-2px);text-decoration:none;border-color:#93c5fd}
+    .pimg{width:100%;aspect-ratio:1/1;object-fit:cover;background:#f1f5f9;display:block}
+    .pbody{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
+    .pname{font-size:13px;font-weight:700;color:#0f172a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .pprice{font-size:14px;font-weight:800;color:#1d4ed8;margin-top:auto}
+    .pold{font-size:11px;color:#dc2626;text-decoration:line-through;margin-left:6px;font-weight:600}
+    .pstock{font-size:11px;color:#16a34a;font-weight:700}
+    h2{font-size:20px;color:#0b1f4d;margin:0 0 12px}
+    h3{font-size:15px;color:#0f172a;margin:14px 0 4px}
+    footer{border-top:1px solid #e2e8f0;background:#fff;padding:24px 16px;font-size:13px;color:#64748b;text-align:center}
+    footer .flinks{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-bottom:10px;font-weight:600}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="topbar">
+        <a class="brand" href="${escapeXml(opts.baseUrl)}/">${escapeXml(opts.storeName)}</a>
+        <nav class="topnav">
+          <a href="${escapeXml(opts.baseUrl)}/">Boutique</a>
+          <a href="${escapeXml(opts.baseUrl)}/all-products">Tous les Produits</a>
+          <a href="${escapeXml(opts.baseUrl)}/deals">Bons Plans</a>
+          <a href="${escapeXml(opts.baseUrl)}/delivery">Livraison Abidjan</a>
+          <a href="${escapeXml(opts.baseUrl)}/guides">Guides Tech</a>
+        </nav>
+      </div>
+      <nav class="crumbs" aria-label="Breadcrumb">${crumbHtml}</nav>
+      <div class="eyebrow">${escapeXml(opts.eyebrow)}</div>
+      <h1>${escapeXml(opts.h1)}</h1>
+      <div class="intro">${opts.introHtml}</div>
+      <div class="cta-row">
+        <a class="btn btn-wa" href="${escapeXml(waHref)}" target="_blank" rel="noopener noreferrer">Commander sur WhatsApp</a>
+        <a class="btn btn-light" href="${escapeXml(opts.baseUrl)}/all-products">Voir Tout le Catalogue</a>
+      </div>
+    </div>
+  </header>
+  <main>
+    ${opts.bodyHtml}
+  </main>
+  <footer>
+    <div class="flinks">
+      <a href="${escapeXml(opts.baseUrl)}/">Accueil</a>
+      <a href="${escapeXml(opts.baseUrl)}/all-products">All Products</a>
+      <a href="${escapeXml(opts.baseUrl)}/delivery">Zones de Livraison</a>
+      <a href="${escapeXml(opts.baseUrl)}/guides">Guides d&apos;Achat</a>
+      <a href="${escapeXml(opts.baseUrl)}/deals">Bons Plans FCFA</a>
+      <a href="${escapeXml(opts.baseUrl)}/refund-policy">Garantie &amp; Retours</a>
+      <a href="${escapeXml(opts.baseUrl)}/privacy-policy">Confidentialit&eacute;</a>
+    </div>
+    <p>&copy; ${new Date().getFullYear()} ${escapeXml(opts.storeName)} — Abidjan, C&ocirc;te d&apos;Ivoire &middot; Wave, Orange Money, MTN MoMo &amp; Paiement &agrave; la livraison</p>
+  </footer>
+</body>
+</html>`;
+  }
+
+  function renderSeoProductGrid(
+    items: Array<{
+      id: string;
+      name: string;
+      brand: string;
+      priceFormatted: string;
+      originalPriceFormatted?: string;
+      inStock: boolean;
+      image: string;
+      url: string;
+    }>
+  ): string {
+    if (items.length === 0) return '';
+    return `<div class="grid">${items
+      .map((p) => {
+        const cleanBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand) ? '' : p.brand;
+        const label = formatCleanProductTitle(cleanBrand, p.name);
+        return `<a class="pcard" href="${escapeXml(p.url)}">
+          <img class="pimg" src="${escapeXml(p.image)}" alt="${escapeXml(label)}" loading="lazy" />
+          <div class="pbody">
+            <div class="pname">${escapeXml(label)}</div>
+            <div class="pprice">${escapeXml(p.priceFormatted)}${
+              p.originalPriceFormatted
+                ? `<span class="pold">${escapeXml(p.originalPriceFormatted)}</span>`
+                : ''
+            }</div>
+            <div class="pstock">${p.inStock ? 'En stock · Livraison rapide' : 'Sur commande'}</div>
+          </div>
+        </a>`;
+      })
+      .join('')}</div>`;
+  }
+
+  // 1. Local Delivery Zones Hub (/delivery) & Commune/City Pages (/delivery/:slug)
+  app.get('/delivery', async (req, res) => {
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const canonicalUrl = `${snap.baseUrl}/delivery`;
+    const zonesHtml = LOCAL_DELIVERY_ZONES.map(
+      (z) => `<div class="card">
+        <h2><a href="${escapeXml(`${snap.baseUrl}/delivery/${z.slug}`)}">${escapeXml(z.name)} (${escapeXml(z.region)}) — ${escapeXml(z.eta)}</a></h2>
+        <p>${escapeXml(z.introFr)}</p>
+        <div class="chips">${z.neighborhoods.map((n) => `<span class="chip">${escapeXml(n)}</span>`).join('')}</div>
+      </div>`
+    ).join('');
+
+    const html = renderSeoLandingShell({
+      baseUrl: snap.baseUrl,
+      storeName: snap.storeName,
+      whatsappPhone: snap.whatsappPhone,
+      canonicalUrl,
+      title: `Zones de Livraison Abidjan & Côte d'Ivoire — ${snap.storeName}`,
+      description: `Livraison express le jour même à Cocody, Marcory, Plateau, Yopougon, Treichville, Abobo, Koumassi, Bingerville, Adjamé, Port-Bouët et expédition 24–48h vers Yamoussoukro, Bouaké & San-Pédro.`,
+      eyebrow: 'Livraison Abidjan & Côte d’Ivoire',
+      h1: `Zones de Livraison Express — ${snap.storeName}`,
+      introHtml: `<p>Livraison le jour même partout à Abidjan et expédition rapide 24–48h vers l’intérieur du pays. Paiement à la livraison (FCFA), Wave, Orange Money &amp; MTN MoMo.</p>`,
+      breadcrumbs: [
+        { name: 'Accueil', url: `${snap.baseUrl}/` },
+        { name: 'Zones de Livraison', url: canonicalUrl },
+      ],
+      bodyHtml: zonesHtml,
+      jsonLdObjects: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${snap.baseUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Zones de Livraison', item: canonicalUrl },
+          ],
+        },
+      ],
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
+  app.get('/delivery/:slug', async (req, res) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const zone = LOCAL_DELIVERY_ZONES.find((z) => z.slug === slug);
+    if (!zone) {
+      res.status(404).type('text/plain').send('Delivery zone not found');
+      return;
+    }
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const canonicalUrl = `${snap.baseUrl}/delivery/${zone.slug}`;
+    const featured = snap.liveProducts.filter((p) => p.inStock).slice(0, 24);
+    const otherZonesHtml = LOCAL_DELIVERY_ZONES.filter((z) => z.slug !== zone.slug)
+      .map((z) => `<a class="chip" href="${escapeXml(`${snap.baseUrl}/delivery/${z.slug}`)}">${escapeXml(z.name)}</a>`)
+      .join('');
+
+    const bodyHtml = `
+      <section class="card">
+        <h2>Livraison à ${escapeXml(zone.name)} (${escapeXml(zone.region)})</h2>
+        <p><strong>Délai moyen :</strong> ${escapeXml(zone.eta)} · <strong>Point relais proche :</strong> ${escapeXml(zone.nearestHub)}</p>
+        <p>${escapeXml(zone.introEn)}</p>
+        <p><strong>Garantie &amp; Retours :</strong> Garantie ${escapeXml(snap.warrantyFrLabel)} · Retour sous ${escapeXml(snap.refundFrLabel)} · Paiement Cash à la livraison, Wave, Orange Money &amp; MTN MoMo.</p>
+        <div class="chips">${zone.neighborhoods.map((n) => `<span class="chip">${escapeXml(n)}</span>`).join('')}</div>
+      </section>
+      <section class="card">
+        <h2>Produits disponibles en livraison rapide à ${escapeXml(zone.name)} (${snap.liveProducts.length} en catalogue)</h2>
+        ${renderSeoProductGrid(featured)}
+      </section>
+      <section class="card">
+        <h2>Questions Fréquentes — Livraison ${escapeXml(zone.name)}</h2>
+        <h3>${escapeXml(zone.faqQ)}</h3>
+        <p>${escapeXml(zone.faqA)}</p>
+      </section>
+      <section class="card">
+        <h2>Autres Communes &amp; Villes Desservies</h2>
+        <div class="chips">${otherZonesHtml}</div>
+      </section>`;
+
+    const html = renderSeoLandingShell({
+      baseUrl: snap.baseUrl,
+      storeName: snap.storeName,
+      whatsappPhone: snap.whatsappPhone,
+      canonicalUrl,
+      title: `${zone.titleFr} — ${snap.storeName}`,
+      description: zone.metaDesc,
+      eyebrow: `Livraison ${zone.name} · ${zone.eta}`,
+      h1: zone.titleFr,
+      introHtml: `<p>${escapeXml(zone.introFr)}</p>`,
+      breadcrumbs: [
+        { name: 'Accueil', url: `${snap.baseUrl}/` },
+        { name: 'Livraison', url: `${snap.baseUrl}/delivery` },
+        { name: zone.name, url: canonicalUrl },
+      ],
+      bodyHtml,
+      jsonLdObjects: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'LocalBusiness',
+          name: `${snap.storeName} — Livraison ${zone.name}`,
+          url: canonicalUrl,
+          telephone: snap.whatsappPhone,
+          priceRange: 'FCFA (XOF)',
+          areaServed: [zone.name, ...zone.neighborhoods, zone.region, "Côte d'Ivoire"],
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: [
+            {
+              '@type': 'Question',
+              name: zone.faqQ,
+              acceptedAnswer: { '@type': 'Answer', text: zone.faqA },
+            },
+          ],
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${snap.baseUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Livraison', item: `${snap.baseUrl}/delivery` },
+            { '@type': 'ListItem', position: 3, name: zone.name, item: canonicalUrl },
+          ],
+        },
+      ],
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
+  // 2. Bilingual Buying & Compatibility Guides Hub (/guides) & Individual Guides (/guides/:slug)
+  app.get('/guides', async (req, res) => {
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const canonicalUrl = `${snap.baseUrl}/guides`;
+    const listHtml = SEO_BUYING_GUIDES.map(
+      (g) => `<article class="card">
+        <span class="chip">${escapeXml(g.badge)}</span>
+        <h2 style="margin-top:8px"><a href="${escapeXml(`${snap.baseUrl}/guides/${g.slug}`)}">${escapeXml(g.title)}</a></h2>
+        <p>${escapeXml(g.introFr)}</p>
+      </article>`
+    ).join('');
+
+    const html = renderSeoLandingShell({
+      baseUrl: snap.baseUrl,
+      storeName: snap.storeName,
+      whatsappPhone: snap.whatsappPhone,
+      canonicalUrl,
+      title: `Guides Tech, Écrans, Batteries & Accessoires à Abidjan — ${snap.storeName}`,
+      description: `Conseils d’experts pour choisir vos écrans iPhone, pièces Samsung/Infinix/Tecno, chargeurs rapides, écouteurs Oraimo/JBL et accessoires PC à Abidjan.`,
+      eyebrow: 'Guides d’Achat & Compatibilité',
+      h1: `Guides Tech & Compatibilité Pièces — ${snap.storeName}`,
+      introHtml: `<p>Nos guides bilingues français/anglais pour éviter les erreurs de compatibilité et acheter au meilleur prix en FCFA à Abidjan.</p>`,
+      breadcrumbs: [
+        { name: 'Accueil', url: `${snap.baseUrl}/` },
+        { name: 'Guides Tech', url: canonicalUrl },
+      ],
+      bodyHtml: listHtml,
+      jsonLdObjects: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${snap.baseUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Guides Tech', item: canonicalUrl },
+          ],
+        },
+      ],
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
+  app.get('/guides/:slug', async (req, res) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const guide = SEO_BUYING_GUIDES.find((g) => g.slug === slug);
+    if (!guide) {
+      res.status(404).type('text/plain').send('Guide not found');
+      return;
+    }
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const canonicalUrl = `${snap.baseUrl}/guides/${guide.slug}`;
+
+    const matchedProducts = snap.liveProducts.filter((p) => {
+      if (guide.matchCategories?.some((c) => p.category.toLowerCase() === c.toLowerCase())) return true;
+      if (guide.matchBrands?.some((b) => p.brand.toLowerCase() === b.toLowerCase())) return true;
+      if (guide.matchTerms.length > 0) {
+        const hay = `${p.brand} ${p.name} ${p.categoryName} ${p.keySpec} ${p.shortDesc}`.toLowerCase();
+        return guide.matchTerms.some((t) => hay.includes(t.toLowerCase()));
+      }
+      return true;
+    });
+    const displayProducts = (matchedProducts.length > 0 ? matchedProducts : snap.liveProducts).slice(0, 24);
+    const otherGuidesHtml = SEO_BUYING_GUIDES.filter((g) => g.slug !== guide.slug)
+      .map((g) => `<li><a href="${escapeXml(`${snap.baseUrl}/guides/${g.slug}`)}">${escapeXml(g.title)}</a></li>`)
+      .join('');
+
+    const bodyHtml = `
+      <article class="card">
+        <h2>Conseils de Nos Techniciens à Abidjan</h2>
+        <p>${escapeXml(guide.introEn)}</p>
+        ${guide.tips.map((t) => `<h3>${escapeXml(t.heading)}</h3><p>${escapeXml(t.body)}</p>`).join('')}
+      </article>
+      <section class="card">
+        <h2>Produits En Stock Correspondants (${displayProducts.length})</h2>
+        ${renderSeoProductGrid(displayProducts)}
+      </section>
+      <section class="card">
+        <h2>Questions Fréquentes</h2>
+        ${guide.faqs.map((f) => `<h3>${escapeXml(f.q)}</h3><p>${escapeXml(f.a)}</p>`).join('')}
+      </section>
+      <section class="card">
+        <h2>Autres Guides Pratiques</h2>
+        <ul>${otherGuidesHtml}</ul>
+      </section>`;
+
+    const html = renderSeoLandingShell({
+      baseUrl: snap.baseUrl,
+      storeName: snap.storeName,
+      whatsappPhone: snap.whatsappPhone,
+      canonicalUrl,
+      title: `${guide.title} | ${snap.storeName}`,
+      description: guide.metaDesc,
+      eyebrow: guide.badge,
+      h1: guide.title,
+      introHtml: `<p>${escapeXml(guide.introFr)}</p>`,
+      breadcrumbs: [
+        { name: 'Accueil', url: `${snap.baseUrl}/` },
+        { name: 'Guides Tech', url: `${snap.baseUrl}/guides` },
+        { name: guide.badge, url: canonicalUrl },
+      ],
+      bodyHtml,
+      jsonLdObjects: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: guide.title,
+          description: guide.metaDesc,
+          author: { '@type': 'Organization', name: snap.storeName },
+          publisher: { '@type': 'Organization', name: snap.storeName },
+          mainEntityOfPage: canonicalUrl,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: guide.faqs.map((f) => ({
+            '@type': 'Question',
+            name: f.q,
+            acceptedAnswer: { '@type': 'Answer', text: f.a },
+          })),
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${snap.baseUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Guides Tech', item: `${snap.baseUrl}/guides` },
+            { '@type': 'ListItem', position: 3, name: guide.badge, item: canonicalUrl },
+          ],
+        },
+      ],
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
+  // 3. Budget / Price-Bracket Deal Collections (/deals & /deals/:slug)
+  app.get('/deals', async (req, res) => {
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const canonicalUrl = `${snap.baseUrl}/deals`;
+    const cardsHtml = BUDGET_DEAL_TIERS.map((d) => {
+      const count = snap.liveProducts.filter((p) =>
+        d.hotDealsOnly
+          ? p.isHotDeal || (p.discountPercent ?? 0) > 0
+          : d.maxPriceXof
+            ? p.priceXof > 0 && p.priceXof <= d.maxPriceXof
+            : true
+      ).length;
+      return `<div class="card">
+        <h2><a href="${escapeXml(`${snap.baseUrl}/deals/${d.slug}`)}">${escapeXml(d.title)} (${count} produits)</a></h2>
+        <p>${escapeXml(d.subtitle)}</p>
+      </div>`;
+    }).join('');
+
+    const html = renderSeoLandingShell({
+      baseUrl: snap.baseUrl,
+      storeName: snap.storeName,
+      whatsappPhone: snap.whatsappPhone,
+      canonicalUrl,
+      title: `Bons Plans & Promos par Budget FCFA à Abidjan — ${snap.storeName}`,
+      description: `Trouvez vos accessoires téléphone, pièces détachées, audio et électronique par budget en FCFA : moins de 5 000 FCFA, moins de 10 000 FCFA, moins de 25 000 FCFA et meilleures ventes.`,
+      eyebrow: 'Bons Plans FCFA Abidjan',
+      h1: `Bons Plans Tech par Budget (FCFA) — ${snap.storeName}`,
+      introHtml: `<p>Filtrez directement nos produits neufs et disponibles en stock par budget en FCFA avec livraison rapide à Abidjan.</p>`,
+      breadcrumbs: [
+        { name: 'Accueil', url: `${snap.baseUrl}/` },
+        { name: 'Bons Plans FCFA', url: canonicalUrl },
+      ],
+      bodyHtml: cardsHtml,
+      jsonLdObjects: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${snap.baseUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Bons Plans FCFA', item: canonicalUrl },
+          ],
+        },
+      ],
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.type('text/html; charset=utf-8').send(html);
+  });
+
+  app.get('/deals/:slug', async (req, res) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const tier = BUDGET_DEAL_TIERS.find((d) => d.slug === slug);
+    if (!tier) {
+      res.status(404).type('text/plain').send('Deal collection not found');
+      return;
+    }
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const canonicalUrl = `${snap.baseUrl}/deals/${tier.slug}`;
+    const filtered = snap.liveProducts
+      .filter((p) => {
+        if (tier.hotDealsOnly) return p.isHotDeal || (p.discountPercent ?? 0) > 0;
+        if (tier.maxPriceXof) return p.priceXof > 0 && p.priceXof <= tier.maxPriceXof;
+        return true;
+      })
+      .sort((a, b) => a.priceXof - b.priceXof);
+    const itemsToShow = (filtered.length > 0 ? filtered : snap.liveProducts).slice(0, 60);
+    const otherTiersHtml = BUDGET_DEAL_TIERS.filter((d) => d.slug !== tier.slug)
+      .map((d) => `<a class="chip" href="${escapeXml(`${snap.baseUrl}/deals/${d.slug}`)}">${escapeXml(d.title)}</a>`)
+      .join('');
+
+    const bodyHtml = `
+      <section class="card">
+        <h2>${itemsToShow.length} Produits Disponibles Maintenant</h2>
+        ${renderSeoProductGrid(itemsToShow)}
+      </section>
+      <section class="card">
+        <h2>Autres Budgets &amp; Promos</h2>
+        <div class="chips">${otherTiersHtml}</div>
+      </section>`;
+
+    const html = renderSeoLandingShell({
+      baseUrl: snap.baseUrl,
+      storeName: snap.storeName,
+      whatsappPhone: snap.whatsappPhone,
+      canonicalUrl,
+      title: `${tier.title} | ${snap.storeName}`,
+      description: tier.metaDesc,
+      eyebrow: 'Bons Plans Vérifiés Abidjan',
+      h1: tier.title,
+      introHtml: `<p>${escapeXml(tier.subtitle)} · Garantie ${escapeXml(snap.warrantyFrLabel)} &amp; Retour ${escapeXml(snap.refundFrLabel)}.</p>`,
+      breadcrumbs: [
+        { name: 'Accueil', url: `${snap.baseUrl}/` },
+        { name: 'Bons Plans FCFA', url: `${snap.baseUrl}/deals` },
+        { name: tier.title, url: canonicalUrl },
+      ],
+      bodyHtml,
+      jsonLdObjects: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: tier.title,
+          description: tier.metaDesc,
+          url: canonicalUrl,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          numberOfItems: itemsToShow.length,
+          itemListElement: itemsToShow.slice(0, 30).map((p, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: p.name,
+            url: p.url,
+          })),
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${snap.baseUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Bons Plans FCFA', item: `${snap.baseUrl}/deals` },
+            { '@type': 'ListItem', position: 3, name: tier.title, item: canonicalUrl },
+          ],
+        },
+      ],
+    });
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
     res.type('text/html; charset=utf-8').send(html);
   });
@@ -5324,6 +5943,11 @@ ${itemsXml}
         ? second
         : params.get('brand')?.trim()) || '';
 
+    const requestedBrandCategory =
+      (first === 'brand' || first === 'brands') && segments[2]
+        ? segments[2]
+        : '';
+
     const requestedCategory =
       ((first === 'category' || first === 'categories') && second
         ? second
@@ -5535,19 +6159,56 @@ ${itemsXml}
     } else if (requestedBrand) {
       const lower = requestedBrand.toLowerCase();
       const liveBrands = live.brands.length > 0 ? live.brands : BRANDS;
+      const liveCategories = live.categories.length > 0 ? live.categories : CATEGORIES;
       const brandInfo = liveBrands.find((b) => String(b.name || '').toLowerCase() === lower);
-      const brandProd = allCatalog.find((p) => String(p.brand || '').toLowerCase() === lower);
       const brandTitle = (brandInfo?.name ? String(brandInfo.name) : '') || requestedBrand;
-      title = `${brandTitle} Official Store — ${storeName}`;
-      description =
-        (brandInfo?.description ? String(brandInfo.description) : '') ||
-        `Shop verified factory-sealed ${brandTitle} products with official warranty on ${storeName} in ${city}.`;
-      if (brandProd && typeof brandProd.image === 'string') {
-        image = toWhatsAppOgImageUrl(brandProd.image, baseUrl, {
-          storeName,
-          badgeLabel: `${brandTitle} Official`,
-          badgeColorHex: '1D4ED8',
-        });
+
+      if (requestedBrandCategory) {
+        const catLower = requestedBrandCategory.toLowerCase();
+        const catInfo = liveCategories.find((c) => String(c.slug || '').toLowerCase() === catLower);
+        const catName = String(catInfo?.name || requestedBrandCategory);
+        const brandCatProd = allCatalog.find(
+          (p) =>
+            String(p.brand || '').toLowerCase() === lower &&
+            String(p.category || '').toLowerCase() === catLower
+        );
+        title = `${brandTitle} ${catName} in ${city} — ${storeName}`;
+        description = `Shop authentic ${brandTitle} ${catName} in ${city}, Côte d'Ivoire with fast same-day delivery, Wave, Orange Money, MTN MoMo & Cash on Delivery on ${storeName}.`;
+        if (brandCatProd && typeof brandCatProd.image === 'string') {
+          image = toWhatsAppOgImageUrl(brandCatProd.image, baseUrl, {
+            storeName,
+            badgeLabel: `${brandTitle} · ${catName}`,
+            badgeColorHex: '1D4ED8',
+          });
+        }
+        const bcSchema = {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: `${brandTitle} Store`,
+              item: `${baseUrl}/brand/${encodeURIComponent(brandTitle)}`,
+            },
+            { '@type': 'ListItem', position: 3, name: `${brandTitle} ${catName}`, item: canonicalUrl },
+          ],
+        };
+        extraJsonLd = `\n    <script type="application/ld+json">${JSON.stringify(bcSchema).replace(/</g, '\\u003c')}</script>`;
+      } else {
+        const brandProd = allCatalog.find((p) => String(p.brand || '').toLowerCase() === lower);
+        title = `${brandTitle} Official Store — ${storeName}`;
+        description =
+          (brandInfo?.description ? String(brandInfo.description) : '') ||
+          `Shop verified factory-sealed ${brandTitle} products with official warranty on ${storeName} in ${city}.`;
+        if (brandProd && typeof brandProd.image === 'string') {
+          image = toWhatsAppOgImageUrl(brandProd.image, baseUrl, {
+            storeName,
+            badgeLabel: `${brandTitle} Official`,
+            badgeColorHex: '1D4ED8',
+          });
+        }
       }
     } else if (requestedCategory) {
       const lower = requestedCategory.toLowerCase();
@@ -5644,9 +6305,13 @@ ${itemsXml}
           return true;
         });
       } else if (requestedBrand) {
-        matchedItems = allCatalog.filter(
-          (p) => String(p.brand || '').toLowerCase() === requestedBrand.toLowerCase()
-        );
+        matchedItems = allCatalog.filter((p) => {
+          if (String(p.brand || '').toLowerCase() !== requestedBrand.toLowerCase()) return false;
+          if (requestedBrandCategory) {
+            return String(p.category || '').toLowerCase() === requestedBrandCategory.toLowerCase();
+          }
+          return true;
+        });
       } else if (first === 'hot-deals') {
         matchedItems = allCatalog.filter(
           (p) => Boolean(p.isHotDeal) || String(p.allocation || '') === 'hot_deal' || (Number(p.discountPercent) || 0) > 0

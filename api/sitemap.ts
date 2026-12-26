@@ -1,6 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 import { BRANDS, CATEGORIES, PRODUCTS, UNAVAILABLE_PRODUCTS } from '../src/data/marketplace.js';
+import {
+  BUDGET_DEAL_TIERS,
+  LOCAL_DELIVERY_ZONES,
+  SEO_BUYING_GUIDES,
+} from '../src/data/seoCollections.js';
 
 const SITE_URL = (process.env.SITE_BASE_URL || 'https://gladyns.store').replace(/\/+$/, '');
 const STATE_TABLE = 'gladyns_store_state';
@@ -15,6 +20,9 @@ const STATIC_PAGES = [
   { path: '/brands', changefreq: 'weekly', priority: '0.85' },
   { path: '/location', changefreq: 'monthly', priority: '0.8' },
   { path: '/about', changefreq: 'monthly', priority: '0.7' },
+  { path: '/delivery', changefreq: 'weekly', priority: '0.85' },
+  { path: '/guides', changefreq: 'weekly', priority: '0.85' },
+  { path: '/deals', changefreq: 'daily', priority: '0.85' },
   { path: '/terms', changefreq: 'yearly', priority: '0.4' },
   { path: '/refund-policy', changefreq: 'yearly', priority: '0.4' },
 ] as const;
@@ -230,6 +238,7 @@ export default async function handler(
     const populatedCatSlugs = new Set<string>();
     const populatedSubKeys = new Set<string>();
     const populatedBrandNames = new Set<string>();
+    const populatedBrandCatPairs = new Map<string, { brand: string; catSlug: string }>();
     const productEntries: Array<{ url: string; entry: SitemapEntry }> = [];
 
     for (const raw of rawPool) {
@@ -258,6 +267,12 @@ export default async function handler(
       if (catSlug && subSlug) populatedSubKeys.add(`${catSlug}::${subSlug}`);
       if (catSlug && subName) populatedSubKeys.add(`${catSlug}::${subName}`);
       if (brand) populatedBrandNames.add(brand.toLowerCase());
+      if (brand && catSlug) {
+        const pairKey = `${brand.toLowerCase()}::${catSlug}`;
+        if (!populatedBrandCatPairs.has(pairKey)) {
+          populatedBrandCatPairs.set(pairKey, { brand, catSlug });
+        }
+      }
 
       const priceXof = Math.round((Number(merged.price) || 0) * fcfaRate);
       const image = toAbsoluteImageUrl(String(merged.image || ''));
@@ -331,7 +346,7 @@ export default async function handler(
       }
     }
 
-    // 4. Populated Brand pages only
+    // 4. Populated Brand pages + Brand+Category intersection pages
     for (const b of rawBrands) {
       const name = String(b.name || '').trim();
       if (!name || !populatedBrandNames.has(name.toLowerCase())) continue;
@@ -339,6 +354,41 @@ export default async function handler(
         lastmod: brandLastmod,
         changefreq: 'weekly',
         priority: '0.8',
+      });
+    }
+
+    for (const pair of populatedBrandCatPairs.values()) {
+      addUrl(
+        urls,
+        `${SITE_URL}/brand/${encodeURIComponent(pair.brand)}/${encodeURIComponent(pair.catSlug)}`,
+        {
+          lastmod: catalogLastmod,
+          changefreq: 'daily',
+          priority: '0.82',
+        }
+      );
+    }
+
+    // 4b. Local Abidjan / Côte d'Ivoire Delivery Zones, Bilingual Buying Guides & Budget Deal Tiers
+    for (const z of LOCAL_DELIVERY_ZONES) {
+      addUrl(urls, `${SITE_URL}/delivery/${z.slug}`, {
+        lastmod: catalogLastmod,
+        changefreq: 'weekly',
+        priority: '0.82',
+      });
+    }
+    for (const g of SEO_BUYING_GUIDES) {
+      addUrl(urls, `${SITE_URL}/guides/${g.slug}`, {
+        lastmod: catalogLastmod,
+        changefreq: 'weekly',
+        priority: '0.82',
+      });
+    }
+    for (const d of BUDGET_DEAL_TIERS) {
+      addUrl(urls, `${SITE_URL}/deals/${d.slug}`, {
+        lastmod: catalogLastmod,
+        changefreq: 'daily',
+        priority: '0.85',
       });
     }
 

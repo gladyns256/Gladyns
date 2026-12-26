@@ -622,6 +622,24 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
               All Products
             </a>
             <a
+              href="/delivery"
+              className="hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Delivery Zones
+            </a>
+            <a
+              href="/guides"
+              className="hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Buying Guides
+            </a>
+            <a
+              href="/deals"
+              className="hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Budget Deals
+            </a>
+            <a
               href="/privacy-policy"
               className="hover:text-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
             >

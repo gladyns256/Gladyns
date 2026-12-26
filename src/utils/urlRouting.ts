@@ -197,7 +197,14 @@ export function parseStorefrontUrl(
 
     if ((first === 'brand' || first === 'brands') && second) {
       const resolvedBrand = resolveBrandName(second, products, true);
-      if (resolvedBrand) return { view: 'brand-store', brand: resolvedBrand };
+      if (resolvedBrand) {
+        const brandCat = segments[2] ? resolveCategorySlug(segments[2], products) : undefined;
+        return {
+          view: 'brand-store',
+          brand: resolvedBrand,
+          ...(brandCat && brandCat !== 'all' ? { category: brandCat } : {}),
+        };
+      }
     }
 
     if ((first === 'category' || first === 'categories') && second) {
