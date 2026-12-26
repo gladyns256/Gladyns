@@ -1628,38 +1628,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     )}
                   </div>
                 </div>
-
-                {/* Local Trust & Payment Methods Strip */}
-                <div className="pt-3 border-t border-blue-100/80 space-y-2.5 text-[11px] text-slate-600">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <div className="flex items-center gap-1.5 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-2.5 py-2">
-                      <Truck className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
-                      <span className="font-semibold leading-tight">Abidjan Express</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-2.5 py-2">
-                      <RotateCcw className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
-                      <span className="font-semibold leading-tight">
-                        {siteSettings?.refundPolicyDays ?? 14}-Day Return
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 bg-[#F8FAFF] border border-blue-100/80 rounded-xl px-2.5 py-2">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
-                      <span className="font-semibold leading-tight">
-                        {siteSettings?.warrantyMonths ?? 12}m Warranty
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                    {['Wave', 'Orange Money', 'MTN MoMo', 'Cash on Delivery', 'Card'].map((method) => (
-                      <span
-                        key={method}
-                        className="px-2 py-0.5 rounded-full bg-[#F4F8FF] border border-blue-100 text-[10px] font-bold text-[#0B1F4D]"
-                      >
-                        {method}
-                      </span>
-                    ))}
-                  </div>
-                </div>
               </div>
             </div>
           </aside>
