@@ -108,6 +108,7 @@ import {
   loadActivityLogs,
   recordActivity,
 } from '../utils/activityTracker';
+import { deleteCloudinaryImages, isCloudinaryAssetUrl } from '../utils/cloudinaryMedia';
 import { AdminOrderDetail } from './AdminOrderDetail';
 import { AdminProductsWorkspace, ProductFormDraft } from './AdminProductsWorkspace';
 import { detectProductSpecTemplate } from './productSpecTemplates';
@@ -1176,6 +1177,31 @@ export const AdminApp: React.FC = () => {
     showToast(`Published "${newProduct.name}" · Shoppers notified!`);
   };
 
+  const collectExclusiveCloudinaryImages = (
+    candidateUrls: string[],
+    excludeProductId: string,
+    keepUrls: string[] = []
+  ): string[] => {
+    const keepSet = new Set(keepUrls.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean));
+    const usedElsewhere = new Set<string>();
+    for (const prod of allProducts) {
+      if (prod.id === excludeProductId) continue;
+      if (prod.image) usedElsewhere.add(prod.image.trim());
+      if (Array.isArray(prod.gallery)) {
+        for (const g of prod.gallery) {
+          if (typeof g === 'string' && g.trim()) usedElsewhere.add(g.trim());
+        }
+      }
+    }
+    return Array.from(
+      new Set(
+        candidateUrls
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter((u) => isCloudinaryAssetUrl(u) && !keepSet.has(u) && !usedElsewhere.has(u))
+      )
+    );
+  };
+
   const handleUpdateProduct = (productId: string, updated: Product) => {
     const previousProd = allProducts.find((p) => p.id === productId);
     const prevLinkedIds = Array.isArray(previousProd?.linkedProductIds)
@@ -1209,6 +1235,17 @@ export const AdminApp: React.FC = () => {
       ...prev,
       [productId]: updated.inStock ? Math.max(0, updated.stockCount) : 0,
     }));
+
+    // Automatically remove any replaced/removed Cloudinary photos that no other product references
+    if (previousProd && adminSession?.token) {
+      const prevUrls = [previousProd.image, ...(previousProd.gallery || [])];
+      const nextUrls = [updated.image, ...(updated.gallery || [])];
+      const orphanedUrls = collectExclusiveCloudinaryImages(prevUrls, productId, nextUrls);
+      if (orphanedUrls.length > 0) {
+        void deleteCloudinaryImages(orphanedUrls, adminSession.token);
+      }
+    }
+
     recordActivity({
       source: 'admin',
       category: 'product',
@@ -1248,6 +1285,10 @@ export const AdminApp: React.FC = () => {
       return next;
     });
     if (target) {
+      const exclusiveCloudUrls = collectExclusiveCloudinaryImages(
+        [target.image, ...(target.gallery || [])],
+        productId
+      );
       recordActivity({
         source: 'admin',
         category: 'product',
@@ -1257,6 +1298,18 @@ export const AdminApp: React.FC = () => {
         actorId: 'ADMIN',
       });
       showToast(`Removed "${target.name}" from live catalog`);
+
+      if (exclusiveCloudUrls.length > 0 && adminSession?.token) {
+        void deleteCloudinaryImages(exclusiveCloudUrls, adminSession.token).then((result) => {
+          if (result.ok && result.deletedCount > 0) {
+            showToast(
+              `Removed "${target.name}" · ${result.deletedCount} image${
+                result.deletedCount === 1 ? '' : 's'
+              } deleted from Cloudinary`
+            );
+          }
+        });
+      }
     }
   };
 

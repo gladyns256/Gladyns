@@ -134,3 +134,86 @@ export async function uploadImageFileToCloudinary(
 
   return uploadToCloudinary(prepared, folder);
 }
+
+export function isCloudinaryAssetUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  return /^https?:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//i.test(url.trim());
+}
+
+export interface CloudinaryDeleteResult {
+  ok: boolean;
+  deletedCount: number;
+  deleted: string[];
+  notFound: string[];
+  skipped: string[];
+  failed: Array<{ publicId: string; error: string }>;
+  error?: string;
+}
+
+/**
+ * Deletes one or more uploaded Cloudinary images via the Admin-authenticated
+ * backend/edge endpoint (/api/admin/media/delete). Never exposes Cloudinary secrets.
+ */
+export async function deleteCloudinaryImages(
+  urls: string[],
+  adminToken?: string
+): Promise<CloudinaryDeleteResult> {
+  const uniqueUrls = Array.from(
+    new Set(urls.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(isCloudinaryAssetUrl))
+  );
+
+  if (uniqueUrls.length === 0 || !adminToken) {
+    return {
+      ok: true,
+      deletedCount: 0,
+      deleted: [],
+      notFound: [],
+      skipped: [],
+      failed: [],
+    };
+  }
+
+  try {
+    const response = await fetch('/api/admin/media/delete', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ urls: uniqueUrls }),
+    });
+
+    const payload = (await response.json().catch(() => null)) as Partial<CloudinaryDeleteResult> | null;
+    if (!response.ok || !payload?.ok) {
+      return {
+        ok: false,
+        deletedCount: 0,
+        deleted: [],
+        notFound: [],
+        skipped: [],
+        failed: [],
+        error: payload?.error || `Cloudinary delete failed (${response.status}).`,
+      };
+    }
+
+    return {
+      ok: true,
+      deletedCount: Number(payload.deletedCount ?? payload.deleted?.length ?? 0),
+      deleted: Array.isArray(payload.deleted) ? payload.deleted : [],
+      notFound: Array.isArray(payload.notFound) ? payload.notFound : [],
+      skipped: Array.isArray(payload.skipped) ? payload.skipped : [],
+      failed: Array.isArray(payload.failed) ? payload.failed : [],
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      deletedCount: 0,
+      deleted: [],
+      notFound: [],
+      skipped: [],
+      failed: [],
+      error: err instanceof Error ? err.message : 'Network error deleting Cloudinary image.',
+    };
+  }
+}

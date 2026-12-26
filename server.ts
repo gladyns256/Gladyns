@@ -2769,6 +2769,172 @@ function appendAdminLoginRecord(
     }
   });
 
+  // Strict allowlist for deletable Cloudinary folders (never deletes seed gladyns/catalog/ assets)
+  const DELETABLE_CLOUDINARY_PREFIXES = [
+    'gladyns/products/',
+    'gladyns/categories/',
+    'gladyns/hero-ads/',
+    'gladyns/brand-sections/',
+    'gladyns/avatars/',
+    'gladyns/general/',
+  ];
+
+  function extractDeletableCloudinaryPublicId(rawUrl: string, expectedCloudName: string): string | null {
+    try {
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.hostname.toLowerCase() !== 'res.cloudinary.com') return null;
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length < 4) return null;
+      if (parts[0].toLowerCase() !== expectedCloudName.toLowerCase()) return null;
+      const uploadIdx = parts.findIndex((seg) => seg === 'upload');
+      if (uploadIdx < 1 || uploadIdx >= parts.length - 1) return null;
+
+      let rest = parts.slice(uploadIdx + 1);
+      const vIdx = rest.findIndex((seg) => /^v\d+$/.test(seg));
+      if (vIdx >= 0) {
+        rest = rest.slice(vIdx + 1);
+      } else {
+        while (rest.length > 1 && (rest[0].includes(',') || /^[a-z]{1,2}_/.test(rest[0]))) {
+          rest = rest.slice(1);
+        }
+      }
+      if (rest.length === 0) return null;
+      const joined = decodeURIComponent(rest.join('/'));
+      const withoutExt = joined.replace(/\.[a-zA-Z0-9]{2,5}$/, '').trim();
+      if (!withoutExt) return null;
+      return DELETABLE_CLOUDINARY_PREFIXES.some((prefix) => withoutExt.startsWith(prefix))
+        ? withoutExt
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Admin-only Cloudinary asset cleanup (supports optional Supabase Edge Function delegation or direct signed Destroy API)
+  app.post('/api/admin/media/delete', requireAdminAuth, async (req, res) => {
+    try {
+      const rawUrls = Array.isArray(req.body?.urls)
+        ? (req.body.urls as unknown[])
+            .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+            .slice(0, 20)
+        : [];
+      const rawPublicIds = Array.isArray(req.body?.publicIds)
+        ? (req.body.publicIds as unknown[])
+            .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+            .slice(0, 20)
+        : [];
+
+      if (rawUrls.length === 0 && rawPublicIds.length === 0) {
+        res.status(200).json({ ok: true, deletedCount: 0, deleted: [], notFound: [], skipped: [], failed: [] });
+        return;
+      }
+
+      // Optional delegation to Supabase Edge Function if configured
+      const edgeUrl = (process.env.SUPABASE_CLOUDINARY_DELETE_EDGE_URL || '').trim();
+      if (edgeUrl) {
+        const edgeSecret = (process.env.GLADYNS_EDGE_DELETE_SECRET || '').trim();
+        const edgeResp = await fetch(edgeUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(edgeSecret ? { 'x-gladyns-edge-secret': edgeSecret } : {}),
+          },
+          body: JSON.stringify({ urls: rawUrls, publicIds: rawPublicIds }),
+        });
+        const edgeJson = (await edgeResp.json().catch(() => ({}))) as Record<string, unknown>;
+        res.status(edgeResp.status).json(edgeJson);
+        return;
+      }
+
+      const cfg = parseCloudinaryConfig();
+      if (!cfg) {
+        res.status(503).json({
+          ok: false,
+          error: 'Cloudinary is not configured on the server (missing CLOUDINARY_URL).',
+        });
+        return;
+      }
+
+      const publicIdSet = new Set<string>();
+      const skipped: string[] = [];
+
+      for (const u of rawUrls) {
+        const pid = extractDeletableCloudinaryPublicId(u, cfg.cloudName);
+        if (pid) publicIdSet.add(pid);
+        else skipped.push(u);
+      }
+      for (const pid of rawPublicIds) {
+        const clean = pid.trim();
+        if (DELETABLE_CLOUDINARY_PREFIXES.some((prefix) => clean.startsWith(prefix))) {
+          publicIdSet.add(clean);
+        } else {
+          skipped.push(clean);
+        }
+      }
+
+      const deleted: string[] = [];
+      const notFound: string[] = [];
+      const failed: Array<{ publicId: string; error: string }> = [];
+
+      for (const publicId of publicIdSet) {
+        try {
+          const timestamp = String(Math.floor(Date.now() / 1000));
+          const signedParams: Record<string, string> = {
+            invalidate: 'true',
+            public_id: publicId,
+            timestamp,
+          };
+          const signature = signCloudinaryParams(signedParams, cfg.apiSecret);
+
+          const form = new FormData();
+          form.append('public_id', publicId);
+          form.append('invalidate', 'true');
+          form.append('timestamp', timestamp);
+          form.append('api_key', cfg.apiKey);
+          form.append('signature', signature);
+
+          const destroyResp = await fetch(
+            `https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloudName)}/image/destroy`,
+            { method: 'POST', body: form }
+          );
+          const payload = (await destroyResp.json().catch(() => ({}))) as {
+            result?: string;
+            error?: { message?: string };
+          };
+          if (destroyResp.ok && payload.result === 'ok') {
+            deleted.push(publicId);
+          } else if (destroyResp.ok && payload.result === 'not found') {
+            notFound.push(publicId);
+          } else {
+            failed.push({
+              publicId,
+              error: payload.error?.message || payload.result || `HTTP ${destroyResp.status}`,
+            });
+          }
+        } catch (err) {
+          failed.push({
+            publicId,
+            error: err instanceof Error ? err.message : 'Cloudinary destroy failed',
+          });
+        }
+      }
+
+      res.status(200).json({
+        ok: true,
+        deletedCount: deleted.length,
+        deleted,
+        notFound,
+        skipped,
+        failed,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Cloudinary image deletion failed.',
+      });
+    }
+  });
+
   // ============================================================================
   // WEB PUSH NOTIFICATION SERVICE (VAPID + Supabase Cloud Subscription Store)
   // Powers background Service Worker push notifications on desktop, Android & iOS
