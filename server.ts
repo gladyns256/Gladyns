@@ -826,7 +826,8 @@ function appendAdminLoginRecord(
   }
 
   app.use('/api/admin', (req, res, next) => {
-    if (String(process.env.BLOCK_PUBLIC_ADMIN || '').toLowerCase() === 'true') {
+    const allowPublic = String(process.env.ALLOW_PUBLIC_ADMIN || '').toLowerCase() === 'true';
+    if (!allowPublic) {
       const host = getRequestHostName(req);
       const isLocal = host === 'localhost' || host === '127.0.0.1';
       if (!isLocal && !isDedicatedAdminHostRequest(req)) {

@@ -23,6 +23,24 @@
       "permanent": false
     },
     {
+      "source": "/admin.html",
+      "missing": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/404",
+      "permanent": false
+    },
+    {
+      "source": "/admin",
+      "missing": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/404",
+      "permanent": false
+    },
+    {
+      "source": "/admin/:path*",
+      "missing": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/404",
+      "permanent": false
+    },
+    {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "www.gladyns.store" }],
       "destination": "https://gladyns.store/$1",
@@ -127,8 +145,6 @@
     { "source": "/llms.txt", "destination": "/api/index" },
     { "source": "/llms-full.txt", "destination": "/api/index" },
     { "source": "/.well-known/ai-store.json", "destination": "/api/index" },
-    { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/admin/(.*)", "destination": "/admin.html" },
     {
       "source": "/((?!assets/|api/|admin\\.html|favicon\\.ico|sw\\.js|admin-sw\\.js|manifest\\.webmanifest|admin-manifest\\.webmanifest|gladyns-icon\\.svg|icon-192\\.png|icon-512\\.png|admin-icon-192\\.png|admin-icon-512\\.png|badge-96\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|all-products|privacy-policy|privacy|feed/|\\.well-known/).*)",
       "has": [
