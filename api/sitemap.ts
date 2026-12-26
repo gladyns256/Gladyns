@@ -219,11 +219,78 @@ export default async function handler(
       });
     }
 
-    // 2. Category & Sub-Category pages
+    // 2. Collect live products first so we only include populated categories, subcategories, and brands
+    const rawPool: Array<Record<string, unknown>> = [
+      ...customProducts,
+      ...(PRODUCTS as unknown as Array<Record<string, unknown>>),
+      ...(UNAVAILABLE_PRODUCTS as unknown as Array<Record<string, unknown>>),
+    ];
+
+    const seenProductIds = new Set<string>();
+    const populatedCatSlugs = new Set<string>();
+    const populatedSubKeys = new Set<string>();
+    const populatedBrandNames = new Set<string>();
+    const productEntries: Array<{ url: string; entry: SitemapEntry }> = [];
+
+    for (const raw of rawPool) {
+      const id = String(raw.id || '').trim();
+      if (!id || seenProductIds.has(id) || deletedIds.has(id)) continue;
+      seenProductIds.add(id);
+
+      const merged = productOverrides[id] ? { ...raw, ...productOverrides[id] } : raw;
+      const stockQty =
+        typeof stockQuantities[id] === 'number'
+          ? stockQuantities[id]
+          : Number(merged.stockCount ?? 0);
+      const inStock =
+        typeof stockOverrides[id] === 'boolean'
+          ? stockOverrides[id] && stockQty > 0
+          : Boolean(merged.inStock) && stockQty > 0;
+
+      const name = String(merged.name || 'Product').trim();
+      const rawBrand = String(merged.brand || '').trim();
+      const brand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
+      const catSlug = String(merged.category || '').trim().toLowerCase();
+      const subSlug = String(merged.subCategory || '').trim().toLowerCase();
+      const subName = String(merged.subCategoryName || '').trim().toLowerCase();
+
+      if (catSlug) populatedCatSlugs.add(catSlug);
+      if (catSlug && subSlug) populatedSubKeys.add(`${catSlug}::${subSlug}`);
+      if (catSlug && subName) populatedSubKeys.add(`${catSlug}::${subName}`);
+      if (brand) populatedBrandNames.add(brand.toLowerCase());
+
+      const priceXof = Math.round((Number(merged.price) || 0) * fcfaRate);
+      const image = toAbsoluteImageUrl(String(merged.image || ''));
+      const cleanTitle =
+        brand && !name.toLowerCase().startsWith(brand.toLowerCase())
+          ? `${brand} ${name}`
+          : name;
+      const caption = String(
+        merged.shortDesc || merged.keySpec || `${cleanTitle} at ${storeName}`
+      ).trim();
+      const lastmod =
+        validDate(merged.updatedAt || merged.createdAt) || catalogLastmod;
+
+      productEntries.push({
+        url: `${SITE_URL}/product/${encodeURIComponent(id)}`,
+        entry: {
+          lastmod,
+          changefreq: inStock ? 'daily' : 'weekly',
+          priority: inStock ? '0.9' : '0.5',
+          image: {
+            loc: image,
+            title: `${cleanTitle} (${formatFcfa(priceXof)})`,
+            caption,
+          },
+        },
+      });
+    }
+
+    // 3. Populated Category & Sub-Category pages only (prevents 0-product thin pages in Google)
     for (const c of rawCategories) {
       const slug = String(c.slug || '').trim();
       const name = String(c.name || slug).trim();
-      if (!slug) continue;
+      if (!slug || !populatedCatSlugs.has(slug.toLowerCase())) continue;
 
       const catImage = toAbsoluteImageUrl(String(c.image || ''));
       addUrl(urls, `${SITE_URL}/category/${encodeURIComponent(slug)}`, {
@@ -243,6 +310,10 @@ export default async function handler(
         const subSlug = String(s?.slug || '').trim();
         const subName = String(s?.name || subSlug).trim();
         if (!subSlug) continue;
+        const hasSubProducts =
+          populatedSubKeys.has(`${slug.toLowerCase()}::${subSlug.toLowerCase()}`) ||
+          populatedSubKeys.has(`${slug.toLowerCase()}::${subName.toLowerCase()}`);
+        if (!hasSubProducts) continue;
         const subImage = s?.image ? toAbsoluteImageUrl(String(s.image)) : catImage;
         addUrl(
           urls,
@@ -260,10 +331,10 @@ export default async function handler(
       }
     }
 
-    // 3. Brand pages
+    // 4. Populated Brand pages only
     for (const b of rawBrands) {
       const name = String(b.name || '').trim();
-      if (!name) continue;
+      if (!name || !populatedBrandNames.has(name.toLowerCase())) continue;
       addUrl(urls, `${SITE_URL}/brand/${encodeURIComponent(name)}`, {
         lastmod: brandLastmod,
         changefreq: 'weekly',
@@ -271,51 +342,10 @@ export default async function handler(
       });
     }
 
-    // 4. Live Product pages (custom Supabase products + catalog + overrides - deleted)
-    const rawPool: Array<Record<string, unknown>> = [
-      ...customProducts,
-      ...(PRODUCTS as unknown as Array<Record<string, unknown>>),
-      ...(UNAVAILABLE_PRODUCTS as unknown as Array<Record<string, unknown>>),
-    ];
-
-    const seenProductIds = new Set<string>();
+    // 5. Add all live Product pages
     let includedProducts = 0;
-
-    for (const raw of rawPool) {
-      const id = String(raw.id || '').trim();
-      if (!id || seenProductIds.has(id) || deletedIds.has(id)) continue;
-      seenProductIds.add(id);
-
-      const merged = productOverrides[id] ? { ...raw, ...productOverrides[id] } : raw;
-      const stockQty =
-        typeof stockQuantities[id] === 'number'
-          ? stockQuantities[id]
-          : Number(merged.stockCount ?? 0);
-      const inStock =
-        typeof stockOverrides[id] === 'boolean'
-          ? stockOverrides[id] && stockQty > 0
-          : Boolean(merged.inStock) && stockQty > 0;
-
-      const name = String(merged.name || 'Product').trim();
-      const brand = String(merged.brand || 'Official Brand').trim();
-      const priceXof = Math.round((Number(merged.price) || 0) * fcfaRate);
-      const image = toAbsoluteImageUrl(String(merged.image || ''));
-      const caption = String(
-        merged.shortDesc || merged.keySpec || `${brand} ${name} at ${storeName}`
-      ).trim();
-      const lastmod =
-        validDate(merged.updatedAt || merged.createdAt) || catalogLastmod;
-
-      addUrl(urls, `${SITE_URL}/product/${encodeURIComponent(id)}`, {
-        lastmod,
-        changefreq: inStock ? 'daily' : 'weekly',
-        priority: inStock ? '0.9' : '0.5',
-        image: {
-          loc: image,
-          title: `${brand} ${name} (${formatFcfa(priceXof)})`,
-          caption,
-        },
-      });
+    for (const item of productEntries) {
+      addUrl(urls, item.url, item.entry);
       includedProducts++;
     }
 
