@@ -1,9 +1,9 @@
 {
-  "id": "/",
+  "id": "/overview",
   "name": "Gladyns Admin HQ",
   "short_name": "Gladyns HQ",
   "description": "Private Gladyns Marketplace Admin Operations Console — live orders, inventory, products, and push notifications.",
-  "start_url": "/",
+  "start_url": "/overview",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

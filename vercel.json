@@ -5,6 +5,24 @@
   "outputDirectory": "dist",
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/overview",
+      "permanent": false
+    },
+    {
+      "source": "/index.html",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/overview",
+      "permanent": false
+    },
+    {
+      "source": "/admin-manifest.webmanifest",
+      "has": [{ "type": "host", "value": "hq.gladyns.store" }],
+      "destination": "/hq-admin-manifest.webmanifest",
+      "permanent": false
+    },
+    {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "www.gladyns.store" }],
       "destination": "https://gladyns.store/$1",

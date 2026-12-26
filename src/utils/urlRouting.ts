@@ -477,7 +477,7 @@ export function parseAdminUrl(
 
 export function buildAdminPath(route: AdminRouteState): string {
   if (isDedicatedAdminHost()) {
-    if (!route.tab || route.tab === 'overview') return '/';
+    if (!route.tab || route.tab === 'overview') return '/overview';
     if ((route.tab === 'orders' || route.tab === 'receipts') && route.orderId) {
       return `/${encodeURIComponent(route.tab)}/${encodeURIComponent(route.orderId)}`;
     }
