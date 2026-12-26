@@ -61,7 +61,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               ${product.price.toFixed(2)}
             </span>
             {product.originalPrice && (
-              <span className="text-xs text-slate-400 line-through tabular-nums">
+              <span className="text-xs text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                 ${product.originalPrice.toFixed(2)}
               </span>
             )}

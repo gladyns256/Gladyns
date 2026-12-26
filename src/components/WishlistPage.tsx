@@ -248,7 +248,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                       {formatFCFA(product.price)}
                     </span>
                     {product.originalPrice && (
-                      <span className="text-xs text-slate-400 line-through tabular-nums">
+                      <span className="text-xs text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                         {formatFCFA(product.originalPrice)}
                       </span>
                     )}

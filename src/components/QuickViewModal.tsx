@@ -234,7 +234,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
                   {formatFCFA(product.price)}
                 </span>
                 {product.originalPrice && product.originalPrice > product.price && (
-                  <span className="text-sm text-slate-400 line-through tabular-nums">
+                  <span className="text-sm text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                     {formatFCFA(product.originalPrice)}
                   </span>
                 )}

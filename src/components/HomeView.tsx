@@ -1054,7 +1054,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     {currentImageSlide.product.originalPrice && (
                       <span
                         className={`text-xs sm:text-sm line-through tabular-nums ${
-                          isBlackFriday ? 'text-zinc-400' : 'text-blue-100/80'
+                          isBlackFriday ? 'text-red-400 decoration-red-400' : 'text-red-300 decoration-red-300'
                         }`}
                       >
                         {formatFCFA(currentImageSlide.product.originalPrice)}

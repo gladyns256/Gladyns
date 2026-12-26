@@ -673,7 +673,7 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
                         {formatFCFA(product.price, fcfaRate)}
                       </span>
                       {product.originalPrice && (
-                        <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                        <span className="text-[11px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                           {formatFCFA(product.originalPrice, fcfaRate)}
                         </span>
                       )}
@@ -768,7 +768,7 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
                             {formatFCFA(product.price, fcfaRate)}
                           </span>
                           {product.originalPrice && (
-                            <span className="text-[11px] sm:text-xs text-slate-400 line-through tabular-nums">
+                            <span className="text-[11px] sm:text-xs text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                               {formatFCFA(product.originalPrice, fcfaRate)}
                             </span>
                           )}

@@ -974,7 +974,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                             {formatFCFA(product.price)}
                           </span>
                           {product.originalPrice && (
-                            <span className="text-[10px] line-through text-slate-400 tabular-nums">
+                            <span className="text-[10px] line-through text-[#DC2626] decoration-[#DC2626] tabular-nums">
                               {formatFCFA(product.originalPrice)}
                             </span>
                           )}
@@ -1100,7 +1100,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                             {formatFCFA(product.price)}
                           </span>
                           {product.originalPrice && (
-                            <span className="text-[10px] line-through text-slate-400 tabular-nums">
+                            <span className="text-[10px] line-through text-[#DC2626] decoration-[#DC2626] tabular-nums">
                               {formatFCFA(product.originalPrice)}
                             </span>
                           )}
@@ -1283,7 +1283,7 @@ export const BrandSpotlightSection: React.FC<BrandSpotlightSectionProps> = ({
                       {product.originalPrice && (
                         <span
                           className={`text-[11px] sm:text-xs line-through tabular-nums ${
-                            isBrandNative ? 'text-white/45' : theme.strikeColor
+                            isBrandNative ? 'text-red-400 decoration-red-400' : 'text-[#DC2626] decoration-[#DC2626]'
                           }`}
                         >
                           {formatFCFA(product.originalPrice)}

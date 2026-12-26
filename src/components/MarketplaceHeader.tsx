@@ -721,7 +721,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                           </span>
                           {typeof item.productOriginalPrice === 'number' &&
                             item.productOriginalPrice > item.productPrice && (
-                              <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                              <span className="text-[11px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                                 {formatFCFA(item.productOriginalPrice)}
                               </span>
                             )}

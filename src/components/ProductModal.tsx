@@ -111,7 +111,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 ${finalUnitPrice.toFixed(2)}
               </span>
               {product.originalPrice && (
-                <span className="text-sm text-slate-400 line-through tabular-nums">
+                <span className="text-sm text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                   ${(product.originalPrice + (selectedVariant.priceDelta || 0)).toFixed(2)}
                 </span>
               )}

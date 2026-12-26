@@ -1235,7 +1235,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       {formatFCFA(product.price * quantity, fcfaRate)}
                     </span>
                     {product.originalPrice && (
-                      <span className="text-sm text-slate-400 line-through tabular-nums">
+                      <span className="text-sm text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                         {formatFCFA(product.originalPrice * quantity, fcfaRate)}
                       </span>
                     )}

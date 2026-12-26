@@ -833,7 +833,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                                     {formatFCFA(product.price)}
                                   </span>
                                   {product.originalPrice && (
-                                    <span className="ml-1.5 text-[10.5px] text-slate-400 line-through tabular-nums">
+                                    <span className="ml-1.5 text-[10.5px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                                       {formatFCFA(product.originalPrice)}
                                     </span>
                                   )}
@@ -1299,7 +1299,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                                       {formatFCFA(product.price)}
                                     </span>
                                     {product.originalPrice && (
-                                      <span className="ml-1.5 text-[10.5px] text-slate-400 line-through tabular-nums">
+                                      <span className="ml-1.5 text-[10.5px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
                                         {formatFCFA(product.originalPrice)}
                                       </span>
                                     )}

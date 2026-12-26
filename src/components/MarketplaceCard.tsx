@@ -79,7 +79,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
             {formatFCFA(product.price)}
           </span>
           {product.originalPrice && (
-            <span className="text-[11px] text-slate-400 line-through tabular-nums">
+            <span className="text-[11px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
               {formatFCFA(product.originalPrice)}
             </span>
           )}
@@ -316,7 +316,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
           {product.originalPrice && (
             <span
               className={`text-[11px] line-through tabular-nums ${
-                brandTheme ? 'text-white/45' : 'text-slate-400'
+                brandTheme ? 'text-red-400 decoration-red-400' : 'text-[#DC2626] decoration-[#DC2626]'
               }`}
             >
               {formatFCFA(product.originalPrice)}
