@@ -4961,7 +4961,7 @@ ${itemsXml}
   // Cloudinary image, title & FCFA price directly in HTML for every shared link.
   // ============================================================================
   const SOCIAL_CRAWLER_RE =
-    /WhatsApp|facebookexternalhit|Facebot|meta-externalagent|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot/i;
+    /Googlebot|Bingbot|OAI-SearchBot|ChatGPT-User|PerplexityBot|DuckDuckBot|YandexBot|WhatsApp|facebookexternalhit|Facebot|meta-externalagent|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot/i;
 
   function escapeHtmlAttr(value: string): string {
     return value
@@ -5128,10 +5128,14 @@ ${itemsXml}
     }
   }
 
-  async function renderSocialOgHtml(req: Request, rawPath: string, rawSearch: string): Promise<string> {
+  async function renderSocialOgHtml(
+    req: Request,
+    rawPath: string,
+    rawSearch: string
+  ): Promise<{ status: number; html: string }> {
     const baseUrl = resolveBaseUrl(req);
     const cleanPath = (rawPath || '/').replace(/\/+$/, '') || '/';
-    const canonicalUrl = `${baseUrl}${cleanPath}${rawSearch ? `?${rawSearch.replace(/^\?/, '')}` : ''}`;
+    let canonicalUrl = `${baseUrl}${cleanPath}`;
 
     const live = await fetchLiveSupabaseCatalogOverrides();
     const storeName =
@@ -5154,6 +5158,8 @@ ${itemsXml}
     });
     let ogType = 'website';
     let priceAmountXof: number | null = null;
+    let extraJsonLd = '';
+    let bodyDetailsHtml = '';
 
     const params = new URLSearchParams(rawSearch.replace(/^\?/, ''));
     const segments = cleanPath
@@ -5189,16 +5195,19 @@ ${itemsXml}
         ? segments[2]
         : params.get('sub')?.trim()) || '';
 
-    // Merge built-in + live custom products & overrides
+    // Merge built-in + live custom products & overrides, strictly EXCLUDING deleted products!
+    const deletedSet = new Set(live.deletedProductIds || []);
     const allCatalog: Array<Record<string, unknown>> = [
       ...PRODUCTS.map((p) => ({ ...p })),
       ...UNAVAILABLE_PRODUCTS.map((p) => ({ ...p })),
       ...live.customProducts,
-    ].map((p) => {
-      const id = String(p.id || '');
-      const override = id ? live.productOverrides[id] : undefined;
-      return override ? { ...p, ...override } : p;
-    });
+    ]
+      .filter((p) => !deletedSet.has(String(p.id || '')))
+      .map((p) => {
+        const id = String(p.id || '');
+        const override = id ? live.productOverrides[id] : undefined;
+        return override ? { ...p, ...override } : p;
+      });
 
     if (requestedProductId) {
       const lower = requestedProductId.toLowerCase();
@@ -5206,48 +5215,130 @@ ${itemsXml}
         allCatalog.find((p) => String(p.id || '') === requestedProductId) ||
         allCatalog.find((p) => String(p.id || '').toLowerCase() === lower);
 
-      if (prod) {
-        const prodName = String(prod.name || 'Product');
-        const rawBrand = String(prod.brand || '').trim();
-        const prodBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
-        const prodPrice = Number(prod.price) || 0;
-        const prodOriginalPrice = Number(prod.originalPrice) || 0;
-        const prodDiscount =
-          Number(prod.discountPercent) ||
-          (prodOriginalPrice > prodPrice && prodPrice > 0
-            ? Math.round(((prodOriginalPrice - prodPrice) / prodOriginalPrice) * 100)
-            : 0);
-        const prodAllocation = String(prod.allocation || '');
-        const prodDesc = String(prod.shortDesc || prod.keySpec || '');
-        const prodImage = String(prod.image || '');
-        const fcfaStr = formatServerFcfa(prodPrice, fcfaRate);
-        priceAmountXof = Math.round(prodPrice * fcfaRate);
-
-        const badgeLabel =
-          prodDiscount > 0
-            ? `-${prodDiscount}% OFF`
-            : prodAllocation === 'hot_deal' || prod.isHotDeal
-              ? 'HOT DEAL'
-              : prodAllocation === 'new_arrival' || prod.isNewArrival
-                ? 'NEW ARRIVAL'
-                : prodBrand || undefined;
-        const badgeColorHex =
-          prodDiscount > 0 || prodAllocation === 'hot_deal' || prod.isHotDeal
-            ? 'E11D48'
-            : '1D4ED8';
-
-        const cleanProductLabel = formatCleanProductTitle(prodBrand, prodName);
-        title = `${cleanProductLabel} — ${fcfaStr} | ${storeName}`;
-        description = `${cleanProductLabel} · ${fcfaStr}. ${prodDesc} Official warranty & fast delivery in ${city}.`.trim();
-        image = toWhatsAppOgImageUrl(prodImage, baseUrl, {
-          storeName,
-          priceLabel: fcfaStr,
-          badgeLabel,
-          badgeColorHex,
-        });
-        // Keep og:type="website" so WhatsApp & Facebook consistently render the LARGE full-width preview card
-        ogType = 'website';
+      if (!prod) {
+        return {
+          status: 404,
+          html: `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, follow" />
+    <title>404 Product Not Found — ${escapeHtmlAttr(storeName)}</title>
+  </head>
+  <body>
+    <h1>Product Not Found</h1>
+    <p>This product is no longer available on ${escapeHtmlAttr(storeName)}.</p>
+    <a href="${escapeHtmlAttr(baseUrl)}/all-products">Browse All Products</a>
+  </body>
+</html>`,
+        };
       }
+
+      const prodId = String(prod.id || requestedProductId);
+      canonicalUrl = `${baseUrl}/product/${encodeURIComponent(prodId)}`;
+      const prodName = String(prod.name || 'Product');
+      const rawBrand = String(prod.brand || '').trim();
+      const prodBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
+      const prodCatSlug = String(prod.category || '');
+      const prodCatName = String(prod.categoryName || prodCatSlug || 'Catalog');
+      const prodPrice = Number(prod.price) || 0;
+      const prodOriginalPrice = Number(prod.originalPrice) || 0;
+      const prodDiscount =
+        Number(prod.discountPercent) ||
+        (prodOriginalPrice > prodPrice && prodPrice > 0
+          ? Math.round(((prodOriginalPrice - prodPrice) / prodOriginalPrice) * 100)
+          : 0);
+      const prodAllocation = String(prod.allocation || '');
+      const prodDesc = String(prod.shortDesc || prod.keySpec || '');
+      const prodImage = String(prod.image || '');
+      const prodSku = String(prod.sku || prodId);
+      const prodInStock = prod.inStock !== false && (Number(prod.stockCount) || 0) > 0;
+      const fcfaStr = formatServerFcfa(prodPrice, fcfaRate);
+      priceAmountXof = Math.round(prodPrice * fcfaRate);
+
+      const badgeLabel =
+        prodDiscount > 0
+          ? `-${prodDiscount}% OFF`
+          : prodAllocation === 'hot_deal' || prod.isHotDeal
+            ? 'HOT DEAL'
+            : prodAllocation === 'new_arrival' || prod.isNewArrival
+              ? 'NEW ARRIVAL'
+              : prodBrand || undefined;
+      const badgeColorHex =
+        prodDiscount > 0 || prodAllocation === 'hot_deal' || prod.isHotDeal
+          ? 'E11D48'
+          : '1D4ED8';
+
+      const cleanProductLabel = formatCleanProductTitle(prodBrand, prodName);
+      title = `${cleanProductLabel} — ${fcfaStr} | ${storeName}`;
+      description = `${cleanProductLabel} · ${fcfaStr}. ${prodDesc} Official warranty & fast delivery in ${city}.`.trim();
+      image = toWhatsAppOgImageUrl(prodImage, baseUrl, {
+        storeName,
+        priceLabel: fcfaStr,
+        badgeLabel,
+        badgeColorHex,
+      });
+      ogType = 'website';
+
+      const productSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: cleanProductLabel,
+        description,
+        image: [image],
+        sku: prodSku,
+        ...(prodBrand ? { brand: { '@type': 'Brand', name: prodBrand } } : {}),
+        offers: {
+          '@type': 'Offer',
+          url: canonicalUrl,
+          priceCurrency: 'XOF',
+          price: priceAmountXof,
+          availability: prodInStock
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+          itemCondition: 'https://schema.org/NewCondition',
+        },
+      };
+      const breadcrumbSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+          ...(prodCatSlug
+            ? [
+                {
+                  '@type': 'ListItem',
+                  position: 2,
+                  name: prodCatName,
+                  item: `${baseUrl}/category/${encodeURIComponent(prodCatSlug)}`,
+                },
+                { '@type': 'ListItem', position: 3, name: cleanProductLabel, item: canonicalUrl },
+              ]
+            : [{ '@type': 'ListItem', position: 2, name: cleanProductLabel, item: canonicalUrl }]),
+        ],
+      };
+      extraJsonLd =
+        `\n    <script type="application/ld+json">${JSON.stringify(productSchema).replace(/</g, '\\u003c')}</script>` +
+        `\n    <script type="application/ld+json">${JSON.stringify(breadcrumbSchema).replace(/</g, '\\u003c')}</script>`;
+
+      const specRows = Array.isArray(prod.specs)
+        ? (prod.specs as Array<{ label?: string; value?: string }>)
+            .filter((s) => s && s.label && s.value)
+            .slice(0, 12)
+            .map(
+              (s) =>
+                `<li><strong>${escapeHtmlAttr(String(s.label))}:</strong> ${escapeHtmlAttr(String(s.value))}</li>`
+            )
+            .join('')
+        : '';
+      bodyDetailsHtml = `
+    <p><strong>Price:</strong> ${escapeHtmlAttr(fcfaStr)} · ${prodInStock ? 'In Stock' : 'Out of Stock'}</p>
+    ${specRows ? `<ul>${specRows}</ul>` : ''}
+    <nav><a href="${escapeHtmlAttr(baseUrl)}/">Home</a> · ${
+      prodCatSlug
+        ? `<a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(prodCatSlug)}">${escapeHtmlAttr(prodCatName)}</a> · `
+        : ''
+    }<a href="${escapeHtmlAttr(baseUrl)}/all-products">All Products</a></nav>`;
     } else if (requestedBrand) {
       const lower = requestedBrand.toLowerCase();
       const liveBrands = live.brands.length > 0 ? live.brands : BRANDS;
@@ -5330,17 +5421,44 @@ ${itemsXml}
       description = `Learn about ${storeName}, our 12 verified global brands, official warranty coverage, and fast delivery across ${city}.`;
     }
 
+    if (!bodyDetailsHtml) {
+      const matchedItems = requestedCategory
+        ? allCatalog.filter(
+            (p) => String(p.category || '').toLowerCase() === requestedCategory.toLowerCase()
+          )
+        : requestedBrand
+          ? allCatalog.filter(
+              (p) => String(p.brand || '').toLowerCase() === requestedBrand.toLowerCase()
+            )
+          : allCatalog;
+      const itemLinks = matchedItems
+        .slice(0, 30)
+        .map((p) => {
+          const pid = String(p.id || '');
+          const pname = String(p.name || 'Product');
+          const pfcfa = formatServerFcfa(Number(p.price) || 0, fcfaRate);
+          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(pid)}">${escapeHtmlAttr(pname)} — ${escapeHtmlAttr(pfcfa)}</a></li>`;
+        })
+        .join('');
+      bodyDetailsHtml = `
+    <nav><a href="${escapeHtmlAttr(baseUrl)}/">Home</a> · <a href="${escapeHtmlAttr(baseUrl)}/all-products">All Products</a> · <a href="${escapeHtmlAttr(baseUrl)}/categories">Categories</a> · <a href="${escapeHtmlAttr(baseUrl)}/brands">Brands</a> · <a href="${escapeHtmlAttr(baseUrl)}/hot-deals">Hot Deals</a> · <a href="${escapeHtmlAttr(baseUrl)}/new-arrivals">New Arrivals</a></nav>
+    ${itemLinks ? `<ul>${itemLinks}</ul>` : ''}`;
+    }
+
     const extraProductTags =
       priceAmountXof !== null
         ? `\n    <meta property="product:price:amount" content="${priceAmountXof}" />\n    <meta property="product:price:currency" content="XOF" />`
         : '';
 
-    return `<!doctype html>
+    return {
+      status: 200,
+      html: `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <title>${escapeHtmlAttr(title)}</title>
     <meta name="description" content="${escapeHtmlAttr(description)}" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
     <meta property="og:site_name" content="${escapeHtmlAttr(storeName)}" />
     <meta property="og:type" content="${escapeHtmlAttr(ogType)}" />
@@ -5357,24 +5475,25 @@ ${itemsXml}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />
     <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
-    <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />${extraJsonLd}
   </head>
   <body>
     <h1>${escapeHtmlAttr(title)}</h1>
     <p>${escapeHtmlAttr(description)}</p>
-    <img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(title)}" />
+    <img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(title)}" />${bodyDetailsHtml}
   </body>
-</html>`;
+</html>`,
+    };
   }
 
   app.get('/api/og', async (req, res) => {
     const rawTarget = typeof req.query.path === 'string' ? req.query.path : '/';
     const [targetPath, targetSearch = ''] = rawTarget.split('?');
-    const html = await renderSocialOgHtml(req, targetPath || '/', targetSearch);
-    res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+    const rendered = await renderSocialOgHtml(req, targetPath || '/', targetSearch);
+    res.status(rendered.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(rendered.html);
   });
 
-  // Intercept social preview crawlers (WhatsApp, Facebook, Telegram, X, iMessage) on storefront URLs
+  // Intercept search & social crawlers (Googlebot, Bingbot, AI bots, WhatsApp, Facebook, X) on storefront URLs
   app.use(async (req, res, next) => {
     if (
       req.method !== 'GET' ||
@@ -5404,8 +5523,8 @@ ${itemsXml}
     const ua = String(req.headers['user-agent'] || '');
     if (SOCIAL_CRAWLER_RE.test(ua)) {
       const rawSearch = req.originalUrl.includes('?') ? req.originalUrl.split('?')[1] : '';
-      const html = await renderSocialOgHtml(req, req.path, rawSearch);
-      res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
+      const rendered = await renderSocialOgHtml(req, req.path, rawSearch);
+      res.status(rendered.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(rendered.html);
       return;
     }
 

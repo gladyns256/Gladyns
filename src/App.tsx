@@ -277,6 +277,7 @@ export default function App() {
     []
   );
 
+  const [hasHydratedCloudCatalog, setHasHydratedCloudCatalog] = useState<boolean>(false);
   const [pendingDeepLinkProductId, setPendingDeepLinkProductId] = useState<string | null>(() => {
     if (initialRoute.view !== 'product-detail' || !initialRoute.productId) return null;
     const exists = allProducts.some((p) => p.id === initialRoute.productId);
@@ -683,6 +684,22 @@ export default function App() {
 
   // Keep document title, SEO meta tags, Open Graph, Twitter Cards, canonical URL & JSON-LD synced live
   useEffect(() => {
+    // CRITICAL SEO GUARD: Never emit fallback demo product (PRODUCTS[0]) metadata while a
+    // deep-linked custom product is still hydrating from Supabase, or if it was deleted!
+    if (currentView === 'product-detail' && pendingDeepLinkProductId) {
+      if (hasHydratedCloudCatalog) {
+        document.title = `Product Not Found — ${siteSettings.storeName || 'Gladyns Marketplace'}`;
+        let robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+        if (!robotsMeta) {
+          robotsMeta = document.createElement('meta');
+          robotsMeta.name = 'robots';
+          document.head.appendChild(robotsMeta);
+        }
+        robotsMeta.content = 'noindex, follow';
+      }
+      return;
+    }
+
     syncStorefrontSeo({
       view: currentView,
       siteSettings,
@@ -697,6 +714,8 @@ export default function App() {
     managedCategories,
     currentView,
     resolvedSelectedProduct,
+    pendingDeepLinkProductId,
+    hasHydratedCloudCatalog,
     selectedBrand,
     selectedCategory,
     selectedSubCategory,
@@ -724,7 +743,9 @@ export default function App() {
   // Hydrate shared catalog/settings/orders from Supabase and subscribe to live realtime updates
   useEffect(() => {
     ensureCloudWriteHook();
-    void hydrateStoreFromSupabase();
+    void hydrateStoreFromSupabase().finally(() => {
+      setHasHydratedCloudCatalog(true);
+    });
     const stopRealtime = startSupabaseRealtimeSync();
 
     const handleCloudSync = (event: Event) => {
@@ -2185,26 +2206,74 @@ export default function App() {
 
         {currentView === 'product-detail' && (
           <div className="skeleton-reveal">
-            <ProductDetailPage
-              products={allProducts}
-              product={resolvedSelectedProduct}
-              siteSettings={siteSettings}
-              managedReviews={managedReviews}
-              defaultReviewerName={isAuthenticated ? activeCustomer.fullName : ''}
-              isWishlisted={wishlistIds.includes(resolvedSelectedProduct.id)}
-              wishlistIds={wishlistIds}
-              restockAlertIds={restockAlertIds}
-              justAddedId={justAddedId}
-              onAddToCart={handleAddToCart}
-              onBuyNow={handleBuyNow}
-              onToggleWishlist={handleToggleWishlist}
-              onToggleRestockAlert={handleToggleRestockAlert}
-              onSubmitReview={handleSubmitProductReview}
-              onNavigateHome={() => navigateTo('home')}
-              onNavigateCategory={navigateToCategory}
-              onNavigateBrand={navigateToBrand}
-              onOpenProduct={navigateToProduct}
-            />
+            {pendingDeepLinkProductId && !hasHydratedCloudCatalog ? (
+              <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-10 space-y-6">
+                <div className="w-full h-[360px] sm:h-[460px] rounded-3xl skeleton-shimmer" />
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-7 space-y-3">
+                    <div className="h-8 w-3/4 rounded-xl skeleton-shimmer" />
+                    <div className="h-4 w-1/2 rounded-lg skeleton-shimmer skeleton-delay-1" />
+                    <div className="h-24 w-full rounded-2xl skeleton-shimmer skeleton-delay-2" />
+                  </div>
+                  <div className="lg:col-span-5">
+                    <div className="h-56 w-full rounded-3xl skeleton-shimmer skeleton-delay-1" />
+                  </div>
+                </div>
+              </div>
+            ) : pendingDeepLinkProductId && hasHydratedCloudCatalog ? (
+              <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
+                  Product No Longer Available
+                </h1>
+                <p className="text-sm text-slate-500">
+                  This product has been removed or updated in our catalog. Explore our latest
+                  in-stock items below.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingDeepLinkProductId(null);
+                      navigateTo('for-you');
+                    }}
+                    className="h-11 px-6 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    Browse All Products
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingDeepLinkProductId(null);
+                      navigateTo('home');
+                    }}
+                    className="h-11 px-6 rounded-full bg-[#F4F8FF] hover:bg-blue-100 text-[#1D4ED8] text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    Back to Home
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <ProductDetailPage
+                products={allProducts}
+                product={resolvedSelectedProduct}
+                siteSettings={siteSettings}
+                managedReviews={managedReviews}
+                defaultReviewerName={isAuthenticated ? activeCustomer.fullName : ''}
+                isWishlisted={wishlistIds.includes(resolvedSelectedProduct.id)}
+                wishlistIds={wishlistIds}
+                restockAlertIds={restockAlertIds}
+                justAddedId={justAddedId}
+                onAddToCart={handleAddToCart}
+                onBuyNow={handleBuyNow}
+                onToggleWishlist={handleToggleWishlist}
+                onToggleRestockAlert={handleToggleRestockAlert}
+                onSubmitReview={handleSubmitProductReview}
+                onNavigateHome={() => navigateTo('home')}
+                onNavigateCategory={navigateToCategory}
+                onNavigateBrand={navigateToBrand}
+                onOpenProduct={navigateToProduct}
+              />
+            )}
           </div>
         )}
 

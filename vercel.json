@@ -9,6 +9,16 @@
       "has": [{ "type": "host", "value": "www.gladyns.store" }],
       "destination": "https://gladyns.store/$1",
       "permanent": true
+    },
+    {
+      "source": "/products/:path*",
+      "destination": "https://gladyns.store/product/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/p/:path*",
+      "destination": "https://gladyns.store/product/:path*",
+      "permanent": true
     }
   ],
   "headers": [
@@ -59,7 +69,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot).*"
+          "value": ".*(Googlebot|Bingbot|OAI-SearchBot|ChatGPT-User|PerplexityBot|DuckDuckBot|YandexBot|WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot).*"
         }
       ],
       "destination": "/api/index"
