@@ -116,15 +116,20 @@ export interface PwaAppMeta {
 
 export function getPwaAppMeta(variant: PwaAppVariant): PwaAppMeta {
   if (variant === 'admin') {
+    const isDedicatedHost =
+      typeof window !== 'undefined' &&
+      /^(hq|admin|ops|portal|console)\./i.test(window.location.hostname || '');
     return {
       variant: 'admin',
-      appName: 'Gladyns Admin',
-      shortName: 'Gladyns Admin',
+      appName: isDedicatedHost ? 'Gladyns Admin HQ' : 'Gladyns Admin',
+      shortName: isDedicatedHost ? 'Gladyns HQ' : 'Gladyns Admin',
       iconSrc: '/admin-icon-192.png',
       tagline: 'Standalone operations console with instant order alerts',
       otherAppName: 'Gladyns Marketplace',
-      manifestPath: '/admin-manifest.webmanifest',
-      scopePath: '/admin',
+      manifestPath: isDedicatedHost
+        ? '/hq-admin-manifest.webmanifest'
+        : '/admin-manifest.webmanifest',
+      scopePath: isDedicatedHost ? '/' : '/admin',
     };
   }
   return {

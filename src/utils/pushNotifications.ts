@@ -46,6 +46,10 @@ const swRegistrationPromises = new Map<string, Promise<ServiceWorkerRegistration
 
 function resolveServiceWorkerConfig(): { scriptUrl: string; scope: string } {
   if (typeof window !== 'undefined') {
+    const host = (window.location.hostname || '').toLowerCase();
+    if (host === 'hq.gladyns.store' || /^(hq|admin|ops|portal|console)\./i.test(host)) {
+      return { scriptUrl: '/admin-sw.js', scope: '/' };
+    }
     const p = window.location.pathname || '/';
     if (p === '/admin' || p === '/admin.html' || p.startsWith('/admin/')) {
       return { scriptUrl: '/admin-sw.js', scope: '/admin' };

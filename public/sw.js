@@ -8,13 +8,18 @@
  *  4. Deep-link routing on tap (`notificationclick`) straight to the product, order, or admin view
  */
 
-const SW_VERSION = 'gladyns-sw-v3';
+const SW_VERSION = 'gladyns-sw-v4';
 const IS_ADMIN_SW =
   typeof self.registration?.scope === 'string' &&
-  /\/admin\/?$/i.test(self.registration.scope);
+  (/\/admin\/?$/i.test(self.registration.scope) ||
+    /^https?:\/\/(?:hq|admin|ops|portal|console)\./i.test(self.registration.scope));
 const DEFAULT_ICON = IS_ADMIN_SW ? '/admin-icon-192.png' : '/icon-192.png';
 const DEFAULT_BADGE = '/badge-96.png';
-const DEFAULT_URL = IS_ADMIN_SW ? '/admin' : '/';
+const DEFAULT_URL = IS_ADMIN_SW
+  ? /^https?:\/\/(?:hq|admin|ops|portal|console)\./i.test(self.location.origin)
+    ? '/overview'
+    : '/admin'
+  : '/';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
