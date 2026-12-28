@@ -5707,6 +5707,45 @@ ${itemsXml}
     };
   }
 
+  const GEMINI_MODEL_CANDIDATES = [
+    (process.env.GEMINI_MODEL || '').trim(),
+    'gemini-3.5-flash-lite',
+    'gemini-flash-lite-latest',
+    'gemini-flash-latest',
+    'gemini-3-flash-preview',
+  ].filter(Boolean);
+
+  async function generateGeminiContent(
+    geminiKey: string,
+    contents: unknown
+  ): Promise<{ text: string; model: string } | null> {
+    if (!geminiKey) return null;
+    const { GoogleGenAI } = await import('@google/genai');
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
+    for (const model of GEMINI_MODEL_CANDIDATES) {
+      try {
+        const resp = await ai.models.generateContent({
+          model,
+          contents: contents as Parameters<typeof ai.models.generateContent>[0]['contents'],
+        });
+        const text = (resp.text || '').trim();
+        if (text) return { text, model };
+      } catch {
+        // Try next available Gemini model candidate
+      }
+    }
+    return null;
+  }
+
+  app.get('/api/ai-assistant/status', (_req, res) => {
+    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+    res.json({
+      ok: true,
+      configured: Boolean(geminiKey),
+      primaryModel: GEMINI_MODEL_CANDIDATES[0] || 'gemini-3.5-flash-lite',
+    });
+  });
+
   app.post('/api/ai-assistant', async (req, res) => {
     try {
       const body = (req.body || {}) as { message?: string; lang?: string };
@@ -5727,11 +5766,10 @@ ${itemsXml}
 
       const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
       let replyText = '';
+      let usedGeminiModel = '';
 
       if (geminiKey) {
         try {
-          const { GoogleGenAI } = await import('@google/genai');
-          const ai = new GoogleGenAI({ apiKey: geminiKey });
           const catalogContext = matches
             .map(
               (p) =>
@@ -5749,11 +5787,11 @@ ${itemsXml}
             `Customer question: ${message}`,
           ].join('\n\n');
 
-          const aiResp = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: prompt,
-          });
-          replyText = (aiResp.text || '').trim();
+          const aiResult = await generateGeminiContent(geminiKey, prompt);
+          if (aiResult) {
+            replyText = aiResult.text;
+            usedGeminiModel = aiResult.model;
+          }
         } catch {
           replyText = '';
         }
@@ -5788,6 +5826,7 @@ ${itemsXml}
       res.json({
         ok: true,
         reply: replyText,
+        aiPowered: Boolean(usedGeminiModel),
         whatsappPhone: snap.whatsappPhone,
         products: matches.map((p) => ({
           id: p.id,
@@ -5820,27 +5859,26 @@ ${itemsXml}
 
       const snap = await buildLiveStorefrontSnapshot(req);
       let extractedQuery = hint;
+      let usedAiVision = false;
       const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
 
       if (geminiKey) {
         try {
           const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/.exec(imageDataUrl);
           if (match) {
-            const { GoogleGenAI } = await import('@google/genai');
-            const ai = new GoogleGenAI({ apiKey: geminiKey });
-            const resp = await ai.models.generateContent({
-              model: 'gemini-2.5-flash',
-              contents: [
-                {
-                  inlineData: { mimeType: match[1], data: match[2] },
-                },
-                {
-                  text: 'Identify the brand, device model, or spare part code/serial visible in this image (such as iPhone model, Samsung battery code, laptop model, or screen flex label). Reply ONLY with 2-6 concise search keywords suitable for an electronics store search bar.',
-                },
-              ],
-            });
-            const text = (resp.text || '').trim().replace(/["\n]/g, ' ').slice(0, 80);
-            if (text) extractedQuery = text;
+            const aiResult = await generateGeminiContent(geminiKey, [
+              {
+                inlineData: { mimeType: match[1], data: match[2] },
+              },
+              {
+                text: 'Identify the brand, device model, or spare part code/serial visible in this image (such as iPhone model, Samsung battery code, laptop model, or screen flex label). Reply ONLY with 2-6 concise search keywords suitable for an electronics store search bar.',
+              },
+            ]);
+            const text = (aiResult?.text || '').replace(/["\n]/g, ' ').slice(0, 80).trim();
+            if (text) {
+              extractedQuery = text;
+              usedAiVision = true;
+            }
           }
         } catch {
           // Fall back to filename/hint matching cleanly
@@ -5860,7 +5898,7 @@ ${itemsXml}
       res.json({
         ok: true,
         query: cleanSearch,
-        usedAiVision: Boolean(geminiKey),
+        usedAiVision,
         matches: matches.map((p) => ({
           id: p.id,
           name: p.name,
