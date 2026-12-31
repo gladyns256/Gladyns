@@ -2194,6 +2194,83 @@ function appendAdminLoginRecord(
           ? req.headers['x-vercel-ip-country']
           : '';
 
+      const enrichGeoWithCommune = async (base: ResolvedGeoPayload): Promise<ResolvedGeoPayload> => {
+        let city = base.city;
+        let commune = base.commune || normalizeKnownAbidjanCommune(city);
+        let quartier = base.quartier;
+
+        if (commune && normalizeKnownAbidjanCommune(city)) {
+          city = 'Abidjan';
+        }
+
+        if (!commune && typeof base.lat === 'number' && typeof base.lng === 'number') {
+          const matchedAbidjan = matchAbidjanCommuneByCoords(base.lat, base.lng);
+          if (matchedAbidjan) {
+            commune = matchedAbidjan;
+            if (!city || city.toLowerCase() === matchedAbidjan.toLowerCase()) {
+              city = 'Abidjan';
+            }
+          }
+        }
+
+        // Enrich quartier/locality via fast cached BigDataCloud reverse geocode when coordinates exist
+        if (typeof base.lat === 'number' && typeof base.lng === 'number' && (!commune || !quartier)) {
+          const coordKey = `${base.lat.toFixed(3)},${base.lng.toFixed(3)}`;
+          const cachedRev = reverseGeoCache.get(coordKey);
+          if (cachedRev && cachedRev.expiresAt > Date.now()) {
+            commune = commune || cachedRev.data.commune;
+            quartier = quartier || cachedRev.data.quartier;
+          } else {
+            const bdc = await fetchJsonWithTimeout<{
+              locality?: string;
+              city?: string;
+              principalSubdivision?: string;
+              localityInfo?: {
+                administrative?: Array<{ name?: string; order?: number }>;
+              };
+            }>(
+              `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+                String(base.lat)
+              )}&longitude=${encodeURIComponent(String(base.lng))}&localityLanguage=fr`,
+              2400
+            );
+            if (bdc) {
+              const adminNames = (bdc.localityInfo?.administrative || [])
+                .map((a) => String(a?.name || '').trim())
+                .filter(Boolean);
+              const candidateTexts = [bdc.locality || '', ...adminNames, bdc.city || ''];
+              for (const txt of candidateTexts) {
+                const known = normalizeKnownAbidjanCommune(txt);
+                if (known) {
+                  commune = commune || known;
+                  break;
+                }
+              }
+              const locClean = String(bdc.locality || '').trim();
+              if (
+                locClean &&
+                locClean.toLowerCase() !== (city || '').toLowerCase() &&
+                locClean.toLowerCase() !== (commune || '').toLowerCase()
+              ) {
+                if (!commune) commune = locClean;
+                else if (!quartier) quartier = locClean;
+              }
+              reverseGeoCache.set(coordKey, {
+                data: { ...base, city, commune, quartier },
+                expiresAt: Date.now() + GEO_CACHE_TTL_MS,
+              });
+            }
+          }
+        }
+
+        return {
+          ...base,
+          city,
+          commune: commune || undefined,
+          quartier: quartier || undefined,
+        };
+      };
+
       if ((cfCity && cfCountry) || (vercelCity && vercelCountry)) {
         const city = (cfCity || vercelCity).trim();
         const countryCode = (cfCountry || vercelCountry).trim().toUpperCase();
@@ -2218,7 +2295,7 @@ function appendAdminLoginRecord(
             return countryCode;
           }
         })();
-        res.json({
+        const proxyPayload = await enrichGeoWithCommune({
           ok: true,
           city,
           region,
@@ -2229,7 +2306,8 @@ function appendAdminLoginRecord(
           timezone,
           ip: normalizeClientIp(getClientIp(req)),
           source: 'proxy',
-        } satisfies ResolvedGeoPayload);
+        });
+        res.json(proxyPayload);
         return;
       }
 
@@ -2351,8 +2429,9 @@ function appendAdminLoginRecord(
         return;
       }
 
-      ipGeoCache.set(cacheKey, { data: resolved, expiresAt: Date.now() + GEO_CACHE_TTL_MS });
-      res.json(resolved);
+      const enriched = await enrichGeoWithCommune(resolved);
+      ipGeoCache.set(cacheKey, { data: enriched, expiresAt: Date.now() + GEO_CACHE_TTL_MS });
+      res.json(enriched);
     } catch {
       res.status(500).json({ ok: false, error: 'Geolocation lookup failed.' });
     }

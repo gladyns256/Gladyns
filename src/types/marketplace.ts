@@ -191,6 +191,11 @@ export interface ActivityLogEntry {
   details: string;
   actorName: string;
   actorId?: string;
+  /** Persistent unique visitor ID (e.g. VIS-7K4M9P) assigned to every guest and signed-in user */
+  visitorId?: string;
+  /** How many separate sessions/visits this visitor has made (1 = new, 2+ = returning) */
+  visitNumber?: number;
+  isReturningVisitor?: boolean;
   pageUrl: string;
   deviceType: 'Desktop' | 'Mobile' | 'Tablet';
   os: string;

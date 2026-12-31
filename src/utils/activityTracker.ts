@@ -82,8 +82,113 @@ export function loadActivityStats(): ActivityLifetimeStats {
 }
 
 const GEO_SESSION_STORAGE_KEY = 'gladyns_resolved_geo_v2';
+const GEO_VERIFIED_PERSIST_KEY = 'gladyns_verified_geo_v1';
+const VISITOR_IDENTITY_STORAGE_KEY = 'gladyns_visitor_identity_v1';
+const VISITOR_SESSION_COUNTED_KEY = 'gladyns_visitor_session_counted_v1';
 const GEO_SESSION_TTL_MS = 60 * 60 * 1000;
 const SESSION_STARTED_AT = Date.now();
+
+export interface VisitorIdentity {
+  visitorId: string;
+  visitCount: number;
+  isReturning: boolean;
+  firstSeenAt: number;
+  lastSeenAt: number;
+}
+
+let cachedVisitorIdentity: VisitorIdentity | null = null;
+
+function readCookieValue(name: string): string {
+  if (typeof document === 'undefined') return '';
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
+function writeCookieValue(name: string, value: string, days = 365): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const expires = new Date(Date.now() + days * 86400000).toUTCString();
+    document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+  } catch {
+    // Ignore cookie errors
+  }
+}
+
+function generateVisitorId(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  try {
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const bytes = new Uint8Array(6);
+      crypto.getRandomValues(bytes);
+      for (const b of bytes) code += alphabet[b % alphabet.length];
+    }
+  } catch {
+    // Fallback below
+  }
+  while (code.length < 6) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `VIS-${code}`;
+}
+
+/**
+ * Assigns a permanent unique Visitor ID (e.g. VIS-7K4M9P) to EVERY visitor (guests & logged-in users)
+ * and tracks returning sessions across visits.
+ */
+export function getOrCreateVisitorIdentity(): VisitorIdentity {
+  if (cachedVisitorIdentity) return cachedVisitorIdentity;
+  const now = Date.now();
+  if (typeof window === 'undefined') {
+    return { visitorId: 'VIS-SERVER', visitCount: 1, isReturning: false, firstSeenAt: now, lastSeenAt: now };
+  }
+
+  let stored: Partial<VisitorIdentity> | null = null;
+  try {
+    const raw = window.localStorage.getItem(VISITOR_IDENTITY_STORAGE_KEY);
+    if (raw) stored = JSON.parse(raw) as Partial<VisitorIdentity>;
+  } catch {
+    stored = null;
+  }
+
+  const cookieVid = readCookieValue('gladyns_vid');
+  const existingId =
+    (typeof stored?.visitorId === 'string' && /^VIS-[A-Z0-9]{5,10}$/.test(stored.visitorId)
+      ? stored.visitorId
+      : '') ||
+    (/^VIS-[A-Z0-9]{5,10}$/.test(cookieVid) ? cookieVid : '') ||
+    generateVisitorId();
+
+  let sessionAlreadyCounted = false;
+  try {
+    sessionAlreadyCounted = window.sessionStorage.getItem(VISITOR_SESSION_COUNTED_KEY) === '1';
+  } catch {
+    sessionAlreadyCounted = false;
+  }
+
+  const prevCount = typeof stored?.visitCount === 'number' && stored.visitCount >= 1 ? stored.visitCount : 0;
+  const nextCount = sessionAlreadyCounted ? Math.max(1, prevCount) : prevCount + 1;
+  const firstSeenAt =
+    typeof stored?.firstSeenAt === 'number' && stored.firstSeenAt > 0 ? stored.firstSeenAt : now;
+
+  const identity: VisitorIdentity = {
+    visitorId: existingId,
+    visitCount: nextCount,
+    isReturning: nextCount > 1,
+    firstSeenAt,
+    lastSeenAt: now,
+  };
+
+  cachedVisitorIdentity = identity;
+  try {
+    window.localStorage.setItem(VISITOR_IDENTITY_STORAGE_KEY, JSON.stringify(identity));
+    window.sessionStorage.setItem(VISITOR_SESSION_COUNTED_KEY, '1');
+  } catch {
+    // Ignore storage quota issues
+  }
+  writeCookieValue('gladyns_vid', existingId, 365);
+  return identity;
+}
 
 export interface AbidjanCommunePreset {
   name: string;
@@ -263,34 +368,66 @@ function readCachedGeoFromSession(): ResolvedClientLocation | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.sessionStorage.getItem(GEO_SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ResolvedClientLocation>;
-    if (
-      typeof parsed.city === 'string' &&
-      typeof parsed.country === 'string' &&
-      typeof parsed.resolvedAt === 'number' &&
-      Date.now() - parsed.resolvedAt < GEO_SESSION_TTL_MS
-    ) {
-      cachedAccurateLocation = {
-        city: parsed.city,
-        commune: parsed.commune,
-        quartier: parsed.quartier,
-        neighborhood: parsed.neighborhood,
-        region: parsed.region,
-        country: parsed.country,
-        countryCode: parsed.countryCode || '—',
-        street: parsed.street,
-        formattedAddress: parsed.formattedAddress,
-        lat: typeof parsed.lat === 'number' ? parsed.lat : null,
-        lng: typeof parsed.lng === 'number' ? parsed.lng : null,
-        accuracyMeters: typeof parsed.accuracyMeters === 'number' ? parsed.accuracyMeters : undefined,
-        timezone: parsed.timezone,
-        isp: parsed.isp,
-        ip: parsed.ip,
-        source: parsed.source || 'ip',
-        resolvedAt: parsed.resolvedAt,
-      };
-      return cachedAccurateLocation;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ResolvedClientLocation>;
+      if (
+        typeof parsed.city === 'string' &&
+        typeof parsed.country === 'string' &&
+        typeof parsed.resolvedAt === 'number' &&
+        Date.now() - parsed.resolvedAt < GEO_SESSION_TTL_MS
+      ) {
+        cachedAccurateLocation = {
+          city: parsed.city,
+          commune: parsed.commune,
+          quartier: parsed.quartier,
+          neighborhood: parsed.neighborhood,
+          region: parsed.region,
+          country: parsed.country,
+          countryCode: parsed.countryCode || '—',
+          street: parsed.street,
+          formattedAddress: parsed.formattedAddress,
+          lat: typeof parsed.lat === 'number' ? parsed.lat : null,
+          lng: typeof parsed.lng === 'number' ? parsed.lng : null,
+          accuracyMeters: typeof parsed.accuracyMeters === 'number' ? parsed.accuracyMeters : undefined,
+          timezone: parsed.timezone,
+          isp: parsed.isp,
+          ip: parsed.ip,
+          source: parsed.source || 'ip',
+          resolvedAt: parsed.resolvedAt,
+        };
+        return cachedAccurateLocation;
+      }
+    }
+    // Restore returning visitor's previously verified GPS or Commune location from localStorage
+    const persistedRaw = window.localStorage.getItem(GEO_VERIFIED_PERSIST_KEY);
+    if (persistedRaw) {
+      const parsed = JSON.parse(persistedRaw) as Partial<ResolvedClientLocation>;
+      if (
+        typeof parsed.city === 'string' &&
+        typeof parsed.country === 'string' &&
+        (parsed.source === 'gps' || parsed.source === 'manual')
+      ) {
+        cachedAccurateLocation = {
+          city: parsed.city,
+          commune: parsed.commune,
+          quartier: parsed.quartier,
+          neighborhood: parsed.neighborhood,
+          region: parsed.region,
+          country: parsed.country,
+          countryCode: parsed.countryCode || 'CI',
+          street: parsed.street,
+          formattedAddress: parsed.formattedAddress,
+          lat: typeof parsed.lat === 'number' ? parsed.lat : null,
+          lng: typeof parsed.lng === 'number' ? parsed.lng : null,
+          accuracyMeters: typeof parsed.accuracyMeters === 'number' ? parsed.accuracyMeters : undefined,
+          timezone: parsed.timezone,
+          isp: parsed.isp,
+          ip: parsed.ip,
+          source: parsed.source,
+          resolvedAt: Date.now(),
+        };
+        return cachedAccurateLocation;
+      }
     }
   } catch {
     // Ignore storage issues
@@ -316,6 +453,9 @@ function saveResolvedGeo(
   if (typeof window !== 'undefined') {
     try {
       window.sessionStorage.setItem(GEO_SESSION_STORAGE_KEY, JSON.stringify(geo));
+      if (geo.source === 'gps' || geo.source === 'manual') {
+        window.localStorage.setItem(GEO_VERIFIED_PERSIST_KEY, JSON.stringify(geo));
+      }
     } catch {
       // Ignore storage quota issues
     }
@@ -463,6 +603,19 @@ export async function initAccurateLocation(forceRefresh = false): Promise<Resolv
       };
 
       saveResolvedGeo(resolved, true, false);
+
+      // If visitor already granted browser GPS permission previously, silently upgrade to street/commune GPS
+      try {
+        if (navigator.permissions?.query && navigator.geolocation) {
+          const perm = await navigator.permissions.query({ name: 'geolocation' });
+          if (perm.state === 'granted') {
+            void requestGpsLocation();
+          }
+        }
+      } catch {
+        // Permissions API optional
+      }
+
       return resolved;
     } catch {
       return null;
@@ -778,11 +931,15 @@ export interface RecordActivityInput {
 export function recordActivity(input: RecordActivityInput): ActivityLogEntry {
   const now = Date.now();
   const env = detectClientEnvironment();
+  const visitor = getOrCreateVisitorIdentity();
   const pageUrl =
     input.pageUrl ||
     (typeof window !== 'undefined'
       ? `${window.location.pathname}${window.location.search}`
       : '/');
+
+  const resolvedActorId =
+    input.actorId || (input.source === 'admin' ? 'ADMIN' : visitor.visitorId);
 
   const entry: ActivityLogEntry = {
     id: `act-${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -794,7 +951,10 @@ export function recordActivity(input: RecordActivityInput): ActivityLogEntry {
     action: input.action,
     details: input.details,
     actorName: input.actorName || (input.source === 'admin' ? 'Store Admin' : 'Guest Shopper'),
-    actorId: input.actorId,
+    actorId: resolvedActorId,
+    visitorId: input.source === 'admin' ? undefined : visitor.visitorId,
+    visitNumber: input.source === 'admin' ? undefined : visitor.visitCount,
+    isReturningVisitor: input.source === 'admin' ? undefined : visitor.isReturning,
     pageUrl,
     deviceType: env.deviceType,
     os: env.os,
@@ -894,6 +1054,9 @@ export function exportActivityLogsToCsv(logs: ActivityLogEntry[]): void {
     'Details',
     'Actor',
     'Actor ID',
+    'Visitor ID',
+    'Visit #',
+    'Returning Visitor',
     'Device',
     'OS',
     'Browser',
@@ -933,6 +1096,9 @@ export function exportActivityLogsToCsv(logs: ActivityLogEntry[]): void {
         l.details,
         l.actorName,
         l.actorId || '',
+        l.visitorId || '',
+        typeof l.visitNumber === 'number' ? l.visitNumber : '',
+        l.isReturningVisitor ? 'Yes' : l.visitorId ? 'No' : '',
         l.deviceType,
         l.os,
         l.browser,

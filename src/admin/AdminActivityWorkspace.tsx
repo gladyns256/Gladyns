@@ -110,6 +110,7 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
   const [deviceFilter, setDeviceFilter] = useState<'all' | 'Desktop' | 'Mobile' | 'Tablet'>('all');
   const [countryFilter, setCountryFilter] = useState<string>('all');
   const [communeFilter, setCommuneFilter] = useState<string>('all');
+  const [visitorFilter, setVisitorFilter] = useState<string>('all');
   const [confirmClear, setConfirmClear] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [currentEnv, setCurrentEnv] = useState(() => detectClientEnvironment());
@@ -252,6 +253,91 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
     ];
   }, [logs]);
 
+  const visitorProfiles = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        visitorKey: string;
+        actorName: string;
+        actorId?: string;
+        eventsCount: number;
+        maxVisitNumber: number;
+        isReturning: boolean;
+        lastSeenAt: number;
+        lastDateLabel: string;
+        lastTimeLabel: string;
+        location: string;
+        commune?: string;
+        quartier?: string;
+        country: string;
+        locationSource?: LocationAccuracySource;
+        deviceType: ActivityLogEntry['deviceType'];
+        ipAddress?: string;
+      }
+    >();
+
+    for (const l of logs) {
+      if (l.source === 'admin') continue;
+      const key =
+        l.visitorId ||
+        (l.actorId && l.actorId !== 'ADMIN' ? l.actorId : '') ||
+        (l.ipAddress ? `IP-${l.ipAddress}` : '');
+      if (!key) continue;
+      const existing = map.get(key);
+      const visitNum = l.visitNumber || 1;
+      if (!existing) {
+        map.set(key, {
+          visitorKey: key,
+          actorName: l.actorName || 'Guest Shopper',
+          actorId: l.actorId,
+          eventsCount: 1,
+          maxVisitNumber: visitNum,
+          isReturning: Boolean(l.isReturningVisitor || visitNum > 1),
+          lastSeenAt: l.timestamp,
+          lastDateLabel: l.dateLabel,
+          lastTimeLabel: l.timeLabel,
+          location: l.location,
+          commune: l.commune,
+          quartier: l.quartier,
+          country: l.country,
+          locationSource: l.locationSource,
+          deviceType: l.deviceType,
+          ipAddress: l.ipAddress,
+        });
+      } else {
+        existing.eventsCount += 1;
+        if (visitNum > existing.maxVisitNumber) existing.maxVisitNumber = visitNum;
+        if (l.isReturningVisitor || visitNum > 1) existing.isReturning = true;
+        if (existing.actorName === 'Guest Shopper' && l.actorName && l.actorName !== 'Guest Shopper') {
+          existing.actorName = l.actorName;
+        }
+        if (l.timestamp > existing.lastSeenAt) {
+          existing.lastSeenAt = l.timestamp;
+          existing.lastDateLabel = l.dateLabel;
+          existing.lastTimeLabel = l.timeLabel;
+        }
+        if (!existing.commune && l.commune) {
+          existing.commune = l.commune;
+          existing.location = l.location;
+          existing.locationSource = l.locationSource;
+        }
+        if (!existing.quartier && l.quartier) existing.quartier = l.quartier;
+      }
+    }
+
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        (b.isReturning ? 1 : 0) - (a.isReturning ? 1 : 0) ||
+        b.maxVisitNumber - a.maxVisitNumber ||
+        b.lastSeenAt - a.lastSeenAt
+    );
+  }, [logs]);
+
+  const returningVisitorCount = useMemo(
+    () => visitorProfiles.filter((v) => v.isReturning).length,
+    [visitorProfiles]
+  );
+
   const filteredLogs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return logs.filter((l) => {
@@ -260,14 +346,30 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
       if (deviceFilter !== 'all' && l.deviceType !== deviceFilter) return false;
       if (countryFilter !== 'all' && l.country !== countryFilter) return false;
       if (communeFilter !== 'all' && (l.commune || l.location) !== communeFilter) return false;
+      if (visitorFilter !== 'all') {
+        const logKey =
+          l.visitorId ||
+          (l.actorId && l.actorId !== 'ADMIN' ? l.actorId : '') ||
+          (l.ipAddress ? `IP-${l.ipAddress}` : '');
+        if (logKey !== visitorFilter) return false;
+      }
       if (q) {
         const haystack =
-          `${l.action} ${l.details} ${l.actorName} ${l.actorId || ''} ${l.deviceType} ${l.os} ${l.browser} ${l.location} ${l.commune || ''} ${l.quartier || ''} ${l.country} ${l.dateLabel} ${l.timeLabel} ${l.pageUrl}`.toLowerCase();
+          `${l.action} ${l.details} ${l.actorName} ${l.actorId || ''} ${l.visitorId || ''} ${l.deviceType} ${l.os} ${l.browser} ${l.location} ${l.commune || ''} ${l.quartier || ''} ${l.country} ${l.dateLabel} ${l.timeLabel} ${l.pageUrl}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
     });
-  }, [logs, searchQuery, sourceFilter, categoryFilter, deviceFilter, countryFilter, communeFilter]);
+  }, [
+    logs,
+    searchQuery,
+    sourceFilter,
+    categoryFilter,
+    deviceFilter,
+    countryFilter,
+    communeFilter,
+    visitorFilter,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -659,6 +761,79 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
         </div>
       </div>
 
+      {/* Tracked Unique & Returning Visitors Directory (Guests + Signed-In) */}
+      {visitorProfiles.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-extrabold text-slate-900">
+                Tracked Visitors &amp; Returning Guests ({visitorProfiles.length} Unique ·{' '}
+                {returningVisitorCount} Returning)
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Every guest &amp; customer gets a permanent Visitor ID (VIS-...) with commune/quartier location. Click any visitor to inspect all their visits.
+              </p>
+            </div>
+            {visitorFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setVisitorFilter('all')}
+                className="h-8 px-3 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D4ED8] text-xs font-bold cursor-pointer"
+              >
+                Clear Visitor Filter ({visitorFilter})
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {visitorProfiles.slice(0, 8).map((v) => {
+              const isSelected = visitorFilter === v.visitorKey;
+              return (
+                <button
+                  key={v.visitorKey}
+                  type="button"
+                  onClick={() => setVisitorFilter(isSelected ? 'all' : v.visitorKey)}
+                  className={`text-left rounded-xl p-3 border transition-all cursor-pointer ${
+                    isSelected
+                      ? 'border-[#1D4ED8] bg-blue-50/70 ring-2 ring-[#1D4ED8]/20'
+                      : 'border-slate-200 bg-[#F8FAFF] hover:border-[#1D4ED8]/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-mono text-[11px] font-extrabold text-[#1D4ED8] truncate">
+                      {v.visitorKey}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase shrink-0 ${
+                        v.isReturning
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200/80 text-slate-600'
+                      }`}
+                    >
+                      {v.isReturning ? `Returning · #${v.maxVisitNumber}` : 'Visit #1'}
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-900 truncate mt-1">{v.actorName}</p>
+                  <p className="text-[11px] font-semibold text-slate-700 truncate mt-0.5 inline-flex items-center gap-1 max-w-full">
+                    <MapPin className="w-3 h-3 text-[#1D4ED8] shrink-0" />
+                    <span className="truncate">
+                      {v.commune
+                        ? `${v.commune}${v.quartier ? ` · ${v.quartier}` : ''}, Abidjan`
+                        : v.location}
+                    </span>
+                  </p>
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 mt-1">
+                    <span>
+                      {v.eventsCount} action{v.eventsCount === 1 ? '' : 's'} · {v.deviceType}
+                    </span>
+                    <span className="font-mono tabular-nums">{v.lastDateLabel}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Full Activity Log Table */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
@@ -748,11 +923,41 @@ export const AdminActivityWorkspace: React.FC<AdminActivityWorkspaceProps> = ({
                             )}
                           </span>
                           <div>
-                            <p className="font-bold text-slate-900">{log.actorName}</p>
-                            {log.actorId && (
-                              <p className="font-mono text-[10.5px] text-slate-400">
-                                {log.actorId}
-                              </p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-bold text-slate-900">{log.actorName}</p>
+                              {log.isReturningVisitor && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9.5px] font-extrabold uppercase">
+                                  Returning{log.visitNumber ? ` #${log.visitNumber}` : ''}
+                                </span>
+                              )}
+                              {!log.isReturningVisitor && log.visitorId && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9.5px] font-bold uppercase">
+                                  Visit #{log.visitNumber || 1}
+                                </span>
+                              )}
+                            </div>
+                            {(log.visitorId || log.actorId) && (
+                              <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                {log.visitorId && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setVisitorFilter((prev) =>
+                                        prev === log.visitorId ? 'all' : log.visitorId || 'all'
+                                      )
+                                    }
+                                    title="Click to filter all visits by this user ID"
+                                    className="font-mono text-[10.5px] font-bold text-[#1D4ED8] hover:underline cursor-pointer"
+                                  >
+                                    {log.visitorId}
+                                  </button>
+                                )}
+                                {log.actorId && log.actorId !== log.visitorId && (
+                                  <span className="font-mono text-[10px] text-slate-400">
+                                    · {log.actorId}
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </div>
                         </div>
