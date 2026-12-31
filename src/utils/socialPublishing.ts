@@ -480,3 +480,54 @@ export async function prepareProductForFacebookMarketplace(
       : `Copied listing for "${fullTitle}" (${priceFcfa}) and opened Facebook Marketplace!`,
   };
 }
+
+export interface IndexNowPingResult {
+  ok: boolean;
+  submittedCount: number;
+  statusCode?: number;
+  error?: string;
+}
+
+/**
+ * Pings IndexNow (Bing, ChatGPT Search, DuckDuckGo, Yandex) via the Admin-authenticated
+ * backend endpoint so new/updated products get indexed within hours.
+ */
+export async function pingIndexNow(
+  adminToken: string | undefined,
+  options: { urls?: string[]; submitAllSitemap?: boolean }
+): Promise<IndexNowPingResult> {
+  if (!adminToken) {
+    return { ok: false, submittedCount: 0, error: 'Admin session required.' };
+  }
+  try {
+    const resp = await fetch('/api/admin/seo/indexnow', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify(options),
+    });
+    const data = (await resp.json().catch(() => null)) as Partial<IndexNowPingResult> | null;
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        submittedCount: 0,
+        statusCode: resp.status,
+        error: data?.error || `IndexNow ping failed (HTTP ${resp.status}).`,
+      };
+    }
+    return {
+      ok: true,
+      submittedCount: Number(data.submittedCount || 0),
+      statusCode: data.statusCode,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      submittedCount: 0,
+      error: err instanceof Error ? err.message : 'Network error pinging IndexNow.',
+    };
+  }
+}

@@ -109,6 +109,7 @@ import {
   recordActivity,
 } from '../utils/activityTracker';
 import { deleteCloudinaryImages, isCloudinaryAssetUrl } from '../utils/cloudinaryMedia';
+import { pingIndexNow } from '../utils/socialPublishing';
 import { AdminOrderDetail } from './AdminOrderDetail';
 import { AdminProductsWorkspace, ProductFormDraft } from './AdminProductsWorkspace';
 import { detectProductSpecTemplate } from './productSpecTemplates';
@@ -1166,6 +1167,22 @@ export const AdminApp: React.FC = () => {
       image: newProduct.image,
       tag: `product-${newProduct.id}`,
     });
+    const buildProductIndexNowUrls = (prod: Pick<Product, 'id' | 'category' | 'brand'>): string[] => {
+      const urls = [`/product/${encodeURIComponent(prod.id)}`, '/all-products', '/'];
+      if (prod.category) {
+        urls.push(`/category/${encodeURIComponent(String(prod.category))}`);
+      }
+      const brandClean = String(prod.brand || '').trim();
+      if (brandClean && brandClean.toLowerCase() !== 'unbranded') {
+        const brandSlug = brandClean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        if (brandSlug) urls.push(`/brand/${encodeURIComponent(brandSlug)}`);
+      }
+      return urls;
+    };
+
+    if (adminSession?.token) {
+      void pingIndexNow(adminSession.token, { urls: buildProductIndexNowUrls(newProduct) });
+    }
     recordActivity({
       source: 'admin',
       category: 'product',
@@ -1174,7 +1191,7 @@ export const AdminApp: React.FC = () => {
       actorName: 'Store Admin',
       actorId: 'ADMIN',
     });
-    showToast(`Published "${newProduct.name}" · Shoppers notified!`);
+    showToast(`Published "${newProduct.name}" · Shoppers & search engines notified!`);
   };
 
   const collectExclusiveCloudinaryImages = (
@@ -1246,6 +1263,14 @@ export const AdminApp: React.FC = () => {
       }
     }
 
+    if (adminSession?.token) {
+      const updateUrls = [`/product/${encodeURIComponent(updated.id)}`, '/all-products', '/'];
+      if (updated.category) updateUrls.push(`/category/${encodeURIComponent(String(updated.category))}`);
+      const brandSlug = String(updated.brand || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (brandSlug && brandSlug !== 'unbranded') updateUrls.push(`/brand/${encodeURIComponent(brandSlug)}`);
+      void pingIndexNow(adminSession.token, { urls: updateUrls });
+    }
+
     recordActivity({
       source: 'admin',
       category: 'product',
@@ -1299,6 +1324,11 @@ export const AdminApp: React.FC = () => {
       });
       showToast(`Removed "${target.name}" from live catalog`);
 
+      if (adminSession?.token) {
+        const deletedUrls = [`/product/${encodeURIComponent(target.id)}`, '/all-products', '/'];
+        if (target.category) deletedUrls.push(`/category/${encodeURIComponent(String(target.category))}`);
+        void pingIndexNow(adminSession.token, { urls: deletedUrls });
+      }
       if (exclusiveCloudUrls.length > 0 && adminSession?.token) {
         void deleteCloudinaryImages(exclusiveCloudUrls, adminSession.token).then((result) => {
           if (result.ok && result.deletedCount > 0) {
@@ -3376,6 +3406,7 @@ export const AdminApp: React.FC = () => {
                 activeCustomerId={activeCustomerId}
                 fcfaRate={siteSettings.fcfaRate}
                 storeName={siteSettings.storeName}
+                activePromoCode={siteSettings.activePromoCode}
                 onBack={() => {
                   setSelectedOrderId(null);
                   syncAdminHistory({ tab: 'orders' }, 'push');
@@ -3497,13 +3528,31 @@ export const AdminApp: React.FC = () => {
                         const NextIcon = nextAction?.icon;
                         const totalUnits = order.items.reduce((s, i) => s + i.quantity, 0);
                         const firstImg = order.items[0]?.image;
-                        const waUrl = buildWhatsAppUrl(
-                          order.phone,
-                          `Bonjour ${order.customerName}, ici ${siteSettings.storeName}. Concernant votre commande #${order.id} (${formatFCFA(
-                            order.total,
-                            siteSettings.fcfaRate
-                          )}) — Statut : ${order.status}.`
-                        );
+                        const totalFcfaText = formatFCFA(order.total, siteSettings.fcfaRate);
+                        const firstProductId = order.items[0]?.productId;
+                        const reviewUrl = firstProductId
+                          ? `https://gladyns.store/product/${encodeURIComponent(firstProductId)}#reviews`
+                          : 'https://gladyns.store/';
+                        const itemsShort = order.items
+                          .slice(0, 2)
+                          .map((it) => `${it.quantity}x ${it.name}`)
+                          .join(', ') + (order.items.length > 2 ? ` (+${order.items.length - 2})` : '');
+                        const promoCodeClean = (siteSettings.activePromoCode || '').trim().toUpperCase();
+                        const waStageLabel =
+                          order.status === 'Done'
+                            ? 'WhatsApp: Request 5★ Review'
+                            : order.status === 'Shipping'
+                              ? 'WhatsApp: Courier On The Way'
+                              : 'WhatsApp: Confirm Order + ETA';
+                        const waStageMessage =
+                          order.status === 'Done'
+                            ? `Bonjour ${order.customerName} ⭐, merci pour votre commande #${order.id} chez ${siteSettings.storeName} ! Un avis 5★ rapide nous aide beaucoup : ${reviewUrl}${
+                                promoCodeClean ? `\n\n🎁 Code promo pour votre prochaine commande : *${promoCodeClean}*` : ''
+                              }`
+                            : order.status === 'Shipping'
+                              ? `Bonjour ${order.customerName} 🚚, votre commande #${order.id} (${itemsShort}) est en route avec notre livreur ${siteSettings.storeName} vers ${order.city}. Total : ${totalFcfaText} (${order.paymentMethod}).`
+                              : `Bonjour ${order.customerName} 👋, votre commande #${order.id} (${itemsShort} — ${totalFcfaText}) chez ${siteSettings.storeName} est bien confirmée ✅. Livraison express sous 24h à Abidjan !`;
+                        const waUrl = buildWhatsAppUrl(order.phone, waStageMessage);
 
                         return (
                           <div
@@ -3621,6 +3670,16 @@ export const AdminApp: React.FC = () => {
                               className="lg:col-span-2 flex items-center lg:justify-end gap-1.5"
                               onClick={(e) => e.stopPropagation()}
                             >
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={waStageLabel}
+                                className="w-8 h-8 rounded-lg border border-[#25D366]/40 bg-[#25D366]/10 hover:bg-[#25D366] text-[#15803D] hover:text-white flex items-center justify-center transition-colors shrink-0"
+                              >
+                                <WhatsAppIcon className="w-3.5 h-3.5" />
+                              </a>
+
                               <button
                                 type="button"
                                 onClick={() => openReceiptByOrderId(order.id)}

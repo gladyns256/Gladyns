@@ -12,6 +12,7 @@ import {
   Copy,
   Edit3,
   Flame,
+  Globe,
   Hash,
   Image as ImageIcon,
   Layers,
@@ -43,6 +44,7 @@ import {
 import { uploadImageFileToCloudinary, uploadToCloudinary } from '../utils/cloudinaryMedia';
 import {
   getFacebookAutoPostStatus,
+  pingIndexNow,
   prepareProductForFacebookMarketplace,
   publishProductToFacebook,
   shareProductWhatsAppStatus,
@@ -320,6 +322,26 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   });
   const [sharingWaId, setSharingWaId] = useState<string | null>(null);
   const [preparingMpId, setPreparingMpId] = useState<string | null>(null);
+  const [pingingIndexNow, setPingingIndexNow] = useState(false);
+
+  const handlePingIndexNowAll = async () => {
+    if (!adminToken || pingingIndexNow) return;
+    setPingingIndexNow(true);
+    try {
+      const res = await pingIndexNow(adminToken, { submitAllSitemap: true });
+      if (res.ok) {
+        const msg = `IndexNow pinged Bing, ChatGPT Search & DuckDuckGo with ${res.submittedCount || 0} live URLs!`;
+        setStatusBanner(msg);
+        onShowToast?.(msg);
+      } else {
+        const errMsg = `IndexNow ping failed: ${res.error || 'Check network or domain deployment'}`;
+        setStatusBanner(errMsg);
+        onShowToast?.(errMsg);
+      }
+    } finally {
+      setPingingIndexNow(false);
+    }
+  };
 
   const markProductPostedToFb = (productId: string) => {
     setPostedFbIds((prev) => {
@@ -1339,14 +1361,31 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={openCreateStudio}
-            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add New Product</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handlePingIndexNowAll}
+              disabled={pingingIndexNow || !adminToken}
+              title="Submit all live catalog, category, brand & delivery URLs to Bing, ChatGPT Search, DuckDuckGo & Yandex via IndexNow"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {pingingIndexNow ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Globe className="w-3.5 h-3.5" />
+              )}
+              <span>{pingingIndexNow ? 'Pinging...' : 'IndexNow Ping'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openCreateStudio}
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add New Product</span>
+            </button>
+          </div>
         </div>
 
         {/* Bulk Category Transfer Action Bar (Appears when 1+ products are selected) */}

@@ -18,6 +18,7 @@ import {
   Pencil,
   Phone,
   Receipt,
+  Star,
   Truck,
   User,
   X,
@@ -40,6 +41,7 @@ interface AdminOrderDetailProps {
   activeCustomerId: string;
   fcfaRate?: number;
   storeName?: string;
+  activePromoCode?: string;
   onBack: () => void;
   onAdvanceOrderStatus: (orderId: string, nextStatus: OrderStatus) => void;
   onUpdateOrderDeliveryFee?: (orderId: string, nextDeliveryFeeBase: number) => void;
@@ -79,6 +81,7 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
   activeCustomerId,
   fcfaRate = 600,
   storeName = 'Gladyns Marketplace',
+  activePromoCode = '',
   onBack,
   onAdvanceOrderStatus,
   onUpdateOrderDeliveryFee,
@@ -88,6 +91,28 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
   const [copiedField, setCopiedField] = useState<'order' | 'customer' | null>(null);
   const [editingDeliveryFee, setEditingDeliveryFee] = useState(false);
   const [deliveryFeeInput, setDeliveryFeeInput] = useState('');
+  const [followUpLang, setFollowUpLang] = useState<'fr' | 'en'>('fr');
+  const [sentFollowUps, setSentFollowUps] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem('gladyns_admin_wa_followups_v1');
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const markFollowUpSent = (stageKey: 'confirm' | 'courier' | 'review') => {
+    const key = `${order.id}:${stageKey}`;
+    setSentFollowUps((prev) => {
+      const next = { ...prev, [key]: Date.now() };
+      try {
+        localStorage.setItem('gladyns_admin_wa_followups_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage unavailability
+      }
+      return next;
+    });
+  };
 
   const startEditDeliveryFee = () => {
     setDeliveryFeeInput(String(toFCFA(order.deliveryFee, fcfaRate)));
@@ -110,18 +135,62 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
   const totalUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
   const isCurrentSessionCustomer = order.customerId === activeCustomerId;
 
-  const waOrderMessage = `Bonjour ${order.customerName}, ici ${storeName}. Concernant votre commande #${order.id} (${formatFCFA(
-    order.total,
-    fcfaRate
-  )}) — Statut actuel : ${order.status}.`;
-  const whatsAppHref = buildWhatsAppUrl(order.phone, waOrderMessage);
+  const totalFcfaLabel = formatFCFA(order.total, fcfaRate);
+  const itemsPreview = order.items
+    .slice(0, 3)
+    .map((item) => `${item.quantity}x ${item.name}`)
+    .join(', ') + (order.items.length > 3 ? ` (+${order.items.length - 3})` : '');
+  const deliveryZoneLabel =
+    Array.from(
+      new Set([order.deliveryCommune, order.city, order.street].map((v) => (v || '').trim()).filter(Boolean))
+    ).join(' — ') || 'Abidjan';
+  const cleanPromoCode = (activePromoCode || '').trim().toUpperCase();
 
   const firstProductId = order.items[0]?.productId;
   const reviewLink = firstProductId
     ? `https://gladyns.store/product/${encodeURIComponent(firstProductId)}#reviews`
     : 'https://gladyns.store/';
-  const waReviewMessage = `Bonjour ${order.customerName}, merci pour votre commande #${order.id} chez ${storeName} ! Votre produit fonctionne-t-il parfaitement ? Laissez-nous un avis rapide ici : ${reviewLink}`;
+
+  const waConfirmMessage =
+    followUpLang === 'fr'
+      ? `Bonjour ${order.customerName} 👋, merci pour votre commande #${order.id} chez ${storeName} !\n\n📦 Articles : ${itemsPreview}\n💰 Total : ${totalFcfaLabel} (${order.paymentMethod})\n📍 Livraison : ${deliveryZoneLabel}\n\nVotre commande est bien confirmée ✅. Notre équipe prépare votre colis — livraison express sous 24h à Abidjan (24-48h hors Abidjan). Nous vous préviendrons dès le départ du livreur !`
+      : `Hello ${order.customerName} 👋, thank you for your order #${order.id} at ${storeName}!\n\n📦 Items: ${itemsPreview}\n💰 Total: ${totalFcfaLabel} (${order.paymentMethod})\n📍 Delivery: ${deliveryZoneLabel}\n\nYour order is confirmed ✅. Our team is preparing your package — same-day/24h express delivery in Abidjan (24–48h outside Abidjan). We will message you as soon as the courier departs!`;
+
+  const waCourierMessage =
+    followUpLang === 'fr'
+      ? `Bonjour ${order.customerName} 🚚, bonne nouvelle ! Votre commande #${order.id} (${itemsPreview}) vient de partir avec notre livreur ${storeName}.\n\n📍 Destination : ${deliveryZoneLabel}\n💰 Montant : ${totalFcfaLabel} (${order.paymentMethod})\n\nMerci de garder votre téléphone joignable pour réceptionner votre colis.`
+      : `Hello ${order.customerName} 🚚, great news! Your ${storeName} order #${order.id} (${itemsPreview}) is now out for delivery with our courier.\n\n📍 Destination: ${deliveryZoneLabel}\n💰 Amount: ${totalFcfaLabel} (${order.paymentMethod})\n\nPlease keep your phone reachable to receive your package.`;
+
+  const waReviewMessage =
+    followUpLang === 'fr'
+      ? `Bonjour ${order.customerName} ⭐, merci d'avoir commandé chez ${storeName} (#${order.id}) !\n\nVotre produit fonctionne-t-il parfaitement ? Un avis 5★ de 10 secondes nous aide énormément :\n👉 ${reviewLink}${
+          cleanPromoCode
+            ? `\n\n🎁 En remerciement, utilisez le code promo *${cleanPromoCode}* sur votre prochaine commande !`
+            : ''
+        }`
+      : `Hello ${order.customerName} ⭐, thank you for shopping with ${storeName} (#${order.id})!\n\nIs your item working great? A quick 10-second 5★ review helps us a lot:\n👉 ${reviewLink}${
+          cleanPromoCode
+            ? `\n\n🎁 As a thank you, use promo code *${cleanPromoCode}* on your next order!`
+            : ''
+        }`;
+
+  const whatsAppConfirmHref = buildWhatsAppUrl(order.phone, waConfirmMessage);
+  const whatsAppCourierHref = buildWhatsAppUrl(order.phone, waCourierMessage);
   const whatsAppReviewHref = buildWhatsAppUrl(order.phone, waReviewMessage);
+
+  const recommendedFollowUp: 'confirm' | 'courier' | 'review' =
+    order.status === 'Done'
+      ? 'review'
+      : order.status === 'Shipping'
+        ? 'courier'
+        : 'confirm';
+
+  const whatsAppHref =
+    recommendedFollowUp === 'review'
+      ? whatsAppReviewHref
+      : recommendedFollowUp === 'courier'
+        ? whatsAppCourierHref
+        : whatsAppConfirmHref;
 
   const handleCopy = (value: string, field: 'order' | 'customer') => {
     try {
@@ -297,6 +366,135 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
                   <Icon className="w-3 h-3" />
                   <span>{step.title}</span>
                 </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 1-Tap WhatsApp Order & Review Follow-Up Strip */}
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#25D366]/15 text-[#15803D]">
+                <WhatsAppIcon className="w-3.5 h-3.5" />
+              </span>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  1-Tap WhatsApp Follow-Up
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Pre-filled with order #{order.id}, {totalFcfaLabel}, delivery address &amp; review link
+                </p>
+              </div>
+            </div>
+
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setFollowUpLang('fr')}
+                className={`px-2.5 h-7 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  followUpLang === 'fr'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                FR
+              </button>
+              <button
+                type="button"
+                onClick={() => setFollowUpLang('en')}
+                className={`px-2.5 h-7 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  followUpLang === 'en'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {(
+              [
+                {
+                  key: 'confirm' as const,
+                  href: whatsAppConfirmHref,
+                  title: 'Confirm Order + ETA',
+                  subtitle: 'Items, FCFA total & 24h Abidjan ETA',
+                  icon: BadgeCheck,
+                },
+                {
+                  key: 'courier' as const,
+                  href: whatsAppCourierHref,
+                  title: 'Courier On The Way',
+                  subtitle: `Dispatch alert · ${order.paymentMethod}`,
+                  icon: Truck,
+                },
+                {
+                  key: 'review' as const,
+                  href: whatsAppReviewHref,
+                  title: cleanPromoCode ? `5★ Review + ${cleanPromoCode}` : 'Request 5★ Review',
+                  subtitle: 'Direct product review link',
+                  icon: Star,
+                },
+              ] as const
+            ).map((btn) => {
+              const Icon = btn.icon;
+              const isRecommended = recommendedFollowUp === btn.key;
+              const isSent = Boolean(sentFollowUps[`${order.id}:${btn.key}`]);
+              return (
+                <a
+                  key={btn.key}
+                  href={btn.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => markFollowUpSent(btn.key)}
+                  className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border transition-all ${
+                    isRecommended
+                      ? 'bg-[#25D366]/10 border-[#25D366]/50 hover:bg-[#25D366] text-[#14532D] hover:text-white group'
+                      : 'bg-[#F8FAFC] border-slate-200 hover:border-[#25D366] hover:bg-[#25D366]/8 text-slate-800 group'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                        isRecommended
+                          ? 'bg-[#25D366] text-white group-hover:bg-white group-hover:text-[#15803D]'
+                          : 'bg-white border border-slate-200 text-[#15803D]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-extrabold truncate">{btn.title}</span>
+                        {isRecommended && !isSent && (
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#25D366] text-white group-hover:bg-white group-hover:text-[#15803D] shrink-0">
+                            Next
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className={`text-[10px] truncate mt-0.5 ${
+                          isRecommended
+                            ? 'text-emerald-800/80 group-hover:text-white/90'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {btn.subtitle}
+                      </p>
+                    </div>
+                  </div>
+                  {isSent ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">
+                      <Check className="w-3 h-3" />
+                      Sent
+                    </span>
+                  ) : (
+                    <WhatsAppIcon className="w-4 h-4 shrink-0 opacity-75 group-hover:opacity-100" />
+                  )}
+                </a>
               );
             })}
           </div>
@@ -605,6 +803,7 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
               href={whatsAppReviewHref}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => markFollowUpSent('review')}
               className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs font-bold transition-colors"
             >
               <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366]" />

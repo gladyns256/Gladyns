@@ -3207,6 +3207,114 @@ function appendAdminLoginRecord(
   });
 
   // ============================================================================
+  // INDEXNOW INSTANT SEARCH ENGINE PING (Bing, ChatGPT Search, DuckDuckGo, Yandex)
+  // ============================================================================
+  const DEFAULT_INDEXNOW_KEY = 'gladyns2026indexnow8f4c2e9a7b1d3056';
+  const getIndexNowKey = (): string =>
+    cleanEnvVal(process.env.INDEXNOW_KEY) || DEFAULT_INDEXNOW_KEY;
+
+  app.get(`/${DEFAULT_INDEXNOW_KEY}.txt`, (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.type('text/plain; charset=utf-8').send(getIndexNowKey());
+  });
+
+  app.post('/api/admin/seo/indexnow', requireAdminAuth, async (req, res) => {
+    try {
+      const key = getIndexNowKey();
+      const host = 'gladyns.store';
+      const baseUrl = `https://${host}`;
+      const keyLocation = `${baseUrl}/${key}.txt`;
+
+      const body = (req.body || {}) as {
+        urls?: unknown;
+        submitAllSitemap?: boolean;
+      };
+
+      const urlSet = new Set<string>();
+
+      if (body.submitAllSitemap) {
+        const snap = await buildLiveStorefrontSnapshot(req);
+        const staticPaths = [
+          '/',
+          '/all-products',
+          '/hot-deals',
+          '/new-arrivals',
+          '/for-you',
+          '/categories',
+          '/brands',
+          '/delivery',
+          '/guides',
+          '/deals',
+          '/location',
+          '/about',
+          '/refund-policy',
+          '/terms',
+        ];
+        for (const p of staticPaths) urlSet.add(`${baseUrl}${p}`);
+        for (const z of LOCAL_DELIVERY_ZONES) urlSet.add(`${baseUrl}/delivery/${z.slug}`);
+        for (const g of SEO_BUYING_GUIDES) urlSet.add(`${baseUrl}/guides/${g.slug}`);
+        for (const d of BUDGET_DEAL_TIERS) urlSet.add(`${baseUrl}/deals/${d.slug}`);
+        for (const p of snap.liveProducts) {
+          urlSet.add(`${baseUrl}/product/${encodeURIComponent(p.id)}`);
+          if (p.category) urlSet.add(`${baseUrl}/category/${encodeURIComponent(p.category)}`);
+          if (p.brand && !/^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand)) {
+            urlSet.add(`${baseUrl}/brand/${encodeURIComponent(p.brand)}`);
+            if (p.category) {
+              urlSet.add(
+                `${baseUrl}/brand/${encodeURIComponent(p.brand)}/${encodeURIComponent(p.category)}`
+              );
+            }
+          }
+        }
+      } else if (Array.isArray(body.urls)) {
+        for (const raw of body.urls.slice(0, 1000)) {
+          if (typeof raw !== 'string') continue;
+          const trimmed = raw.trim();
+          if (!trimmed) continue;
+          if (trimmed.startsWith('/')) {
+            urlSet.add(`${baseUrl}${trimmed}`);
+          } else if (/^https:\/\/gladyns\.store\//i.test(trimmed)) {
+            urlSet.add(trimmed);
+          }
+        }
+      }
+
+      if (urlSet.size === 0) {
+        urlSet.add(`${baseUrl}/`);
+        urlSet.add(`${baseUrl}/all-products`);
+      }
+
+      const urlList = Array.from(urlSet).slice(0, 10000);
+      const indexNowResp = await fetch('https://api.indexnow.org/IndexNow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({
+          host,
+          key,
+          keyLocation,
+          urlList,
+        }),
+      });
+
+      const ok = indexNowResp.status === 200 || indexNowResp.status === 202;
+      const errText = ok ? '' : (await indexNowResp.text().catch(() => '')).slice(0, 200);
+
+      res.status(ok ? 200 : 502).json({
+        ok,
+        statusCode: indexNowResp.status,
+        submittedCount: urlList.length,
+        keyLocation,
+        ...(errText ? { error: errText } : {}),
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'IndexNow ping failed.',
+      });
+    }
+  });
+
+  // ============================================================================
   // WEB PUSH NOTIFICATION SERVICE (VAPID + Supabase Cloud Subscription Store)
   // Powers background Service Worker push notifications on desktop, Android & iOS
   // across both localhost and Vercel using one shared Supabase-backed VAPID key.
