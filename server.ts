@@ -5728,14 +5728,21 @@ ${itemsXml}
       'charger', 'chargeur', 'chargeurs', 'adapter', 'adaptateur',
       'power bank', 'powerbank', 'cable', 'câble', 'type-c', 'lightning',
     ],
-    audio: [
-      'earbud', 'earbuds', 'earphone', 'earphones', 'ecouteur', 'écouteur',
-      'ecouteurs', 'écouteurs', 'airpods', 'casque', 'headphone', 'headphones',
-      'speaker', 'enceinte', 'soundbar', 'buds',
+    headphones: [
+      'headphone', 'headphones', 'headephone', 'headephones', 'hedphone', 'hedphones',
+      'headset', 'headsets', 'casque', 'casques', 'over-ear', 'on-ear',
+    ],
+    earphones: [
+      'earbud', 'earbuds', 'earphone', 'earphones', 'earphoe', 'ecouteur', 'écouteur',
+      'ecouteurs', 'écouteurs', 'airpods', 'freepods', 'pods', 'buds', 'in-ear', 'oreillette',
+    ],
+    speaker: [
+      'speaker', 'speakers', 'enceinte', 'enceintes', 'soundbar', 'baffle', 'boombox', 'subwoofer',
     ],
     laptop: ['laptop', 'laptops', 'ordinateur', 'ordinateurs', 'macbook', 'elitebook', 'thinkpad', 'probook', 'pc'],
     watch: ['watch', 'smartwatch', 'montre', 'band', 'bracelet'],
-    storage: ['ram', 'ddr3', 'ddr4', 'ddr5', 'ssd', 'nvme', 'hard drive', 'disque', 'flash', 'sd card'],
+    ram: ['ram', 'rame', 'ddr3', 'ddr4', 'ddr5', 'sodimm', 'dimm'],
+    storage: ['ssd', 'nvme', 'hard drive', 'disque', 'flash', 'sd card'],
   };
 
   const AI_BRAND_ALIASES: Record<string, string[]> = {
@@ -5921,12 +5928,17 @@ ${itemsXml}
           return { p, score: -999, modelHits: 0 };
         }
 
-        // 2. Strict part-type alignment: NEVER return Back Covers when user asked for a Screen or Battery!
-        const productPartType = detectAiPartType(`${normName} ${normCat}`);
+        // 2. Strict part-type alignment: NEVER return Earphones for Headphones, or Back Covers for Screens!
+        // Classify the product from its NAME first so category names like "Audio & Headphones" don't misclassify earphones!
+        const productPartType = detectAiPartType(normName) || detectAiPartType(normCat);
         if (requestedPartType) {
           const matchesPart =
             productPartType === requestedPartType ||
-            AI_PART_GROUPS[requestedPartType].some((kw) => hay.includes(normalizeForAiMatch(kw)));
+            AI_PART_GROUPS[requestedPartType].some((kw) => {
+              const cleanKw = normalizeForAiMatch(kw);
+              const re = new RegExp(`\\b${cleanKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+              return re.test(normName) || re.test(normSpec);
+            });
           if (!matchesPart) {
             return { p, score: -999, modelHits: 0 };
           }
