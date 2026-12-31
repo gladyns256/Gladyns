@@ -24,6 +24,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Store,
   Tag,
   Trash2,
   Upload,
@@ -42,6 +43,7 @@ import {
 import { uploadImageFileToCloudinary, uploadToCloudinary } from '../utils/cloudinaryMedia';
 import {
   getFacebookAutoPostStatus,
+  prepareProductForFacebookMarketplace,
   publishProductToFacebook,
   shareProductWhatsAppStatus,
 } from '../utils/socialPublishing';
@@ -317,6 +319,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     }
   });
   const [sharingWaId, setSharingWaId] = useState<string | null>(null);
+  const [preparingMpId, setPreparingMpId] = useState<string | null>(null);
 
   const markProductPostedToFb = (productId: string) => {
     setPostedFbIds((prev) => {
@@ -380,6 +383,17 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       onShowToast?.(result.message);
     } finally {
       setSharingWaId(null);
+    }
+  };
+
+  const handlePrepareFacebookMarketplace = async (product: Product) => {
+    setPreparingMpId(product.id);
+    try {
+      const result = await prepareProductForFacebookMarketplace(product, siteSettings);
+      setStatusBanner(result.message);
+      onShowToast?.(result.message);
+    } finally {
+      setPreparingMpId(null);
     }
   };
   const [badgeFilter, setBadgeFilter] = useState<'all' | ProductAllocation>('all');
@@ -1604,6 +1618,20 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() => void handlePrepareFacebookMarketplace(p)}
+                        disabled={preparingMpId === p.id}
+                        title="Copy description, download photo & open Facebook Marketplace"
+                        aria-label={`Prepare ${p.name} for Facebook Marketplace`}
+                        className="w-8 h-8 rounded-lg border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-600 hover:border-indigo-600 text-indigo-700 hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {preparingMpId === p.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Store className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void handleShareWhatsAppStatusPoster(p)}
                         disabled={sharingWaId === p.id}
                         title="Generate 9:16 WhatsApp Status Poster & Share"
@@ -1705,19 +1733,34 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             const currentEditingProduct = allProducts.find((item) => item.id === editingProductId);
             if (!currentEditingProduct) return null;
             return (
-              <button
-                type="button"
-                onClick={() => void handleManualPostToFacebook(currentEditingProduct)}
-                disabled={postingFbId === editingProductId}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#1877F2] hover:bg-[#145DBF] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
-              >
-                {postingFbId === editingProductId ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <FacebookGlyph className="w-3.5 h-3.5" />
-                )}
-                <span>{postedFbIds[editingProductId] ? 'Repost to Facebook' : 'Post to Facebook'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleManualPostToFacebook(currentEditingProduct)}
+                  disabled={postingFbId === editingProductId}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#1877F2] hover:bg-[#145DBF] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+                >
+                  {postingFbId === editingProductId ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FacebookGlyph className="w-3.5 h-3.5" />
+                  )}
+                  <span>{postedFbIds[editingProductId] ? 'Repost to Facebook' : 'Post to Facebook'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePrepareFacebookMarketplace(currentEditingProduct)}
+                  disabled={preparingMpId === editingProductId}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-600 hover:border-indigo-600 text-indigo-700 hover:text-white disabled:opacity-50 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  {preparingMpId === editingProductId ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Store className="w-3.5 h-3.5" />
+                  )}
+                  <span>FB Marketplace</span>
+                </button>
+              </>
             );
           })()}
           {editingProductId && (

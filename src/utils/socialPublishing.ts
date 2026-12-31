@@ -378,3 +378,105 @@ export async function shareProductWhatsAppStatus(
     message: '9:16 WhatsApp Status poster downloaded & caption copied — ready to upload to Status!',
   };
 }
+
+/**
+ * 1-click safe helper for posting a product to personal Facebook Marketplace:
+ * copies a ready-to-paste Abidjan listing description (title, FCFA price, specs,
+ * delivery & WhatsApp), downloads the clean unwatermarked product photo, and opens
+ * facebook.com/marketplace/create/item in a new tab.
+ */
+export async function prepareProductForFacebookMarketplace(
+  product: Product,
+  siteSettings?: SiteSettings
+): Promise<{ ok: boolean; message: string }> {
+  const fcfaRate = siteSettings?.fcfaRate ?? 600;
+  const storeName = (siteSettings?.storeName || 'Gladyns Marketplace').trim();
+  const whatsappPhone = (siteSettings?.whatsappPhone || '+2250500619923').trim();
+  const priceFcfa = formatFCFA(product.price, fcfaRate);
+  const hasDiscount = Boolean(product.originalPrice && product.originalPrice > product.price);
+  const origStr =
+    hasDiscount && product.originalPrice ? formatFCFA(product.originalPrice, fcfaRate) : '';
+  const cleanBrand = isUnbrandedBrand(product.brand) ? '' : product.brand;
+  const fullTitle =
+    cleanBrand && !product.name.toLowerCase().startsWith(cleanBrand.toLowerCase())
+      ? `${cleanBrand} ${product.name}`
+      : product.name;
+  const productUrl = `https://gladyns.store/product/${encodeURIComponent(product.id)}`;
+
+  const specsLines = Array.isArray(product.specs)
+    ? product.specs
+        .filter((s) => s && s.label && s.value)
+        .slice(0, 6)
+        .map((s) => `• ${s.label}: ${s.value}`)
+    : [];
+
+  const listingText = [
+    fullTitle,
+    `Prix : ${priceFcfa}${origStr ? ` (au lieu de ${origStr})` : ''}`,
+    `État : Neuf sous scellé`,
+    '',
+    ...(product.keySpec ? [product.keySpec] : []),
+    ...(specsLines.length > 0 ? specsLines : []),
+    '',
+    `✅ Disponible en stock chez ${storeName} (Abidjan)`,
+    `🚚 Livraison express le jour même : Cocody, Marcory, Plateau, Yopougon, Treichville, Adjamé, Abobo, Koumassi, Bingerville`,
+    `💳 Paiement à la livraison (FCFA), Wave, Orange Money & MTN MoMo`,
+    `📲 WhatsApp : ${whatsappPhone}`,
+    `🛒 Commander sur le site : ${productUrl}`,
+  ].join('\n');
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(listingText);
+    }
+  } catch {
+    // Clipboard permission optional
+  }
+
+  // Open Facebook Marketplace Create Item tab immediately (inside click gesture so popups aren't blocked)
+  try {
+    window.open('https://www.facebook.com/marketplace/create/item', '_blank', 'noopener,noreferrer');
+  } catch {
+    // Ignore popup errors
+  }
+
+  // Download the clean unwatermarked product photo automatically
+  const cleanImgUrl = resolveCloudinaryAsset(product.image);
+  let downloadedPhoto = false;
+  if (cleanImgUrl && /^https?:\/\//i.test(cleanImgUrl)) {
+    try {
+      const resp = await fetch(cleanImgUrl, { mode: 'cors' });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const ext = blob.type.includes('png')
+          ? 'png'
+          : blob.type.includes('webp')
+            ? 'webp'
+            : 'jpg';
+        const safeSlug = product.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 36);
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = dlUrl;
+        a.download = `gladyns-mp-${safeSlug || product.id}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(dlUrl), 5000);
+        downloadedPhoto = true;
+      }
+    } catch {
+      downloadedPhoto = false;
+    }
+  }
+
+  return {
+    ok: true,
+    message: downloadedPhoto
+      ? `Copied listing & downloaded photo for "${fullTitle}" (${priceFcfa}) — paste into Facebook Marketplace!`
+      : `Copied listing for "${fullTitle}" (${priceFcfa}) and opened Facebook Marketplace!`,
+  };
+}
