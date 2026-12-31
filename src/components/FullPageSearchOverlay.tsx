@@ -56,105 +56,184 @@ const TRENDING_QUERIES = [
 ];
 
 const SYNONYM_MAP: Record<string, string[]> = {
-  laptop: ['laptops-computers', 'macbook', 'notebook', 'computer', 'pc', 'ultrabook', 'workstation'],
-  computer: ['laptops-computers', 'laptop', 'monitor', 'keyboard', 'mouse', 'ssd'],
-  mac: ['apple', 'macbook', 'laptops-computers'],
-  phone: ['phones-parts', 'smartphone', 'iphone', 'galaxy', 'mobile', 'tablet', 'screen', 'lcd'],
-  mobile: ['phones-parts', 'phone', 'smartphone', 'tablet'],
-  screen: ['phones-parts', 'screens-displays', 'lcd', 'oled', 'amoled', 'digitizer', 'display'],
-  lcd: ['phones-parts', 'screens-displays', 'screen', 'oled', 'digitizer'],
-  battery: ['phones-parts', 'batteries-charging', 'charger', 'power', 'gan'],
-  part: ['phones-parts', 'computer-parts', 'screens-displays', 'cameras-spare-parts', 'spare'],
-  audio: ['audio-headphones', 'headphone', 'earbud', 'speaker', 'mic', 'sound', 'music', 'anc', 'dac'],
-  music: ['audio-headphones', 'headphone', 'earbud', 'speaker', 'bose', 'sony', 'jbl'],
-  ear: ['audio-headphones', 'earbud', 'headphone', 'anc'],
-  headphone: ['audio-headphones', 'earbud', 'sony', 'bose', 'planar', 'anc'],
-  sound: ['audio-headphones', 'speaker', 'jbl', 'bose', 'sony', 'mic'],
-  watch: ['fashion-watches', 'smartwatch', 'wearable', 'titanium', 'wrist', 'fitness'],
-  home: ['home-living', 'purifier', 'light', 'desk', 'lamp', 'air'],
-  gaming: ['gadgets-storage', 'mouse', 'keyboard', 'monitor', 'oled', 'vr', 'headset'],
-  camera: ['gadgets-storage', 'action', 'drone', 'cinema', '4k', '8k'],
-  storage: ['gadgets-storage', 'ssd', 'drive', 'portable', 'nvme'],
-  deal: ['hot_deal', 'discount', 'sale', 'offer', 'cheap', 'save'],
-  hot: ['hot_deal', 'discount', 'sale'],
-  sale: ['hot_deal', 'discount'],
-  new: ['new_arrival', 'latest', 'fresh', 'drop'],
-  arrival: ['new_arrival', 'latest'],
+  ram: ['ram', 'ddr3', 'ddr4', 'ddr5', 'sodimm', 'dimm', 'memory', 'memoire'],
+  rame: ['ram', 'ddr3', 'ddr4', 'ddr5', 'sodimm', 'dimm', 'memory', 'memoire'],
+  memoire: ['ram', 'ddr3', 'ddr4', 'ddr5', 'memory', 'ssd'],
+  memory: ['ram', 'ddr3', 'ddr4', 'ddr5', 'sodimm', 'sd'],
+  laptop: ['laptop', 'macbook', 'notebook', 'computer', 'pc', 'ultrabook', 'elitebook', 'thinkpad'],
+  ordinateur: ['laptop', 'computer', 'pc', 'macbook', 'notebook'],
+  computer: ['laptop', 'pc', 'desktop', 'keyboard', 'mouse', 'monitor'],
+  phone: ['phone', 'smartphone', 'iphone', 'galaxy', 'samsung', 'infinix', 'tecno', 'itel'],
+  telephone: ['phone', 'smartphone', 'iphone', 'samsung', 'infinix', 'tecno', 'itel'],
+  screen: ['screen', 'lcd', 'oled', 'amoled', 'display', 'digitizer', 'afficheur', 'ecran'],
+  ecran: ['screen', 'lcd', 'oled', 'amoled', 'display', 'afficheur', 'ecran'],
+  ecrans: ['screen', 'lcd', 'oled', 'amoled', 'display', 'afficheur', 'ecran'],
+  afficheur: ['screen', 'lcd', 'oled', 'amoled', 'display'],
+  lcd: ['lcd', 'screen', 'oled', 'amoled', 'display'],
+  battery: ['battery', 'batterie', 'li-ion', 'mah', 'eb-ba'],
+  batterie: ['battery', 'batterie', 'li-ion', 'mah', 'eb-ba'],
+  bactery: ['battery', 'batterie', 'li-ion'],
+  bacttery: ['battery', 'batterie', 'li-ion'],
+  baterie: ['battery', 'batterie', 'li-ion'],
+  charger: ['charger', 'chargeur', 'adapter', 'adaptateur', 'power bank', 'gan'],
+  chargeur: ['charger', 'chargeur', 'adapter', 'adaptateur', 'power bank'],
+  cable: ['cable', 'usb', 'type-c', 'lightning', 'hdmi', 'cord'],
+  ecouteur: ['earbud', 'earbuds', 'earphone', 'airpods', 'headphone', 'pods', 'oraimo'],
+  ecouteurs: ['earbud', 'earbuds', 'earphone', 'airpods', 'headphone', 'pods', 'oraimo'],
+  casque: ['headphone', 'headphones', 'headset', 'earbud', 'audio'],
+  headphone: ['headphone', 'headphones', 'earbud', 'earbuds', 'airpods', 'headset'],
+  speaker: ['speaker', 'enceinte', 'soundbar', 'jbl', 'bluetooth'],
+  enceinte: ['speaker', 'enceinte', 'soundbar', 'jbl'],
+  keyboard: ['keyboard', 'clavier'],
+  clavier: ['keyboard', 'clavier'],
+  mouse: ['mouse', 'souris'],
+  souris: ['mouse', 'souris'],
+  watch: ['watch', 'smartwatch', 'montre'],
+  montre: ['watch', 'smartwatch', 'montre'],
+  cover: ['cover', 'case', 'coque', 'housing', 'back cover', 'pochette'],
+  coque: ['cover', 'case', 'coque', 'housing', 'pochette'],
+  tv: ['tv', 'television', 'mount', 'bracket', 'wall mount', 'remote'],
+  support: ['mount', 'bracket', 'stand', 'holder', 'support'],
+  ssd: ['ssd', 'nvme', 'storage', 'drive', 'hard drive'],
+  deal: ['hot_deal', 'discount', 'sale', 'promo'],
+  promo: ['hot_deal', 'discount', 'sale'],
+  hot: ['hot_deal'],
+  new: ['new_arrival'],
 };
 
+function normalizeSearchText(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Matches a token ONLY at the start of a word (so "ram"/"rame" NEVER matches inside "frame",
+ * "ceramic", or "program"), while allowing exact SKU/code substring matches for digit codes.
+ */
+function hasWordStartMatch(haystack: string, token: string): boolean {
+  if (!haystack || !token) return false;
+  const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(token)}`);
+  return re.test(haystack);
+}
+
+function hasExactWordMatch(haystack: string, token: string): boolean {
+  if (!haystack || !token) return false;
+  const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(token)}(?:$|[^a-z0-9])`);
+  return re.test(haystack);
+}
+
 function scoreProductForQuery(product: Product, rawQuery: string): number {
-  const q = rawQuery.trim().toLowerCase();
+  const q = normalizeSearchText(rawQuery.trim());
   if (!q) return 0;
 
-  const tokens = q.split(/\s+/).filter(Boolean);
-  const name = product.name.toLowerCase();
-  const brand = product.brand.toLowerCase();
-  const catName = product.categoryName.toLowerCase();
-  const catSlug = product.category.toLowerCase();
-  const subName = (product.subCategoryName || '').toLowerCase();
-  const subSlug = (product.subCategory || '').toLowerCase();
-  const keySpec = product.keySpec.toLowerCase();
-  const shortDesc = product.shortDesc.toLowerCase();
-  const specsText = product.specs.map((s) => `${s.label} ${s.value}`).join(' ').toLowerCase();
+  const stopTokens = new Set(['for', 'pour', 'de', 'du', 'des', 'le', 'la', 'les', 'the', 'and', 'with', 'avec', 'in', 'of']);
+  const rawTokens = q.split(/[\s/]+/).filter((t) => t.length >= 2 && !stopTokens.has(t));
+  const tokens = rawTokens.length > 0 ? rawTokens : [q];
+
+  const name = normalizeSearchText(product.name);
+  const brand = normalizeSearchText(product.brand);
+  const catName = normalizeSearchText(product.categoryName);
+  const catSlug = normalizeSearchText(product.category);
+  const subName = normalizeSearchText(product.subCategoryName || '');
+  const subSlug = normalizeSearchText(product.subCategory || '');
+  const keySpec = normalizeSearchText(product.keySpec);
+  const shortDesc = normalizeSearchText(product.shortDesc);
+  const sku = normalizeSearchText(product.sku || '');
+  const specsText = normalizeSearchText(product.specs.map((s) => `${s.label} ${s.value}`).join(' '));
   const badgeText = product.isHotDeal
-    ? 'hot deal sale discount offer'
+    ? 'hot deal sale discount promo'
     : product.isNewArrival
-      ? 'new arrival latest drop'
-      : product.isFeatured
-        ? 'featured popular best'
-        : 'standard';
+      ? 'new arrival latest'
+      : '';
 
   let score = 0;
 
-  if (name === q) score += 120;
-  else if (name.startsWith(q)) score += 90;
-  else if (name.includes(q)) score += 70;
+  // Full phrase word-boundary match
+  if (name === q) score += 140;
+  else if (name.startsWith(q) && (name.length === q.length || /[^a-z0-9]/.test(name[q.length]))) {
+    score += 105;
+  } else if (hasExactWordMatch(name, q)) {
+    score += 85;
+  } else if (hasWordStartMatch(name, q)) {
+    score += 68;
+  }
 
-  if (brand === q) score += 85;
-  else if (brand.startsWith(q)) score += 65;
-  else if (brand.includes(q)) score += 50;
+  if (brand === q) score += 90;
+  else if (hasWordStartMatch(brand, q)) score += 60;
 
-  if (catName.includes(q) || catSlug.includes(q)) score += 45;
-  if (subName.includes(q) || (subSlug && subSlug.includes(q))) score += 55;
-  if (keySpec.includes(q)) score += 38;
-  if (shortDesc.includes(q)) score += 26;
-  if (specsText.includes(q)) score += 22;
-  if (badgeText.includes(q)) score += 35;
+  if (sku && sku.includes(q) && q.length >= 3) score += 95;
+  if (hasWordStartMatch(subName, q) || hasWordStartMatch(subSlug, q)) score += 55;
+  if (hasWordStartMatch(catName, q) || hasWordStartMatch(catSlug, q)) score += 45;
+  if (hasWordStartMatch(keySpec, q)) score += 36;
+  if (hasExactWordMatch(shortDesc, q)) score += 22;
+  if (hasExactWordMatch(specsText, q)) score += 20;
+  if (badgeText && hasWordStartMatch(badgeText, q)) score += 35;
+
+  let matchedTokenCount = 0;
 
   for (const token of tokens) {
-    if (token.length < 2) continue;
-    if (name.includes(token)) score += 28;
-    if (brand.includes(token)) score += 26;
-    if (catName.includes(token) || catSlug.includes(token)) score += 20;
-    if (subName.includes(token) || (subSlug && subSlug.includes(token))) score += 26;
-    if (keySpec.includes(token)) score += 16;
-    if (shortDesc.includes(token)) score += 12;
-    if (specsText.includes(token)) score += 10;
-    if (badgeText.includes(token)) score += 18;
+    let tokenScore = 0;
+    const isCodeToken = /\d/.test(token) && token.length >= 3;
 
-    // Prefix / fuzzy 3-char root match for typos & partial typing
-    if (token.length >= 3) {
-      const root = token.slice(0, 3);
-      if (name.includes(root)) score += 7;
-      if (brand.includes(root)) score += 7;
-      if (catName.includes(root)) score += 6;
+    // 1. Direct word-start / exact-word matches (NEVER mid-word like "rame" inside "frame"!)
+    if (hasExactWordMatch(name, token)) tokenScore += 42;
+    else if (hasWordStartMatch(name, token) || (isCodeToken && name.includes(token))) tokenScore += 30;
+
+    if (hasExactWordMatch(brand, token)) tokenScore += 34;
+    else if (hasWordStartMatch(brand, token)) tokenScore += 24;
+
+    if (sku && (hasExactWordMatch(sku, token) || (isCodeToken && sku.includes(token)))) {
+      tokenScore += 45;
     }
 
-    // Synonym & intent expansion
-    for (const [key, relatedTerms] of Object.entries(SYNONYM_MAP)) {
-      if (token.includes(key) || key.includes(token)) {
-        for (const term of relatedTerms) {
-          if (
-            name.includes(term) ||
-            brand.includes(term) ||
-            catSlug.includes(term) ||
-            keySpec.includes(term) ||
-            product.allocation === term
-          ) {
-            score += 14;
-          }
+    if (hasWordStartMatch(subName, token) || hasWordStartMatch(subSlug, token)) tokenScore += 28;
+    if (hasWordStartMatch(catName, token) || hasWordStartMatch(catSlug, token)) tokenScore += 20;
+    if (hasExactWordMatch(keySpec, token)) tokenScore += 20;
+    else if (hasWordStartMatch(keySpec, token)) tokenScore += 14;
+    if (hasExactWordMatch(specsText, token)) tokenScore += 14;
+    if (hasExactWordMatch(shortDesc, token)) tokenScore += 10;
+    if (badgeText && hasExactWordMatch(badgeText, token)) tokenScore += 22;
+
+    // 2. Exact synonym / French-English / common-typo expansion (ONLY exact key match, never partial)
+    const singular = token.endsWith('s') && token.length > 3 ? token.slice(0, -1) : token;
+    const synTerms = SYNONYM_MAP[token] || SYNONYM_MAP[singular];
+    if (synTerms) {
+      let synHit = 0;
+      for (const term of synTerms) {
+        if (term === product.allocation) {
+          synHit = Math.max(synHit, 26);
+        } else if (hasExactWordMatch(name, term) || hasWordStartMatch(subName, term)) {
+          synHit = Math.max(synHit, 32);
+        } else if (hasWordStartMatch(name, term) || hasWordStartMatch(catName, term)) {
+          synHit = Math.max(synHit, 24);
+        } else if (hasExactWordMatch(keySpec, term) || hasExactWordMatch(specsText, term)) {
+          synHit = Math.max(synHit, 18);
         }
       }
+      tokenScore += synHit;
+    }
+
+    if (tokenScore > 0) {
+      matchedTokenCount += 1;
+      score += tokenScore;
+    }
+  }
+
+  // For multi-word queries (e.g. "iPhone 11 battery"), penalize items that missed required words
+  if (tokens.length > 1) {
+    if (matchedTokenCount === tokens.length) {
+      score += 35; // Bonus when every single searched word matches!
+    } else if (matchedTokenCount === 0) {
+      return 0;
+    } else {
+      // Partial match falls below the direct match threshold so irrelevant items don't pollute top results
+      score = Math.min(score, 16);
     }
   }
 
@@ -425,37 +504,43 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
       .map((product) => ({ product, score: scoreProductForQuery(product, trimmed) }))
       .sort((a, b) => b.score - a.score || b.product.rating - a.product.rating);
 
-    const direct = scored.filter((s) => s.score >= 14).map((s) => s.product);
+    const direct = scored.filter((s) => s.score >= 22).map((s) => s.product);
     const directIds = new Set(direct.map((p) => p.id));
 
-    // Always build related products with images (same categories/brands as direct hits, or soft/popular matches)
+    // Related products: ONLY items with a real partial score OR same category as a direct match (never random 0-score items!)
     const directCategories = new Set(direct.map((p) => p.category));
     const directBrands = new Set(direct.map((p) => p.brand));
 
     const softPool = scored
-      .filter((s) => !directIds.has(s.product.id))
+      .filter(
+        (s) =>
+          !directIds.has(s.product.id) &&
+          (s.score > 0 || directCategories.has(s.product.category))
+      )
       .sort((a, b) => {
         const aAffinity =
           (directCategories.has(a.product.category) ? 20 : 0) +
-          (directBrands.has(a.product.brand) ? 15 : 0) +
+          (directBrands.has(a.product.brand) ? 10 : 0) +
           a.score;
         const bAffinity =
           (directCategories.has(b.product.category) ? 20 : 0) +
-          (directBrands.has(b.product.brand) ? 15 : 0) +
+          (directBrands.has(b.product.brand) ? 10 : 0) +
           b.score;
         return bAffinity - aAffinity || b.product.rating - a.product.rating;
       })
       .map((s) => s.product)
-      .slice(0, 24);
+      .slice(0, 12);
 
-    const brands = liveBrands.filter(
-      (b) =>
-        b.name.toLowerCase().includes(trimmedLower) ||
-        b.tagline.toLowerCase().includes(trimmedLower) ||
-        directBrands.has(b.name)
-    ).slice(0, 5);
+    const normTrimmed = normalizeSearchText(trimmed);
+    const brands = liveBrands
+      .filter(
+        (b) =>
+          hasWordStartMatch(normalizeSearchText(b.name), normTrimmed) ||
+          directBrands.has(b.name)
+      )
+      .slice(0, 5);
 
-    const tokens = trimmedLower.split(/\s+/).filter((t) => t.length >= 2);
+    const tokens = normTrimmed.split(/\s+/).filter((t) => t.length >= 2);
     const subMatches: {
       categorySlug: CategorySlug;
       categoryName: string;
@@ -465,8 +550,11 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
     }[] = [];
     for (const cat of liveCategories) {
       for (const sub of cat.subCategories || []) {
-        const hay = `${cat.name} ${sub.name} ${sub.subtitle || ''} ${sub.slug}`.toLowerCase();
-        if (hay.includes(trimmedLower) || (tokens.length > 0 && tokens.some((tk) => hay.includes(tk)))) {
+        const hay = normalizeSearchText(`${cat.name} ${sub.name} ${sub.subtitle || ''} ${sub.slug}`);
+        if (
+          hasWordStartMatch(hay, normTrimmed) ||
+          (tokens.length > 0 && tokens.every((tk) => hasWordStartMatch(hay, tk)))
+        ) {
           subMatches.push({
             categorySlug: cat.slug,
             categoryName: cat.name,
