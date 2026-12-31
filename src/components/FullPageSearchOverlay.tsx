@@ -117,6 +117,85 @@ function escapeRegex(str: string): string {
 }
 
 /**
+ * Highlights all accent- & case-insensitive occurrences of the searched word(s)
+ * inside a product title or brand name using a crisp color tag.
+ */
+function renderHighlightedText(text: string, rawQuery?: string): React.ReactNode {
+  const cleaned = (rawQuery || '').trim();
+  if (!cleaned || !text) return text;
+
+  const stopTokens = new Set(['for', 'pour', 'de', 'du', 'des', 'le', 'la', 'les', 'the', 'and', 'with', 'avec', 'in', 'of']);
+  const normQuery = normalizeSearchText(cleaned);
+  const rawParts = normQuery.split(/[\s/]+/).filter(Boolean);
+  const filteredParts = rawParts.filter((t) => (rawParts.length > 1 ? t.length >= 2 && !stopTokens.has(t) : true));
+  const terms = Array.from(new Set(filteredParts.length > 0 ? filteredParts : [normQuery]))
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+
+  if (terms.length === 0) return text;
+
+  // Build accent-normalized mirror string with 1-to-1 character index mapping to original `text`
+  const origChars = Array.from(text);
+  const normChars: string[] = [];
+  const normToOrigIdx: number[] = [];
+  for (let i = 0; i < origChars.length; i++) {
+    const piece = origChars[i].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    for (const ch of piece) {
+      normChars.push(ch);
+      normToOrigIdx.push(i);
+    }
+  }
+  const normStr = normChars.join('');
+  if (!normStr) return text;
+
+  const pattern = new RegExp(terms.map((t) => escapeRegex(t)).join('|'), 'g');
+  const highlightedOrig = new Array<boolean>(origChars.length).fill(false);
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(normStr)) !== null) {
+    if (!match[0]) {
+      pattern.lastIndex += 1;
+      continue;
+    }
+    const startNorm = match.index;
+    const endNorm = startNorm + match[0].length - 1;
+    const startOrig = normToOrigIdx[startNorm];
+    const endOrig = normToOrigIdx[endNorm];
+    if (startOrig !== undefined && endOrig !== undefined) {
+      for (let idx = startOrig; idx <= endOrig; idx++) {
+        highlightedOrig[idx] = true;
+      }
+    }
+  }
+
+  // Group contiguous highlighted vs plain runs
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  while (cursor < origChars.length) {
+    const isHit = highlightedOrig[cursor];
+    let end = cursor + 1;
+    while (end < origChars.length && highlightedOrig[end] === isHit) {
+      end++;
+    }
+    const chunk = origChars.slice(cursor, end).join('');
+    if (isHit) {
+      nodes.push(
+        <mark
+          key={`hl-${cursor}`}
+          className="bg-[#DBEAFE] text-[#1D4ED8] rounded-[4px] px-0.5 font-extrabold"
+        >
+          {chunk}
+        </mark>
+      );
+    } else {
+      nodes.push(<React.Fragment key={`tx-${cursor}`}>{chunk}</React.Fragment>);
+    }
+    cursor = end;
+  }
+
+  return nodes;
+}
+
+/**
  * Matches a token ONLY at the start of a word (so "ram"/"rame" NEVER matches inside "frame",
  * "ceramic", or "program"), while allowing exact SKU/code substring matches for digit codes.
  */
@@ -660,6 +739,95 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
     return match ? match.image : null;
   };
 
+  // Unified clean storefront product card used across Popular Picks, Live Typing, Submitted Results & Related Picks
+  const renderSearchProductCard = (product: Product, highlightQuery?: string) => {
+    const badge = getBadgeStyle(product);
+    const wishlisted = wishlistIds.includes(product.id);
+    const inStockNow = product.inStock && product.stockCount > 0;
+    return (
+      <div key={product.id} className="group flex flex-col">
+        <div
+          onClick={() => handleProductPick(product)}
+          className="relative aspect-square rounded-2xl bg-slate-100 overflow-hidden cursor-pointer"
+        >
+          <ResilientImage
+            src={product.image}
+            alt={product.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+          {badge && (
+            <span
+              className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold tracking-wide shadow-xs ${badge.className}`}
+            >
+              {badge.label}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWishlist(product.id);
+            }}
+            aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+            className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
+              wishlisted
+                ? 'bg-rose-50 text-[#E11D48]'
+                : 'bg-white/90 text-slate-600 hover:text-[#E11D48]'
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
+          </button>
+        </div>
+
+        <div className="pt-2.5 px-0.5 flex-1 flex flex-col justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => handleProductPick(product)}
+            className="text-left cursor-pointer"
+          >
+            {!isUnbrandedBrand(product.brand) && (
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+                {highlightQuery ? renderHighlightedText(product.brand, highlightQuery) : product.brand}
+              </p>
+            )}
+            <h3 className="text-[13px] sm:text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 leading-snug mt-0.5">
+              {highlightQuery ? renderHighlightedText(product.name, highlightQuery) : product.name}
+            </h3>
+          </button>
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <div className="min-w-0">
+              <span className="font-display text-[13px] sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
+                {formatFCFA(product.price)}
+              </span>
+              {product.originalPrice && product.originalPrice > product.price && (
+                <span className="ml-1.5 text-[10.5px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
+                  {formatFCFA(product.originalPrice)}
+                </span>
+              )}
+            </div>
+
+            {inStockNow ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddToCart(product);
+                }}
+                aria-label={`Add ${product.name} to cart`}
+                className="w-9 h-9 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer shadow-xs"
+              >
+                <ShoppingCart className="w-4 h-4" />
+              </button>
+            ) : (
+              <span className="text-[10px] font-bold text-rose-600 shrink-0">Sold Out</span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -883,82 +1051,9 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-                      {defaultSuggestedProducts.slice(0, 8).map((product) => {
-                        const badge = getBadgeStyle(product);
-                        const wishlisted = wishlistIds.includes(product.id);
-                        return (
-                          <div key={product.id} className="group flex flex-col">
-                            <div
-                              onClick={() => handleProductPick(product)}
-                              className="relative aspect-square rounded-2xl bg-slate-100 overflow-hidden cursor-pointer"
-                            >
-                              <ResilientImage
-                                src={product.image}
-                                alt={product.name}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                              />
-                              {badge && (
-                                <span
-                                  className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold tracking-wide shadow-xs ${badge.className}`}
-                                >
-                                  {badge.label}
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onToggleWishlist(product.id);
-                                }}
-                                aria-label="Toggle wishlist"
-                                className={`absolute top-2 right-2 w-7 h-7 rounded-full backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer ${
-                                  wishlisted
-                                    ? 'bg-rose-50 text-[#E11D48]'
-                                    : 'bg-white/85 text-slate-600 hover:text-[#E11D48]'
-                                }`}
-                              >
-                                <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-current' : ''}`} />
-                              </button>
-                            </div>
-                            <div className="pt-2 px-0.5 flex-1 flex flex-col justify-between gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleProductPick(product)}
-                                className="text-left cursor-pointer"
-                              >
-                                {!isUnbrandedBrand(product.brand) && (
-                                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 truncate">
-                                    {product.brand}
-                                  </p>
-                                )}
-                                <h3 className="text-xs sm:text-[13px] font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 leading-snug">
-                                  {product.name}
-                                </h3>
-                              </button>
-                              <div className="flex items-center justify-between gap-2 pt-0.5">
-                                <div className="min-w-0">
-                                  <span className="font-display text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
-                                    {formatFCFA(product.price)}
-                                  </span>
-                                  {product.originalPrice && product.originalPrice > product.price && (
-                                    <span className="ml-1.5 text-[10px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
-                                      {formatFCFA(product.originalPrice)}
-                                    </span>
-                                  )}
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => onAddToCart(product)}
-                                  aria-label={`Add ${product.name} to cart`}
-                                  className="w-7 h-7 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                                >
-                                  <ShoppingCart className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
+                      {defaultSuggestedProducts.slice(0, 8).map((product) =>
+                        renderSearchProductCard(product)
+                      )}
                     </div>
                   </section>
 
@@ -985,11 +1080,11 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                 </>
               )}
 
-              {/* STATE B: LIVE TYPING — ULTRA-CLEAN, SCANNABLE, ZERO CLUTTER */}
+              {/* STATE B: LIVE TYPING — CLEAN PRODUCT CARD GRID WITH MATCH HIGHLIGHTING */}
               {trimmed && !hasSubmitted && (
                 <div className="space-y-5">
-                  {/* Single Compact Horizontal Quick-Jump Rail (Brands + Sub-Categories merged cleanly) */}
-                  {(matchedBrands.length > 0 || matchedSubCategories.length > 0) && (
+                  {/* Compact Quick-Jump Rail (Only for 2+ character queries so single-letter typing stays uncluttered) */}
+                  {trimmed.length >= 2 && (matchedBrands.length > 0 || matchedSubCategories.length > 0) && (
                     <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                       {matchedBrands.slice(0, 4).map((brand) => (
                         <button
@@ -1022,10 +1117,10 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                     </div>
                   )}
 
-                  {/* Clean Scannable Direct Matches */}
+                  {/* Clean Product Card Grid */}
                   {directMatches.length > 0 ? (
                     <section>
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                         <p className="text-xs font-bold text-slate-500">
                           {directMatches.length} {directMatches.length === 1 ? 'result' : 'results'} for{' '}
                           <span className="text-slate-900">&ldquo;{trimmed}&rdquo;</span>
@@ -1048,7 +1143,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                               <option value="high-to-low">Price: High to Low</option>
                             </select>
                           </div>
-                          {directMatches.length > 6 && (
+                          {directMatches.length > 12 && (
                             <button
                               type="button"
                               onClick={() => {
@@ -1065,74 +1160,13 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                         </div>
                       </div>
 
-                      <div className="divide-y divide-slate-100 sm:divide-y-0 sm:grid sm:grid-cols-2 sm:gap-3">
-                        {sortedDirectMatches.slice(0, 8).map((product) => {
-                          const badge = getBadgeStyle(product);
-                          return (
-                            <div
-                              key={product.id}
-                              onClick={() => handleProductPick(product)}
-                              className="group py-2.5 sm:p-2.5 sm:rounded-2xl sm:border sm:border-slate-100 sm:hover:border-blue-200 sm:hover:bg-[#F8FAFF] flex items-center gap-3 transition-all cursor-pointer"
-                            >
-                              <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-slate-100 overflow-hidden shrink-0">
-                                <ResilientImage
-                                  src={product.image}
-                                  alt={product.name}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors truncate">
-                                  {product.name}
-                                </p>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                  {!isUnbrandedBrand(product.brand) && (
-                                    <span className="text-[11px] font-medium text-slate-400 truncate">
-                                      {product.brand}
-                                    </span>
-                                  )}
-                                  {badge && (
-                                    <span
-                                      className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold leading-none ${badge.className}`}
-                                    >
-                                      {badge.label}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex items-baseline gap-1.5 mt-1">
-                                  <span className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
-                                    {formatFCFA(product.price)}
-                                  </span>
-                                  {product.originalPrice && product.originalPrice > product.price && (
-                                    <span className="text-[10.5px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
-                                      {formatFCFA(product.originalPrice)}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              {product.inStock && product.stockCount > 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onAddToCart(product);
-                                  }}
-                                  aria-label={`Add ${product.name} to cart`}
-                                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-[#1D4ED8] text-slate-700 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                                >
-                                  <ShoppingCart className="w-3.5 h-3.5" />
-                                </button>
-                              ) : (
-                                <span className="text-[10px] font-bold text-rose-600 shrink-0">
-                                  Sold Out
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+                        {sortedDirectMatches.slice(0, 12).map((product) =>
+                          renderSearchProductCard(product, trimmed)
+                        )}
                       </div>
 
-                      {directMatches.length > 8 && (
+                      {directMatches.length > 12 && (
                         <button
                           type="button"
                           onClick={() => {
@@ -1140,7 +1174,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                             onSearchSubmit(trimmed);
                             setHasSubmitted(true);
                           }}
-                          className="mt-4 w-full h-10 rounded-xl bg-[#F4F8FF] hover:bg-[#1D4ED8] text-[#1D4ED8] hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="mt-5 w-full h-10 rounded-xl bg-[#F4F8FF] hover:bg-[#1D4ED8] text-[#1D4ED8] hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <span>See all {directMatches.length} matching products</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -1161,42 +1195,13 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                   {/* Show compact Related Picks ONLY when there are fewer than 4 direct matches */}
                   {directMatches.length < 4 && relatedProducts.length > 0 && (
                     <section className="pt-2">
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3.5">
                         Related Products
                       </h2>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                        {relatedProducts.slice(0, 6).map((product) => {
-                          const badge = getBadgeStyle(product);
-                          return (
-                            <button
-                              key={product.id}
-                              type="button"
-                              onClick={() => handleProductPick(product)}
-                              className="group text-left cursor-pointer"
-                            >
-                              <div className="relative aspect-square rounded-2xl bg-slate-100 overflow-hidden">
-                                <ResilientImage
-                                  src={product.image}
-                                  alt={product.name}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                />
-                                {badge && (
-                                  <span
-                                    className={`absolute top-2 left-2 px-1.5 py-0.5 rounded text-[9px] font-extrabold ${badge.className}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs font-bold text-slate-900 group-hover:text-[#1D4ED8] line-clamp-1 mt-2">
-                                {product.name}
-                              </p>
-                              <p className="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">
-                                {formatFCFA(product.price)}
-                              </p>
-                            </button>
-                          );
-                        })}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+                        {relatedProducts.slice(0, 8).map((product) =>
+                          renderSearchProductCard(product, trimmed)
+                        )}
                       </div>
                     </section>
                   )}
@@ -1278,91 +1283,9 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5 mt-5">
-                        {filteredSubmittedProducts.map((product) => {
-                          const badge = getBadgeStyle(product);
-                          const wishlisted = wishlistIds.includes(product.id);
-                          return (
-                            <div key={product.id} className="group flex flex-col">
-                              <div
-                                onClick={() => handleProductPick(product)}
-                                className="relative aspect-square rounded-2xl bg-slate-100 overflow-hidden cursor-pointer"
-                              >
-                                <ResilientImage
-                                  src={product.image}
-                                  alt={product.name}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                />
-                                {badge && (
-                                  <span
-                                    className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold shadow-xs ${badge.className}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onToggleWishlist(product.id);
-                                  }}
-                                  aria-label="Save to wishlist"
-                                  className={`absolute top-2.5 right-2.5 w-7 h-7 rounded-full backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer ${
-                                    wishlisted
-                                      ? 'bg-rose-50 text-[#E11D48]'
-                                      : 'bg-white/85 text-slate-600 hover:text-[#E11D48]'
-                                  }`}
-                                >
-                                  <Heart className={`w-3.5 h-3.5 ${wishlisted ? 'fill-current' : ''}`} />
-                                </button>
-                              </div>
-
-                              <div className="pt-2.5 px-0.5 flex-1 flex flex-col justify-between gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleProductPick(product)}
-                                  className="text-left cursor-pointer"
-                                >
-                                  {!isUnbrandedBrand(product.brand) && (
-                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 truncate">
-                                      {product.brand}
-                                    </p>
-                                  )}
-                                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 leading-snug">
-                                    {product.name}
-                                  </h3>
-                                </button>
-
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <span className="font-display text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
-                                      {formatFCFA(product.price)}
-                                    </span>
-                                    {product.originalPrice && product.originalPrice > product.price && (
-                                      <span className="ml-1.5 text-[10px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
-                                        {formatFCFA(product.originalPrice)}
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {product.inStock && product.stockCount > 0 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => onAddToCart(product)}
-                                      aria-label={`Add ${product.name} to cart`}
-                                      className="w-8 h-8 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                                    >
-                                      <ShoppingCart className="w-3.5 h-3.5" />
-                                    </button>
-                                  ) : (
-                                    <span className="text-[10px] font-bold text-rose-600 shrink-0">
-                                      Sold Out
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
+                        {filteredSubmittedProducts.map((product) =>
+                          renderSearchProductCard(product, trimmed)
+                        )}
                       </div>
                     )}
                   </section>
@@ -1373,39 +1296,10 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                       <h2 className="font-display text-base font-extrabold text-slate-900 mb-3.5">
                         You May Also Like
                       </h2>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4">
-                        {relatedProducts.slice(0, 8).map((product) => {
-                          const badge = getBadgeStyle(product);
-                          return (
-                            <button
-                              key={product.id}
-                              type="button"
-                              onClick={() => handleProductPick(product)}
-                              className="group text-left cursor-pointer"
-                            >
-                              <div className="relative aspect-square rounded-2xl bg-slate-100 overflow-hidden">
-                                <ResilientImage
-                                  src={product.image}
-                                  alt={product.name}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                />
-                                {badge && (
-                                  <span
-                                    className={`absolute top-2 left-2 px-1.5 py-0.5 rounded text-[9px] font-extrabold ${badge.className}`}
-                                  >
-                                    {badge.label}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs font-bold text-slate-900 group-hover:text-[#1D4ED8] line-clamp-1 mt-2">
-                                {product.name}
-                              </p>
-                              <p className="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">
-                                {formatFCFA(product.price)}
-                              </p>
-                            </button>
-                          );
-                        })}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+                        {relatedProducts.slice(0, 8).map((product) =>
+                          renderSearchProductCard(product)
+                        )}
                       </div>
                     </section>
                   )}
