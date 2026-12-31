@@ -6137,11 +6137,14 @@ ${itemsXml}
 
   const GEMINI_MODEL_CANDIDATES = [
     cleanEnvVal(process.env.GEMINI_MODEL),
-    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
     'gemini-flash-lite-latest',
     'gemini-flash-latest',
-    'gemini-3-flash-preview',
+    'gemini-2.0-flash',
   ].filter(Boolean);
+
+  let cachedWorkingGeminiModel = '';
 
   type GeminiPartInput =
     | { text: string }
@@ -6149,11 +6152,21 @@ ${itemsXml}
 
   async function generateGeminiContent(
     geminiKey: string,
-    parts: GeminiPartInput[]
+    parts: GeminiPartInput[],
+    options?: { maxOutputTokens?: number; temperature?: number; timeoutMs?: number }
   ): Promise<{ text: string; model: string; lastError?: string }> {
     if (!geminiKey) return { text: '', model: '', lastError: 'Missing GEMINI_API_KEY' };
+    const orderedModels = cachedWorkingGeminiModel
+      ? [
+          cachedWorkingGeminiModel,
+          ...GEMINI_MODEL_CANDIDATES.filter((m) => m !== cachedWorkingGeminiModel),
+        ]
+      : GEMINI_MODEL_CANDIDATES;
+
     let lastError = '';
-    for (const model of GEMINI_MODEL_CANDIDATES) {
+    for (const model of orderedModels) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 12000);
       try {
         const resp = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -6162,11 +6175,12 @@ ${itemsXml}
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
             body: JSON.stringify({
               contents: [{ role: 'user', parts }],
               generationConfig: {
-                temperature: 0.35,
-                maxOutputTokens: 320,
+                temperature: options?.temperature ?? 0.35,
+                maxOutputTokens: options?.maxOutputTokens ?? 320,
               },
             }),
           }
@@ -6181,12 +6195,20 @@ ${itemsXml}
               ?.map((pt) => pt.text || '')
               .join('') || ''
           ).trim();
-          if (text) return { text, model };
+          if (text) {
+            cachedWorkingGeminiModel = model;
+            return { text, model };
+          }
         } else {
           lastError = `${model}: HTTP ${resp.status} ${data.error?.message || ''}`.slice(0, 180);
+          if (model === cachedWorkingGeminiModel && (resp.status === 404 || resp.status === 400)) {
+            cachedWorkingGeminiModel = '';
+          }
         }
       } catch (err) {
         lastError = `${model}: ${err instanceof Error ? err.message : 'fetch error'}`.slice(0, 180);
+      } finally {
+        clearTimeout(timer);
       }
     }
     return { text: '', model: '', lastError };
@@ -6344,57 +6366,90 @@ ${itemsXml}
         return;
       }
 
-      const snap = await buildLiveStorefrontSnapshot(req);
-      let extractedQuery = hint;
+      const sanitizeKeywords = (raw: string) =>
+        raw
+          .replace(/```(?:json)?/gi, '')
+          .replace(/["'`{}[\]]/g, ' ')
+          .replace(/\.[a-z0-9]{2,4}$/i, '')
+          .replace(/[_-]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 64);
+
+      const cleanHint = sanitizeKeywords(hint);
+      // Ignore meaningless camera filenames like IMG_20261231_143201 or Screenshot_2026
+      const usefulHint =
+        cleanHint && !/^(img|dsc|pxl|vid|photo|image|screenshot|whatsapp|media|capture)[\s\d]*$/i.test(cleanHint)
+          ? cleanHint
+          : '';
+
+      let primaryQuery = usefulHint;
+      let fallbackQuery = '';
       let usedAiVision = false;
+      let visionError = '';
       const geminiKey = cleanEnvVal(process.env.GEMINI_API_KEY);
 
       if (geminiKey) {
         try {
           const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/.exec(imageDataUrl);
           if (match) {
-            const aiResult = await generateGeminiContent(geminiKey, [
-              {
-                inlineData: { mimeType: match[1], data: match[2] },
-              },
-              {
-                text: 'Identify the brand, device model, or spare part code/serial visible in this image (such as iPhone model, Samsung battery code, laptop model, or screen flex label). Reply ONLY with 2-6 concise search keywords suitable for an electronics store search bar.',
-              },
-            ]);
-            const text = (aiResult.text || '').replace(/["\n]/g, ' ').slice(0, 80).trim();
-            if (text) {
-              extractedQuery = text;
+            const aiResult = await generateGeminiContent(
+              geminiKey,
+              [
+                {
+                  inlineData: { mimeType: match[1], data: match[2] },
+                },
+                {
+                  text:
+                    'You are a fast visual product recognizer for an electronics & phone spare-parts store (phones, screens, batteries, power banks, chargers, cables, headphones, earphones, speakers, keyboards, mice, RAM, SSD, TV mounts, watches, clippers, cases). ' +
+                    'Look at this image and return ONLY valid JSON with two short fields: ' +
+                    '{"primary":"<2-3 words: brand + product type or exact model, e.g. REGRSI Power Bank or iPhone 11 Screen or JBL Headphones>", "fallback":"<1-2 words: broad product type ONLY, e.g. Power Bank or Screen or Battery or Headphones or Earphones or Charger or Keyboard or RAM>"}. ' +
+                    'No markdown, no explanation.',
+                },
+              ],
+              { maxOutputTokens: 70, temperature: 0.1, timeoutMs: 9000 }
+            );
+            const rawText = (aiResult.text || '').trim();
+            if (rawText) {
               usedAiVision = true;
+              try {
+                const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                  const parsed = JSON.parse(jsonMatch[0]) as {
+                    primary?: string;
+                    fallback?: string;
+                  };
+                  if (typeof parsed.primary === 'string' && parsed.primary.trim()) {
+                    primaryQuery = sanitizeKeywords(parsed.primary);
+                  }
+                  if (typeof parsed.fallback === 'string' && parsed.fallback.trim()) {
+                    fallbackQuery = sanitizeKeywords(parsed.fallback);
+                  }
+                } else {
+                  primaryQuery = sanitizeKeywords(rawText);
+                }
+              } catch {
+                primaryQuery = sanitizeKeywords(rawText);
+              }
+            } else if (aiResult.lastError) {
+              visionError = aiResult.lastError;
             }
           }
-        } catch {
-          // Fall back to filename/hint matching cleanly
+        } catch (err) {
+          visionError = err instanceof Error ? err.message : 'Vision scan error';
         }
       }
 
-      if (!extractedQuery) {
-        extractedQuery = 'Phone Screen Battery';
+      if (!primaryQuery) {
+        primaryQuery = fallbackQuery || 'Charger';
       }
-
-      const cleanSearch = extractedQuery
-        .replace(/\.[a-z0-9]{2,4}$/i, '')
-        .replace(/[_-]+/g, ' ')
-        .trim();
-      const { matches } = matchCatalogProductsForAssistant(cleanSearch, snap.liveProducts);
 
       res.json({
         ok: true,
-        query: cleanSearch,
+        query: primaryQuery,
+        fallbackQuery: fallbackQuery && fallbackQuery.toLowerCase() !== primaryQuery.toLowerCase() ? fallbackQuery : undefined,
         usedAiVision,
-        matches: matches.map((p) => ({
-          id: p.id,
-          name: p.name,
-          brand: p.brand,
-          priceFormatted: p.priceFormatted,
-          inStock: p.inStock,
-          image: p.image,
-          url: p.url,
-        })),
+        ...(visionError && !usedAiVision ? { error: visionError } : {}),
       });
     } catch (err) {
       res.status(500).json({

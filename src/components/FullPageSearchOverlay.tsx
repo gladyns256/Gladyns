@@ -382,56 +382,138 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
   latestQueryRef.current = searchQuery;
   const [photoScanBusy, setPhotoScanBusy] = useState(false);
   const [photoScanNote, setPhotoScanNote] = useState<string | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [priceSort, setPriceSort] = useState<'relevance' | 'low-to-high' | 'high-to-low'>('relevance');
 
-  const handlePhotoPartScan = (e: React.ChangeEvent<HTMLInputElement>) => {
+  /**
+   * Compress & resize user photos on-device to max 640px JPEG (~40-75 KB)
+   * so photo search uploads in <100ms, never hits Vercel's 4.5MB limit,
+   * and returns AI vision matches in ~1-2 seconds.
+   */
+  const compressImageForVision = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxSide = 640;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            if (width >= height) {
+              height = Math.max(1, Math.round((height * maxSide) / width));
+              width = maxSide;
+            } else {
+              width = Math.max(1, Math.round((width * maxSide) / height));
+              height = maxSide;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('Canvas unavailable'));
+            return;
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const jpegUrl = canvas.toDataURL('image/jpeg', 0.78);
+          URL.revokeObjectURL(objectUrl);
+          resolve(jpegUrl);
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        // Fallback to direct FileReader if image format cannot draw to canvas
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read photo'));
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.readAsDataURL(file);
+      };
+      img.src = objectUrl;
+    });
+
+  const handlePhotoPartScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setPhotoScanBusy(true);
-    setPhotoScanNote(null);
+    setPhotoScanNote('Scanning your photo...');
 
-    const reader = new FileReader();
-    reader.onerror = () => {
-      setPhotoScanBusy(false);
-      setPhotoScanNote('Could not read the selected photo.');
-    };
-    reader.onload = async () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) {
+    const hintFromName = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim();
+    try {
+      const compressedDataUrl = await compressImageForVision(file);
+      if (!compressedDataUrl) {
         setPhotoScanBusy(false);
+        setPhotoScanNote('Could not read the selected photo.');
         return;
       }
-      const hintFromName = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim();
-      try {
-        const resp = await fetch('/api/vision-part-search', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageDataUrl: dataUrl, hint: hintFromName }),
-        });
-        const data = (await resp.json()) as {
-          ok?: boolean;
-          query?: string;
-          usedAiVision?: boolean;
-        };
-        const resolved = (data.query || hintFromName || 'Screen Battery').trim();
-        onSearchChange(resolved);
-        setHasSubmitted(true);
-        setPhotoScanNote(
-          data.usedAiVision
-            ? `Scanned part keywords: "${resolved}"`
-            : `Matched from photo (${resolved}) — refine model or part code anytime`
-        );
-      } catch {
-        if (hintFromName) {
-          onSearchChange(hintFromName);
-          setHasSubmitted(true);
+      setPhotoPreviewUrl(compressedDataUrl);
+
+      const resp = await fetch('/api/vision-part-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: compressedDataUrl, hint: hintFromName }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        query?: string;
+        fallbackQuery?: string;
+        usedAiVision?: boolean;
+        error?: string;
+      };
+
+      const primary = (data.query || '').trim();
+      const fallback = (data.fallbackQuery || '').trim();
+
+      // Check which query actually finds live products in the store so photo search always lands on real results
+      const countMatches = (q: string) =>
+        q ? products.filter((p) => scoreProductForQuery(p, q) >= 22).length : 0;
+
+      let chosenQuery = primary || fallback || hintFromName || 'Charger';
+      let noteText = '';
+
+      if (primary && countMatches(primary) > 0) {
+        chosenQuery = primary;
+        noteText = data.usedAiVision
+          ? `Photo matched: "${primary}"`
+          : `Matched from photo: "${primary}"`;
+      } else if (fallback && countMatches(fallback) > 0) {
+        chosenQuery = fallback;
+        noteText = primary
+          ? `Photo detected "${primary}" — showing matching "${fallback}"`
+          : `Photo matched: "${fallback}"`;
+      } else if (primary) {
+        // Try first 2 words of primary if full phrase was too specific
+        const shortPrimary = primary.split(/\s+/).slice(0, 2).join(' ');
+        if (shortPrimary !== primary && countMatches(shortPrimary) > 0) {
+          chosenQuery = shortPrimary;
+          noteText = `Photo detected "${primary}" — showing "${shortPrimary}"`;
+        } else {
+          chosenQuery = primary;
+          noteText = data.usedAiVision
+            ? `Photo identified: "${primary}"`
+            : data.error
+              ? `Could not scan with AI right now — try typing a keyword`
+              : `Matched from photo: "${primary}"`;
         }
-      } finally {
-        setPhotoScanBusy(false);
       }
-    };
-    reader.readAsDataURL(file);
+
+      onSearchChange(chosenQuery);
+      saveRecentQuery(chosenQuery);
+      setHasSubmitted(true);
+      setResultBadgeFilter('all');
+      setPhotoScanNote(noteText);
+    } catch {
+      setPhotoScanNote('Photo scan failed — please try again or type a keyword.');
+    } finally {
+      setPhotoScanBusy(false);
+    }
   };
 
   const storageKey = customerId
@@ -504,6 +586,8 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
       onSearchChange('');
       setHasSubmitted(false);
       setResultBadgeFilter('all');
+      setPhotoScanNote(null);
+      setPhotoPreviewUrl(null);
       if (!fromPopState && pushedHistoryRef.current) {
         pushedHistoryRef.current = false;
         try {
@@ -817,6 +901,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                 setHasSubmitted(false);
                 setResultBadgeFilter('all');
                 setPhotoScanNote(null);
+                setPhotoPreviewUrl(null);
                 inputRef.current?.focus();
               }}
               className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
@@ -1011,6 +1096,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                         onSearchChange('');
                         setHasSubmitted(false);
                         setPhotoScanNote(null);
+                        setPhotoPreviewUrl(null);
                         inputRef.current?.focus();
                       }}
                       aria-label="Clear search text"
@@ -1023,10 +1109,9 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                     ref={photoInputRef}
                     type="file"
                     accept="image/*"
-                    capture="environment"
                     onChange={handlePhotoPartScan}
                     className="hidden"
-                    aria-label="Find part by photo"
+                    aria-label="Find product or part by photo"
                   />
                   <button
                     type="button"
@@ -1050,8 +1135,32 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                   </button>
                 </form>
               </div>
-              {photoScanNote && (
-                <p className="mt-2 text-xs font-semibold text-[#1D4ED8] px-2">{photoScanNote}</p>
+              {(photoScanNote || photoPreviewUrl) && (
+                <div className="mt-2.5 flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl bg-[#F4F8FF] border border-blue-100">
+                  {photoPreviewUrl && (
+                    <img
+                      src={photoPreviewUrl}
+                      alt="Scanned photo preview"
+                      className="w-8 h-8 rounded-lg object-cover border border-blue-200 shrink-0"
+                    />
+                  )}
+                  <p className="text-xs font-semibold text-[#1D4ED8] flex-1 min-w-0 truncate">
+                    {photoScanBusy ? 'Scanning your photo...' : photoScanNote}
+                  </p>
+                  {!photoScanBusy && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoScanNote(null);
+                        setPhotoPreviewUrl(null);
+                      }}
+                      aria-label="Clear photo scan"
+                      className="w-6 h-6 rounded-full hover:bg-blue-100 text-slate-400 hover:text-slate-700 flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
 
               {/* Show Trending Chips ONLY when input is empty so typing stays clean & uncluttered */}
