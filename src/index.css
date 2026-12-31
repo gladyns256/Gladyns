@@ -33,6 +33,15 @@
   scrollbar-width: none;
 }
 
+/* Storefront Anti-Download / Anti-Drag Image Protection Shield */
+.gladyns-img-protected,
+body.storefront-img-shield img {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
 /* Official FCFA Receipt Print Styling */
 @media print {
   @page {

@@ -226,6 +226,36 @@ export default function App() {
   const [stockOverrides, setStockOverrides] = useState<Record<string, boolean>>(() =>
     loadStockOverrides()
   );
+
+  // Storefront-wide Anti-Download Image Shield (blocks desktop drag-and-drop, right-click Save As, mobile long-press)
+  useEffect(() => {
+    document.body.classList.add('storefront-img-shield');
+    const isProtectedTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      return (
+        target.tagName === 'IMG' ||
+        target.dataset.protectedImage === 'true' ||
+        Boolean(target.closest('[data-protected-image="true"]'))
+      );
+    };
+    const handleContextMenu = (e: MouseEvent) => {
+      if (isProtectedTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+    const handleDragStart = (e: DragEvent) => {
+      if (isProtectedTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('contextmenu', handleContextMenu, true);
+    document.addEventListener('dragstart', handleDragStart, true);
+    return () => {
+      document.body.classList.remove('storefront-img-shield');
+      document.removeEventListener('contextmenu', handleContextMenu, true);
+      document.removeEventListener('dragstart', handleDragStart, true);
+    };
+  }, []);
   const [stockQuantities, setStockQuantities] = useState<Record<string, number>>(() =>
     loadStockQuantities()
   );

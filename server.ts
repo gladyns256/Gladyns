@@ -4898,7 +4898,7 @@ function appendAdminLoginRecord(
     .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:14px}
     .pcard{display:flex;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;color:#0f172a;transition:transform .15s}
     .pcard:hover{transform:translateY(-2px);text-decoration:none;border-color:#93c5fd}
-    .pimg{width:100%;aspect-ratio:1/1;object-fit:cover;background:#f1f5f9;display:block}
+    .pimg{width:100%;aspect-ratio:1/1;object-fit:cover;background:#f1f5f9;display:block;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none;pointer-events:none}
     .pbody{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
     .pname{font-size:13px;font-weight:700;color:#0f172a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
     .pprice{font-size:14px;font-weight:800;color:#1d4ed8;margin-top:auto}
@@ -4969,8 +4969,18 @@ function appendAdminLoginRecord(
       .map((p) => {
         const cleanBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand) ? '' : p.brand;
         const label = formatCleanProductTitle(cleanBrand, p.name);
-        return `<a class="pcard" href="${escapeXml(p.url)}">
-          <img class="pimg" src="${escapeXml(p.image)}" alt="${escapeXml(label)}" loading="lazy" />
+        const wmTransform =
+          'l_text:Arial_64_bold:gladyns.store,co_white,o_32,e_shadow:45/fl_layer_apply,fl_relative,w_0.48,g_center,a_-22/l_text:Arial_36_bold:%20gladyns.store%20,co_white,o_78,b_rgb:0F172A88/fl_layer_apply,fl_relative,w_0.26,g_south_east,x_0.03,y_0.03';
+        const displayImg =
+          /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//i.test(p.image) &&
+          /\/gladyns\/products\/|\/gladyns\/catalog\/prod_/i.test(p.image) &&
+          !p.image.includes('l_text:')
+            ? p.image.includes('/image/upload/f_auto,q_auto/')
+              ? p.image.replace('/image/upload/f_auto,q_auto/', `/image/upload/f_auto,q_auto/${wmTransform}/`)
+              : p.image.replace('/image/upload/', `/image/upload/f_auto,q_auto/${wmTransform}/`)
+            : p.image;
+        return `<a class="pcard" href="${escapeXml(p.url)}" oncontextmenu="return false;" ondragstart="return false;">
+          <img class="pimg" src="${escapeXml(displayImg)}" alt="${escapeXml(label)}" loading="lazy" draggable="false" />
           <div class="pbody">
             <div class="pname">${escapeXml(label)}</div>
             <div class="pprice">${escapeXml(p.priceFormatted)}${

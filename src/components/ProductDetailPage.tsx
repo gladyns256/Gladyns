@@ -694,7 +694,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <div className="relative w-full aspect-square sm:aspect-auto sm:h-[460px] lg:h-[540px] overflow-hidden bg-white">
               {/* Smooth Horizontal Sliding Track */}
               <div
-                className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform"
+                onContextMenu={(e) => e.preventDefault()}
+                onDragStart={(e) => e.preventDefault()}
+                className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform select-none"
                 style={{ transform: `translateX(-${activeIndex * 100}%)` }}
               >
                 {sliderImages.map((imgSrc, idx) => {
@@ -1771,7 +1773,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               )}
 
               <div
-                className={`w-full h-full flex items-center justify-center transition-transform duration-300 ${
+                onContextMenu={(e) => e.preventDefault()}
+                onDragStart={(e) => e.preventDefault()}
+                className={`w-full h-full flex items-center justify-center transition-transform duration-300 select-none ${
                   lightboxZoomed ? 'cursor-zoom-out scale-[1.85]' : 'cursor-zoom-in scale-100'
                 }`}
               >
@@ -1780,7 +1784,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   src={sliderImages[lightboxIndex] || product.image}
                   alt={`${product.name} — view ${lightboxIndex + 1}`}
                   darkFallback
-                  className="w-full h-full max-w-[100vw] max-h-[84vh] object-contain select-none"
+                  className="w-full h-full max-w-[100vw] max-h-[84vh] object-contain select-none pointer-events-none"
                 />
               </div>
 

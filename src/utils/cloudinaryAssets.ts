@@ -38,6 +38,47 @@ function optimizeCloudinaryDeliveryUrl(url: string): string {
   return url.replace('/image/upload/', '/image/upload/f_auto,q_auto/');
 }
 
+const STOREFRONT_WATERMARK_TRANSFORM =
+  'l_text:Arial_64_bold:gladyns.store,co_white,o_32,e_shadow:45/fl_layer_apply,fl_relative,w_0.48,g_center,a_-22/l_text:Arial_36_bold:%20gladyns.store%20,co_white,o_78,b_rgb:0F172A88/fl_layer_apply,fl_relative,w_0.26,g_south_east,x_0.03,y_0.03';
+
+export function isAdminPortalRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location.hostname || '').toLowerCase();
+  const path = (window.location.pathname || '').toLowerCase();
+  return (
+    host === 'hq.gladyns.store' ||
+    path === '/admin' ||
+    path === '/admin.html' ||
+    path.startsWith('/admin/')
+  );
+}
+
+export function isProductCloudinaryImage(url: string): boolean {
+  if (!/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//i.test(url)) return false;
+  return /\/gladyns\/products\/|\/gladyns\/catalog\/prod_/i.test(url);
+}
+
+/**
+ * Dynamically adds a subtle, proportional "gladyns.store" watermark via Cloudinary
+ * on storefront product photos only (never modifies original files, never applied in
+ * Admin portal or Google Merchant Center feeds).
+ */
+export function applyStorefrontWatermark(url: string): string {
+  if (!url || isAdminPortalRuntime() || !isProductCloudinaryImage(url)) return url;
+  if (url.includes('l_text:') || url.includes('fl_layer_apply')) return url;
+  const optimized = optimizeCloudinaryDeliveryUrl(url);
+  if (optimized.includes('/image/upload/f_auto,q_auto/')) {
+    return optimized.replace(
+      '/image/upload/f_auto,q_auto/',
+      `/image/upload/f_auto,q_auto/${STOREFRONT_WATERMARK_TRANSFORM}/`
+    );
+  }
+  return optimized.replace(
+    '/image/upload/',
+    `/image/upload/f_auto,q_auto/${STOREFRONT_WATERMARK_TRANSFORM}/`
+  );
+}
+
 export function resolveCloudinaryAsset(src: string | undefined): string {
   if (!src) return '';
   const trimmed = src.trim();
