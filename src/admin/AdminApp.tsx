@@ -3744,6 +3744,9 @@ export const AdminApp: React.FC = () => {
               brands={managedBrands}
               categories={managedCategories}
               fcfaRate={siteSettings.fcfaRate}
+              siteSettings={siteSettings}
+              adminToken={adminSession?.token}
+              onShowToast={showToast}
               initialMode={productsInitialMode}
               initialProductName={productsInitialName}
               initialSearchQuery={productsInitialSearch}

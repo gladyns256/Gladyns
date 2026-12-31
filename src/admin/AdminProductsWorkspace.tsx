@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -16,8 +16,11 @@ import {
   Image as ImageIcon,
   Layers,
   Link2,
+  Loader2,
+  MessageCircle,
   Plus,
   Search,
+  Share2,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -34,8 +37,14 @@ import {
   CategorySlug,
   Product,
   ProductAllocation,
+  SiteSettings,
 } from '../types/marketplace';
 import { uploadImageFileToCloudinary, uploadToCloudinary } from '../utils/cloudinaryMedia';
+import {
+  getFacebookAutoPostStatus,
+  publishProductToFacebook,
+  shareProductWhatsAppStatus,
+} from '../utils/socialPublishing';
 import { ResilientImage } from '../components/ResilientImage';
 import { CustomSelect } from '../components/CustomSelect';
 import {
@@ -193,6 +202,9 @@ interface AdminProductsWorkspaceProps {
   brands: BrandInfo[];
   categories: CategoryInfo[];
   fcfaRate?: number;
+  siteSettings?: SiteSettings;
+  adminToken?: string;
+  onShowToast?: (message: string) => void;
   initialMode?: 'list' | 'create';
   initialProductName?: string;
   initialSearchQuery?: string;
@@ -252,6 +264,9 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   brands,
   categories,
   fcfaRate = 600,
+  siteSettings,
+  adminToken,
+  onShowToast,
   initialMode = 'list',
   initialProductName = '',
   initialSearchQuery = '',
@@ -273,6 +288,72 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
   // Directory Filter State
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+
+  // Facebook Auto-Post & WhatsApp Status Poster State
+  const [fbConfigured, setFbConfigured] = useState(false);
+  const [fbPageName, setFbPageName] = useState('Gladyns marketplace');
+  const [autoPostToFacebook, setAutoPostToFacebook] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('gladyns_admin_fb_autopost');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [postingFbId, setPostingFbId] = useState<string | null>(null);
+  const [sharingWaId, setSharingWaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!adminToken) return;
+    void getFacebookAutoPostStatus(adminToken).then((status) => {
+      if (!active) return;
+      setFbConfigured(status.configured);
+      if (status.pageName) setFbPageName(status.pageName);
+    });
+    return () => {
+      active = false;
+    };
+  }, [adminToken]);
+
+  const handleToggleAutoPostFb = (checked: boolean) => {
+    setAutoPostToFacebook(checked);
+    try {
+      localStorage.setItem('gladyns_admin_fb_autopost', String(checked));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleManualPostToFacebook = async (product: Product) => {
+    if (!adminToken) {
+      onShowToast?.('Please sign in to Admin to post to Facebook.');
+      return;
+    }
+    setPostingFbId(product.id);
+    const result = await publishProductToFacebook(product, siteSettings, adminToken);
+    setPostingFbId(null);
+    if (result.ok) {
+      const msg = `Posted "${product.name}" to Facebook Page (${result.pageName || fbPageName})!`;
+      setStatusBanner(msg);
+      onShowToast?.(msg);
+    } else {
+      const errMsg = `Facebook post failed: ${result.error || 'Unknown error'}`;
+      setStatusBanner(errMsg);
+      onShowToast?.(errMsg);
+    }
+  };
+
+  const handleShareWhatsAppStatusPoster = async (product: Product) => {
+    setSharingWaId(product.id);
+    try {
+      const result = await shareProductWhatsAppStatus(product, siteSettings);
+      setStatusBanner(result.message);
+      onShowToast?.(result.message);
+    } finally {
+      setSharingWaId(null);
+    }
+  };
   const [badgeFilter, setBadgeFilter] = useState<'all' | ProductAllocation>('all');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -1068,11 +1149,25 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       setStatusBanner(`Saved updates to "${builtProduct.name}" — live across Storefront!`);
     } else {
       onCreateProduct(builtProduct);
+      const shouldAutoPostFb = autoPostToFacebook && fbConfigured && Boolean(adminToken);
       setStatusBanner(
         `"${builtProduct.name}" published as ${selectedBadgeMeta.title} with ${builtProduct.gallery.length} ${
           builtProduct.gallery.length === 1 ? 'image' : 'images'
-        } — shoppers notified!`
+        }${shouldAutoPostFb ? ` · Auto-posting to Facebook (${fbPageName})...` : ' — shoppers notified!'}`
       );
+      if (shouldAutoPostFb) {
+        void publishProductToFacebook(builtProduct, siteSettings, adminToken).then((fbRes) => {
+          if (fbRes.ok) {
+            const okMsg = `Posted "${builtProduct.name}" automatically to Facebook (${fbRes.pageName || fbPageName})!`;
+            setStatusBanner(okMsg);
+            onShowToast?.(okMsg);
+          } else {
+            const failMsg = `Published to website, but Facebook post failed: ${fbRes.error || 'Check Facebook token'}`;
+            setStatusBanner(failMsg);
+            onShowToast?.(failMsg);
+          }
+        });
+      }
     }
 
     setMode('list');
@@ -1445,6 +1540,38 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                       >
                         <Edit3 className="w-3 h-3" />
                         <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleManualPostToFacebook(p)}
+                        disabled={postingFbId === p.id}
+                        title={
+                          fbConfigured
+                            ? `Post to Facebook Page (${fbPageName})`
+                            : 'Post to Facebook Page (configure FB_PAGE_ID & FB_PAGE_ACCESS_TOKEN in Vercel)'
+                        }
+                        aria-label={`Post ${p.name} to Facebook Page`}
+                        className="w-8 h-8 rounded-lg border border-blue-200 bg-blue-50/80 hover:bg-[#1877F2] hover:border-[#1877F2] text-[#1877F2] hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {postingFbId === p.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Share2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleShareWhatsAppStatusPoster(p)}
+                        disabled={sharingWaId === p.id}
+                        title="Generate 9:16 WhatsApp Status Poster & Share"
+                        aria-label={`Share ${p.name} to WhatsApp Status`}
+                        className="w-8 h-8 rounded-lg border border-emerald-200 bg-emerald-50/80 hover:bg-[#16A34A] hover:border-[#16A34A] text-[#16A34A] hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {sharingWaId === p.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        )}
                       </button>
                       <button
                         type="button"
@@ -2884,6 +3011,33 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
+          )}
+
+          {/* Facebook Page Auto-Post Toggle (Create Product) */}
+          {!editingProductId && (
+            <label className="flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-[#F4F8FF] px-4 py-3 cursor-pointer">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-[#1877F2] text-white flex items-center justify-center shrink-0">
+                  <Share2 className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-slate-900 truncate">
+                    Auto-post to Facebook Page ({fbPageName})
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {fbConfigured
+                      ? 'Connected & active — publishes photo, FCFA price & direct product link automatically.'
+                      : 'Add FB_PAGE_ID & FB_PAGE_ACCESS_TOKEN in Vercel Environment Variables to activate.'}
+                  </p>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoPostToFacebook}
+                onChange={(e) => handleToggleAutoPostFb(e.target.checked)}
+                className="w-4 h-4 accent-[#1877F2] rounded cursor-pointer shrink-0"
+              />
+            </label>
           )}
 
           {/* Submit CTA */}

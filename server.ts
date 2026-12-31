@@ -2936,6 +2936,195 @@ function appendAdminLoginRecord(
   });
 
   // ============================================================================
+  // FACEBOOK PAGE AUTO-POST (Meta Graph API — Admin-Authenticated Only)
+  // Uses server-side FB_PAGE_ID & FB_PAGE_ACCESS_TOKEN (never exposed to browser)
+  // ============================================================================
+  app.get('/api/admin/social/facebook/status', requireAdminAuth, (_req, res) => {
+    const pageId = (process.env.FB_PAGE_ID || '').trim();
+    const pageToken = (process.env.FB_PAGE_ACCESS_TOKEN || '').trim();
+    const pageName = (process.env.FB_PAGE_NAME || 'Gladyns marketplace').trim();
+    res.json({
+      ok: true,
+      configured: Boolean(pageId && pageToken),
+      pageId: pageId ? `${pageId.slice(0, 4)}…${pageId.slice(-4)}` : '',
+      pageName,
+    });
+  });
+
+  app.post('/api/admin/social/facebook/post', requireAdminAuth, async (req, res) => {
+    try {
+      const pageId = (process.env.FB_PAGE_ID || '').trim();
+      const pageToken = (process.env.FB_PAGE_ACCESS_TOKEN || '').trim();
+      const pageName = (process.env.FB_PAGE_NAME || 'Gladyns marketplace').trim();
+
+      if (!pageId || !pageToken) {
+        res.status(503).json({
+          ok: false,
+          error:
+            'Facebook Page auto-post is not configured yet (add FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN in Vercel Environment Variables).',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        productId?: string;
+        name?: string;
+        brand?: string;
+        priceFormatted?: string;
+        originalPriceFormatted?: string;
+        discountPercent?: number;
+        keySpec?: string;
+        shortDesc?: string;
+        imageUrl?: string;
+        productUrl?: string;
+        whatsappPhone?: string;
+        storeName?: string;
+        customCaption?: string;
+      };
+
+      const rawName = typeof body.name === 'string' ? body.name.trim() : '';
+      if (!rawName) {
+        res.status(400).json({ ok: false, error: 'Product name is required.' });
+        return;
+      }
+
+      const rawBrand = typeof body.brand === 'string' ? body.brand.trim() : '';
+      const cleanBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
+      const productTitle = formatCleanProductTitle(cleanBrand, rawName);
+      const storeName = (typeof body.storeName === 'string' && body.storeName.trim()) || 'Gladyns Marketplace';
+      const whatsappPhone = (typeof body.whatsappPhone === 'string' && body.whatsappPhone.trim()) || '+2250500619923';
+      const baseUrl = 'https://gladyns.store';
+      const productUrl =
+        typeof body.productUrl === 'string' && /^https?:\/\//i.test(body.productUrl.trim())
+          ? body.productUrl.trim()
+          : body.productId
+            ? `${baseUrl}/product/${encodeURIComponent(body.productId)}`
+            : baseUrl;
+
+      const priceStr = (typeof body.priceFormatted === 'string' ? body.priceFormatted.trim() : '') || '';
+      const origStr =
+        typeof body.originalPriceFormatted === 'string' ? body.originalPriceFormatted.trim() : '';
+      const discountPct =
+        typeof body.discountPercent === 'number' && body.discountPercent > 0
+          ? Math.round(body.discountPercent)
+          : 0;
+      const specLine = (typeof body.keySpec === 'string' ? body.keySpec.trim() : '') || '';
+      const descLine = (typeof body.shortDesc === 'string' ? body.shortDesc.trim() : '') || '';
+
+      const priceLine = priceStr
+        ? origStr && discountPct > 0
+          ? `💰 Prix : ${priceStr} (au lieu de ${origStr} · -${discountPct}% PROMO 🔥)`
+          : `💰 Prix : ${priceStr}`
+        : '';
+
+      const defaultCaption = [
+        discountPct > 0
+          ? `🔥 PROMO -${discountPct}% CHEZ ${storeName.toUpperCase()} — ABIDJAN !`
+          : `✨ NOUVEL ARRIVAGE CHEZ ${storeName.toUpperCase()} — ABIDJAN !`,
+        '',
+        `📌 ${productTitle}`,
+        ...(priceLine ? [priceLine] : []),
+        ...(specLine ? [`⚙️ ${specLine}`] : descLine ? [`📝 ${descLine.slice(0, 180)}`] : []),
+        '',
+        `✅ Produit neuf garanti · Livraison rapide le jour même à Abidjan`,
+        `💳 Paiement à la livraison, Wave, Orange Money & MTN MoMo`,
+        '',
+        `🛒 Commander directement en ligne : ${productUrl}`,
+        `📲 WhatsApp : ${whatsappPhone}`,
+        '',
+        `#GladynsMarketplace #Abidjan #CoteDIvoire #TechAbidjan${
+          cleanBrand ? ` #${cleanBrand.replace(/[^a-zA-Z0-9]/g, '')}` : ''
+        }`,
+      ].join('\n');
+
+      const caption =
+        typeof body.customCaption === 'string' && body.customCaption.trim()
+          ? body.customCaption.trim()
+          : defaultCaption;
+
+      const rawImage = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '';
+      const resolvedImage = rawImage ? resolveCloudinaryAsset(rawImage) : '';
+      const isPublicHttpImage = /^https?:\/\//i.test(resolvedImage);
+
+      let postId = '';
+      let photoId = '';
+
+      if (isPublicHttpImage) {
+        const photoParams = new URLSearchParams({
+          url: resolvedImage,
+          caption,
+          published: 'true',
+          access_token: pageToken,
+        });
+        const fbPhotoResp = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/photos`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: photoParams.toString(),
+          }
+        );
+        const fbPhotoData = (await fbPhotoResp.json().catch(() => ({}))) as {
+          id?: string;
+          post_id?: string;
+          error?: { message?: string };
+        };
+        if (fbPhotoResp.ok && (fbPhotoData.post_id || fbPhotoData.id)) {
+          photoId = fbPhotoData.id || '';
+          postId = fbPhotoData.post_id || fbPhotoData.id || '';
+        }
+      }
+
+      // Fallback to link feed post if image post didn't succeed
+      if (!postId) {
+        const feedParams = new URLSearchParams({
+          message: caption,
+          link: productUrl,
+          access_token: pageToken,
+        });
+        const fbFeedResp = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/feed`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: feedParams.toString(),
+          }
+        );
+        const fbFeedData = (await fbFeedResp.json().catch(() => ({}))) as {
+          id?: string;
+          error?: { message?: string };
+        };
+        if (!fbFeedResp.ok || !fbFeedData.id) {
+          res.status(502).json({
+            ok: false,
+            error:
+              fbFeedData.error?.message || `Facebook Graph API rejected the post (HTTP ${fbFeedResp.status}).`,
+          });
+          return;
+        }
+        postId = fbFeedData.id;
+      }
+
+      const postUrl = postId.includes('_')
+        ? `https://www.facebook.com/${postId.split('_')[0]}/posts/${postId.split('_')[1]}`
+        : `https://www.facebook.com/${pageId}`;
+
+      res.status(201).json({
+        ok: true,
+        pageName,
+        postId,
+        photoId,
+        postUrl,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to post product to Facebook.',
+      });
+    }
+  });
+
+  // ============================================================================
   // WEB PUSH NOTIFICATION SERVICE (VAPID + Supabase Cloud Subscription Store)
   // Powers background Service Worker push notifications on desktop, Android & iOS
   // across both localhost and Vercel using one shared Supabase-backed VAPID key.
