@@ -505,6 +505,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
       }
 
       onSearchChange(chosenQuery);
+      onSearchSubmit(chosenQuery);
       saveRecentQuery(chosenQuery);
       setHasSubmitted(true);
       setResultBadgeFilter('all');

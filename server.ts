@@ -6137,11 +6137,9 @@ ${itemsXml}
 
   const GEMINI_MODEL_CANDIDATES = [
     cleanEnvVal(process.env.GEMINI_MODEL),
-    'gemini-2.5-flash-lite',
-    'gemini-2.5-flash',
     'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
     'gemini-flash-latest',
-    'gemini-2.0-flash',
   ].filter(Boolean);
 
   let cachedWorkingGeminiModel = '';
@@ -6153,7 +6151,12 @@ ${itemsXml}
   async function generateGeminiContent(
     geminiKey: string,
     parts: GeminiPartInput[],
-    options?: { maxOutputTokens?: number; temperature?: number; timeoutMs?: number }
+    options?: {
+      maxOutputTokens?: number;
+      temperature?: number;
+      timeoutMs?: number;
+      minimalThinking?: boolean;
+    }
   ): Promise<{ text: string; model: string; lastError?: string }> {
     if (!geminiKey) return { text: '', model: '', lastError: 'Missing GEMINI_API_KEY' };
     const orderedModels = cachedWorkingGeminiModel
@@ -6168,6 +6171,13 @@ ${itemsXml}
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? 12000);
       try {
+        const generationConfig: Record<string, unknown> = {
+          temperature: options?.temperature ?? 0.35,
+          maxOutputTokens: options?.maxOutputTokens ?? 320,
+        };
+        if (options?.minimalThinking) {
+          generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
+        }
         const resp = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
             model
@@ -6178,10 +6188,7 @@ ${itemsXml}
             signal: controller.signal,
             body: JSON.stringify({
               contents: [{ role: 'user', parts }],
-              generationConfig: {
-                temperature: options?.temperature ?? 0.35,
-                maxOutputTokens: options?.maxOutputTokens ?? 320,
-              },
+              generationConfig,
             }),
           }
         );
@@ -6356,7 +6363,7 @@ ${itemsXml}
     }
   });
 
-  app.post('/api/vision-part-search', async (req, res) => {
+  app.post('/api/vision-part-search', mediaJsonParser, async (req, res) => {
     try {
       const body = (req.body || {}) as { imageDataUrl?: string; hint?: string };
       const imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl.trim() : '';
@@ -6407,7 +6414,7 @@ ${itemsXml}
                     'No markdown, no explanation.',
                 },
               ],
-              { maxOutputTokens: 70, temperature: 0.1, timeoutMs: 9000 }
+              { maxOutputTokens: 256, temperature: 0.1, timeoutMs: 9000, minimalThinking: true }
             );
             const rawText = (aiResult.text || '').trim();
             if (rawText) {
