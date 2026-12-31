@@ -222,6 +222,13 @@ interface AdminProductsWorkspaceProps {
   onQuickAddSubCategory?: (draft: ProductFormDraft, categorySlug: CategorySlug) => void;
 }
 
+/** Official Facebook "f" icon glyph for 1-tap Page publishing */
+const FacebookGlyph: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+    <path d="M13.5 21v-8.2h2.76l.41-3.2H13.5V7.56c0-.93.26-1.56 1.59-1.56h1.7V3.14A22.8 22.8 0 0 0 14.31 3c-2.46 0-4.14 1.5-4.14 4.26v2.34H7.4v3.2h2.77V21h3.33Z" />
+  </svg>
+);
+
 /** Crisp SVG Visual Barcode Preview generated deterministically from any barcode string */
 const BarcodeVisual: React.FC<{ code: string }> = ({ code }) => {
   const digits = code.replace(/[^0-9A-Za-z]/g, '') || '8901000000000';
@@ -301,7 +308,27 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     }
   });
   const [postingFbId, setPostingFbId] = useState<string | null>(null);
+  const [postedFbIds, setPostedFbIds] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem('gladyns_admin_fb_posted_ids');
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [sharingWaId, setSharingWaId] = useState<string | null>(null);
+
+  const markProductPostedToFb = (productId: string) => {
+    setPostedFbIds((prev) => {
+      const next = { ...prev, [productId]: Date.now() };
+      try {
+        localStorage.setItem('gladyns_admin_fb_posted_ids', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -334,6 +361,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     const result = await publishProductToFacebook(product, siteSettings, adminToken);
     setPostingFbId(null);
     if (result.ok) {
+      markProductPostedToFb(product.id);
       const msg = `Posted "${product.name}" to Facebook Page (${result.pageName || fbPageName})!`;
       setStatusBanner(msg);
       onShowToast?.(msg);
@@ -1158,6 +1186,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       if (shouldAutoPostFb) {
         void publishProductToFacebook(builtProduct, siteSettings, adminToken).then((fbRes) => {
           if (fbRes.ok) {
+            markProductPostedToFb(builtProduct.id);
             const okMsg = `Posted "${builtProduct.name}" automatically to Facebook (${fbRes.pageName || fbPageName})!`;
             setStatusBanner(okMsg);
             onShowToast?.(okMsg);
@@ -1546,17 +1575,31 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                         onClick={() => void handleManualPostToFacebook(p)}
                         disabled={postingFbId === p.id}
                         title={
-                          fbConfigured
-                            ? `Post to Facebook Page (${fbPageName})`
-                            : 'Post to Facebook Page (configure FB_PAGE_ID & FB_PAGE_ACCESS_TOKEN in Vercel)'
+                          postedFbIds[p.id]
+                            ? `Already posted to Facebook (${fbPageName}) — tap to post again`
+                            : fbConfigured
+                              ? `1-tap post directly to Facebook Page (${fbPageName})`
+                              : 'Post to Facebook Page (add FB_PAGE_ID & FB_PAGE_ACCESS_TOKEN in Vercel)'
                         }
                         aria-label={`Post ${p.name} to Facebook Page`}
-                        className="w-8 h-8 rounded-lg border border-blue-200 bg-blue-50/80 hover:bg-[#1877F2] hover:border-[#1877F2] text-[#1877F2] hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                        className={`inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                          postedFbIds[p.id]
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-[#1877F2] hover:border-[#1877F2] hover:text-white'
+                            : 'border-[#1877F2]/30 bg-[#1877F2] hover:bg-[#145DBF] text-white shadow-xs'
+                        }`}
                       >
                         {postingFbId === p.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : postedFbIds[p.id] ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            <FacebookGlyph className="w-3 h-3" />
+                          </>
                         ) : (
-                          <Share2 className="w-3.5 h-3.5" />
+                          <>
+                            <FacebookGlyph className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Post</span>
+                          </>
                         )}
                       </button>
                       <button
@@ -1654,10 +1697,29 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
           <span>Back to Products Catalog</span>
         </button>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-xs font-bold text-slate-500">
             {editingProductId ? 'Editing Existing Product' : 'Creating New Storefront Product'}
           </span>
+          {editingProductId && (() => {
+            const currentEditingProduct = allProducts.find((item) => item.id === editingProductId);
+            if (!currentEditingProduct) return null;
+            return (
+              <button
+                type="button"
+                onClick={() => void handleManualPostToFacebook(currentEditingProduct)}
+                disabled={postingFbId === editingProductId}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#1877F2] hover:bg-[#145DBF] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+              >
+                {postingFbId === editingProductId ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FacebookGlyph className="w-3.5 h-3.5" />
+                )}
+                <span>{postedFbIds[editingProductId] ? 'Repost to Facebook' : 'Post to Facebook'}</span>
+              </button>
+            );
+          })()}
           {editingProductId && (
             confirmDeleteId === editingProductId ? (
               <div className="inline-flex items-center gap-1">
@@ -3018,7 +3080,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             <label className="flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-[#F4F8FF] px-4 py-3 cursor-pointer">
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-9 h-9 rounded-xl bg-[#1877F2] text-white flex items-center justify-center shrink-0">
-                  <Share2 className="w-4 h-4" />
+                  <FacebookGlyph className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs font-extrabold text-slate-900 truncate">
