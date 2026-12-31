@@ -10,7 +10,9 @@ import {
   Heart,
   Layers,
   Loader2,
+  MessageCircle,
   PackageX,
+  RotateCcw,
   Search,
   ShoppingCart,
   Sparkles,
@@ -22,7 +24,7 @@ import {
 import { BRANDS, CATEGORIES } from '../data/marketplace';
 import { BrandInfo, BrandName, CategoryInfo, CategorySlug, Product } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
-import { formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
+import { buildWhatsAppUrl, formatFCFA, isUnbrandedBrand, loadSiteSettings } from '../utils/marketplaceStorage';
 
 interface FullPageSearchOverlayProps {
   isOpen: boolean;
@@ -739,6 +741,128 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
     return match ? match.image : null;
   };
 
+  const noMatchWhatsappHref = useMemo(() => {
+    const phone = loadSiteSettings().whatsappPhone;
+    const msg = trimmed
+      ? `Bonjour Gladyns 👋, je cherche « ${trimmed} » sur gladyns.store. L'avez-vous en stock ?`
+      : `Bonjour Gladyns 👋, j'ai besoin d'aide pour trouver un produit sur gladyns.store.`;
+    return buildWhatsAppUrl(phone, msg);
+  }, [trimmed]);
+
+  const renderNoMatchExperience = () => (
+    <div className="space-y-7">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#F4F8FF] via-white to-[#EEF4FF] border border-blue-100/90 px-5 py-8 sm:px-8 sm:py-10 text-center shadow-[0_20px_50px_-32px_rgba(29,78,216,0.35)]">
+        {/* Soft Ambient Accent Orbs */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-14 -right-14 w-44 h-44 rounded-full bg-blue-400/12 blur-2xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-16 -left-14 w-44 h-44 rounded-full bg-indigo-400/10 blur-2xl"
+        />
+
+        <div className="relative z-10 max-w-lg mx-auto flex flex-col items-center">
+          {/* Floating Icon Badge */}
+          <div className="relative mb-4">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1D4ED8] to-[#2563EB] text-white flex items-center justify-center shadow-[0_14px_30px_-8px_rgba(29,78,216,0.55)] ring-4 ring-blue-100/80">
+              <Search className="w-7 h-7 stroke-[2.2]" />
+            </div>
+            <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow-sm ring-2 ring-white">
+              <Sparkles className="w-3.5 h-3.5" />
+            </span>
+          </div>
+
+          <h2 className="font-display text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            No match for <span className="text-[#1D4ED8]">&ldquo;{trimmed}&rdquo;</span>
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed max-w-md">
+            We couldn&apos;t find that exact item right now. Try a shorter name, scan the part with
+            your camera, or ask us directly on WhatsApp.
+          </p>
+
+          {/* Primary Action Pills */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              disabled={photoScanBusy}
+              onClick={() => photoInputRef.current?.click()}
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold shadow-[0_10px_22px_-8px_rgba(29,78,216,0.6)] transition-all cursor-pointer disabled:opacity-50"
+            >
+              {photoScanBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Camera className="w-3.5 h-3.5" />
+              )}
+              <span>Scan Part by Photo</span>
+            </button>
+
+            <a
+              href={noMatchWhatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold shadow-[0_10px_22px_-10px_rgba(37,211,102,0.7)] transition-all"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Request on WhatsApp</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                onSearchChange('');
+                setHasSubmitted(false);
+                setResultBadgeFilter('all');
+                setPhotoScanNote(null);
+                inputRef.current?.focus();
+              }}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Clear Search</span>
+            </button>
+          </div>
+
+          {/* One-Tap Popular Queries */}
+          <div className="mt-6 pt-5 border-t border-blue-100/80 w-full">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+              Popular searches
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {TRENDING_QUERIES.slice(0, 7).map((chip) => (
+                <button
+                  key={`nomatch-${chip}`}
+                  type="button"
+                  onClick={() => handleQuickQuery(chip)}
+                  className="px-3 py-1.5 rounded-full bg-white hover:bg-[#1D4ED8] border border-slate-200/90 hover:border-[#1D4ED8] text-xs font-semibold text-slate-700 hover:text-white transition-colors cursor-pointer shadow-2xs"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Keep the page alive with Popular Picks whenever there are zero related matches */}
+      {relatedProducts.length === 0 && defaultSuggestedProducts.length > 0 && (
+        <section>
+          <div className="flex items-baseline justify-between gap-3 mb-3.5">
+            <h3 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+              Popular Right Now
+            </h3>
+            <span className="text-xs font-medium text-slate-400">Top picks in stock</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {defaultSuggestedProducts.slice(0, 8).map((product) =>
+              renderSearchProductCard(product)
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+
   // Unified clean storefront product card used across Popular Picks, Live Typing, Submitted Results & Related Picks
   const renderSearchProductCard = (product: Product, highlightQuery?: string) => {
     const badge = getBadgeStyle(product);
@@ -1182,14 +1306,7 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                       )}
                     </section>
                   ) : (
-                    <div className="rounded-2xl bg-slate-50 border border-slate-100 px-5 py-6 text-center">
-                      <p className="text-sm font-bold text-slate-900">
-                        No exact match for &ldquo;{trimmed}&rdquo;
-                      </p>
-                      <p className="text-xs text-slate-500 mt-1">
-                        Try a shorter model name (e.g. iPhone 11, Samsung A13) or tap the camera icon to scan your part.
-                      </p>
-                    </div>
+                    renderNoMatchExperience()
                   )}
 
                   {/* Show compact Related Picks ONLY when there are fewer than 4 direct matches */}
@@ -1269,18 +1386,22 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                     </div>
 
                     {filteredSubmittedProducts.length === 0 ? (
-                      <div className="bg-slate-50 rounded-2xl p-8 text-center mt-5">
-                        <p className="font-display text-sm font-bold text-slate-900">
-                          No items under this filter
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setResultBadgeFilter('all')}
-                          className="mt-3 px-4 h-9 rounded-full bg-[#1D4ED8] text-white text-xs font-bold cursor-pointer"
-                        >
-                          Show All Results
-                        </button>
-                      </div>
+                      directMatches.length === 0 && relatedProducts.length === 0 ? (
+                        <div className="mt-5">{renderNoMatchExperience()}</div>
+                      ) : (
+                        <div className="bg-[#F4F8FF] border border-blue-100 rounded-3xl p-8 text-center mt-5">
+                          <p className="font-display text-sm font-bold text-slate-900">
+                            No items under this filter
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setResultBadgeFilter('all')}
+                            className="mt-3 px-4 h-9 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            Show All Results
+                          </button>
+                        </div>
+                      )
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5 mt-5">
                         {filteredSubmittedProducts.map((product) =>
