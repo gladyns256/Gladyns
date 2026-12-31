@@ -11,6 +11,8 @@ interface AiAssistantWidgetProps {
   storeName: string;
   whatsappPhone: string;
   fcfaRate?: number;
+  hidden?: boolean;
+  elevateOnMobile?: boolean;
   onOpenProduct: (product: Product) => void;
 }
 
@@ -60,6 +62,8 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
   storeName,
   whatsappPhone,
   fcfaRate = 600,
+  hidden = false,
+  elevateOnMobile = false,
   onOpenProduct,
 }) => {
   const { lang } = useLanguage();
@@ -192,17 +196,19 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
     }
   };
 
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || (hidden && !open)) return null;
 
   return createPortal(
     <div className="no-print">
-      {/* Compact Floating AI Specialist Pill (Bottom-right, clear of mobile tab dock & left WhatsApp button) */}
+      {/* Compact Floating AI Specialist Pill (Bottom-right, clear of mobile tab dock, product buy bar & back-to-top) */}
       {!open && (
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open Gladyns AI Shopping Assistant"
-          className="fixed right-3.5 md:right-6 bottom-[76px] md:bottom-6 z-40 h-11 sm:h-12 px-3.5 sm:px-4 rounded-full bg-gradient-to-r from-[#0B1F4D] to-[#1D4ED8] hover:from-[#1E3A8A] hover:to-[#2563EB] text-white shadow-[0_14px_30px_-8px_rgba(29,78,216,0.6)] ring-2 ring-white/85 inline-flex items-center gap-2 transition-all hover:-translate-y-0.5 cursor-pointer"
+          className={`fixed right-3.5 md:right-6 z-40 h-11 sm:h-12 px-3.5 sm:px-4 rounded-full bg-gradient-to-r from-[#0B1F4D] to-[#1D4ED8] hover:from-[#1E3A8A] hover:to-[#2563EB] text-white shadow-[0_14px_30px_-8px_rgba(29,78,216,0.6)] ring-2 ring-white/85 inline-flex items-center gap-2 transition-all hover:-translate-y-0.5 cursor-pointer ${
+            elevateOnMobile ? 'bottom-24 md:bottom-6' : 'bottom-20 md:bottom-6'
+          }`}
         >
           <Sparkles className="w-4 h-4 text-blue-200 shrink-0" />
           <span className="font-display text-xs font-extrabold whitespace-nowrap">

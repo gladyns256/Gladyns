@@ -774,7 +774,10 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
           </div>
 
           <h2 className="font-display text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-            No match for <span className="text-[#1D4ED8]">&ldquo;{trimmed}&rdquo;</span>
+            No match for{' '}
+            <span data-no-translate="true" className="text-[#1D4ED8]">
+              &ldquo;{trimmed}&rdquo;
+            </span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed max-w-md">
             We couldn&apos;t find that exact item right now. Try a shorter name, scan the part with
@@ -910,22 +913,28 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
             className="text-left cursor-pointer"
           >
             {!isUnbrandedBrand(product.brand) && (
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+              <p
+                data-no-translate="true"
+                className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 truncate"
+              >
                 {highlightQuery ? renderHighlightedText(product.brand, highlightQuery) : product.brand}
               </p>
             )}
-            <h3 className="text-[13px] sm:text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 leading-snug mt-0.5">
+            <h3
+              data-no-translate="true"
+              className="text-[13px] sm:text-sm font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 leading-snug mt-0.5"
+            >
               {highlightQuery ? renderHighlightedText(product.name, highlightQuery) : product.name}
             </h3>
           </button>
 
           <div className="flex items-center justify-between gap-2 pt-0.5">
-            <div className="min-w-0">
-              <span className="font-display text-[13px] sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
+            <div className="min-w-0 flex flex-col">
+              <span className="font-display text-[13px] sm:text-[15px] font-extrabold text-slate-900 tabular-nums whitespace-nowrap">
                 {formatFCFA(product.price)}
               </span>
               {product.originalPrice && product.originalPrice > product.price && (
-                <span className="ml-1.5 text-[10.5px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
+                <span className="text-[10.5px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums whitespace-nowrap leading-tight">
                   {formatFCFA(product.originalPrice)}
                 </span>
               )}
@@ -1247,7 +1256,9 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                         <p className="text-xs font-bold text-slate-500">
                           {directMatches.length} {directMatches.length === 1 ? 'result' : 'results'} for{' '}
-                          <span className="text-slate-900">&ldquo;{trimmed}&rdquo;</span>
+                          <span data-no-translate="true" className="text-slate-900">
+                            &ldquo;{trimmed}&rdquo;
+                          </span>
                         </p>
                         <div className="flex items-center gap-1.5">
                           <div className="inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2.5 h-8 text-slate-600">
@@ -1331,7 +1342,10 @@ export const FullPageSearchOverlay: React.FC<FullPageSearchOverlayProps> = ({
                   <section>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                       <div>
-                        <h1 className="font-display text-lg sm:text-2xl font-extrabold text-slate-900">
+                        <h1
+                          data-no-translate="true"
+                          className="font-display text-lg sm:text-2xl font-extrabold text-slate-900"
+                        >
                           &ldquo;{trimmed}&rdquo;
                         </h1>
                         <p className="text-xs text-slate-500 mt-0.5">

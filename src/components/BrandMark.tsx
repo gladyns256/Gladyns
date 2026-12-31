@@ -229,11 +229,12 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ brand, logo, className = '
       const badgeColor = BRAND_FALLBACK_COLORS[lower] || '#1D4ED8';
       return (
         <span
-          className={`font-display font-extrabold tracking-tight inline-flex items-center gap-1.5 ${className}`}
+          data-no-translate="true"
+          className={`font-display font-extrabold tracking-tight inline-flex items-center gap-1.5 max-w-full min-w-0 ${className}`}
         >
           <span
             style={{ backgroundColor: badgeColor }}
-            className="w-6 h-6 rounded-lg text-white flex items-center justify-center text-[10px] font-black leading-none shrink-0"
+            className="w-5 h-5 rounded-md text-white flex items-center justify-center text-[9px] font-black leading-none shrink-0"
           >
             {initials || 'BR'}
           </span>

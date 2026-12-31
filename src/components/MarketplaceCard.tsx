@@ -74,7 +74,7 @@ export const HotDealCard: React.FC<CardBaseProps> = ({
           </h3>
         </button>
 
-        <div className="mt-1.5 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 mb-3">
+        <div className="mt-1.5 min-h-[26px] flex items-baseline flex-wrap gap-x-2 gap-y-0.5 mb-3">
           <span className="text-[15px] font-extrabold text-[#1D4ED8] tabular-nums">
             {formatFCFA(product.price)}
           </span>
@@ -222,7 +222,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
           }
         : undefined
     }
-    className={`group flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 ${
+    className={`h-full group flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 ${
       brandTheme ? 'rounded-2xl sm:rounded-3xl p-2.5 sm:p-3 text-white overflow-hidden' : ''
     }`}
   >
@@ -299,7 +299,7 @@ export const CatalogProductCard: React.FC<CardBaseProps> = ({
           </h3>
         </button>
 
-        <div className="mt-1.5 flex items-baseline flex-wrap gap-x-2 gap-y-0.5 mb-3">
+        <div className="mt-1.5 min-h-[26px] flex items-baseline flex-wrap gap-x-2 gap-y-0.5 mb-3">
           <span
             style={brandTheme ? { color: brandTheme.accentHex } : undefined}
             className={`text-[15px] font-extrabold tabular-nums ${

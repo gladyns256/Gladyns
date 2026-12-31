@@ -308,12 +308,14 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
 
   const slideCategories: { slug: 'all' | CategorySlug; name: string; count: number; image?: string }[] = [
     { slug: 'all', name: 'All Categories', count: catalogProducts.length },
-    ...liveCategories.map((cat) => ({
-      slug: cat.slug,
-      name: cat.name,
-      count: categoryCounts[cat.slug] ?? 0,
-      image: cat.image,
-    })),
+    ...liveCategories
+      .filter((cat) => (categoryCounts[cat.slug] ?? 0) > 0 || selectedCategory === cat.slug)
+      .map((cat) => ({
+        slug: cat.slug,
+        name: cat.name,
+        count: categoryCounts[cat.slug] ?? 0,
+        image: cat.image,
+      })),
   ];
 
   const activeCategoryInfo =
@@ -441,8 +443,8 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
           intervalMs={4600}
           scrimClassName={
             isBlackFriday
-              ? 'bg-gradient-to-r from-[#050507]/90 via-[#09090B]/65 to-transparent'
-              : 'bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent'
+              ? 'bg-gradient-to-r from-[#050507]/92 via-[#09090B]/75 to-[#09090B]/40'
+              : 'bg-gradient-to-r from-[#0B1F4D]/88 via-[#0B1F4D]/72 to-[#0B1F4D]/45'
           }
         />
 
@@ -996,7 +998,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
 
         {/* A–Z Letter Quick Jump Bar (All-Categories Directory mode only) */}
         {sortBy === 'alpha' && !isFocusedCategory && activeLettersList.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto pt-1 no-scrollbar">
             <button
               type="button"
               onClick={() => jumpToCategoryLetter(null)}
@@ -1115,7 +1117,11 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
                             {products.length} {products.length === 1 ? 'item' : 'items'}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500 truncate mt-0.5">{category.subtitle}</p>
+                        {category.subtitle &&
+                          category.subtitle.trim().length >= 6 &&
+                          !/^(hey|test|todo|none|n\/a)$/i.test(category.subtitle.trim()) && (
+                            <p className="text-xs text-slate-500 truncate mt-0.5">{category.subtitle}</p>
+                          )}
                       </div>
                     </div>
 
@@ -1295,8 +1301,11 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
   const brandSliderRef = useRef<HTMLDivElement>(null);
 
   const alphaBrands = useMemo(
-    () => [...liveBrands].sort((a, b) => a.name.localeCompare(b.name)),
-    [liveBrands]
+    () =>
+      [...liveBrands]
+        .filter((b) => catalogProducts.some((p) => p.brand === b.name))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [liveBrands, catalogProducts]
   );
 
   // Build A–Z letter groups where each letter contains its matching Brands and each Brand lists its products
@@ -1370,7 +1379,7 @@ export const BrandsDirectoryPage: React.FC<BrandsDirectoryProps> = ({
           images={brandsHeroImages}
           transitionStyle="zoom-blur-in"
           intervalMs={5000}
-          scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"
+          scrimClassName="bg-gradient-to-r from-[#0B1F4D]/88 via-[#0B1F4D]/72 to-[#0B1F4D]/45"
         />
         <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-6 py-10 sm:py-13">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-2">

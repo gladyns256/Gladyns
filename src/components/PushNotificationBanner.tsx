@@ -405,7 +405,7 @@ export const PushOptInPrompt: React.FC<PushOptInPromptProps> = ({
     <div
       role="dialog"
       aria-label="Enable background device notifications"
-      className="fixed left-3 right-3 sm:left-5 sm:right-auto sm:w-[360px] bottom-[84px] md:bottom-5 z-40 rounded-2xl bg-white/97 backdrop-blur-xl p-4 shadow-[0_22px_50px_-14px_rgba(11,31,77,0.34)] ring-1 ring-blue-200/80 animate-in fade-in"
+      className="fixed left-3 right-3 sm:left-5 sm:right-auto sm:w-[360px] bottom-[140px] md:bottom-[86px] z-[45] rounded-2xl bg-white/97 backdrop-blur-xl p-4 shadow-[0_22px_50px_-14px_rgba(11,31,77,0.34)] ring-1 ring-blue-200/80 animate-in fade-in"
     >
       <div className="flex items-start gap-3">
         <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#1D4ED8] to-[#0B1F4D] text-white flex items-center justify-center shrink-0 shadow-sm">

@@ -970,7 +970,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
 
               {/* Elevated Pill-Shaped Visual Search Trigger (Homepage Only) */}
               {isHomePage && (
-                <div className="flex-1 min-w-0 max-w-2xl relative">
+                <div className="flex-1 min-w-[180px] xl:min-w-[210px] max-w-lg relative">
                   <div
                     role="button"
                     tabIndex={0}
@@ -1024,7 +1024,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                       </button>
                     )}
                     <span
-                      className={`inline-flex items-center gap-1.5 h-7 xl:h-8 px-3 xl:px-4 rounded-full text-xs font-bold transition-colors whitespace-nowrap shrink-0 ml-1.5 ${
+                      className={`hidden 2xl:inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap shrink-0 ml-1.5 ${
                         isBlackFriday
                           ? 'bg-[#FACC15] group-hover:bg-[#FDE047] text-black'
                           : 'bg-[#1D4ED8] group-hover:bg-[#1E40AF] text-white'
@@ -1180,7 +1180,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                   variant="storefront"
                   layout="compact"
                   darkSurface={isBlackFriday}
-                  className="hidden lg:inline-flex"
+                  className="hidden 2xl:inline-flex"
                 />
                 {/* Compact Search Icon Button (Non-Homepage Pages Only) */}
                 {!isHomePage && (
@@ -2525,10 +2525,10 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
             whileHover={{ y: -2, scale: 1.06 }}
             whileTap={{ scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            className={`fixed right-3.5 md:right-6 z-40 w-11 h-11 rounded-full bg-gradient-to-tr from-[#1D4ED8] via-[#2563EB] to-[#60A5FA] text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.65)] ring-1 ring-white/25 flex items-center justify-center cursor-pointer transition-[bottom] duration-300 no-print ${
+            className={`fixed right-3.5 md:right-6 z-40 w-10 h-10 md:w-11 md:h-11 rounded-full bg-gradient-to-tr from-[#1D4ED8] via-[#2563EB] to-[#60A5FA] text-white shadow-[0_12px_28px_-6px_rgba(29,78,216,0.65)] ring-1 ring-white/25 flex items-center justify-center cursor-pointer transition-[bottom] duration-300 no-print ${
               isDownHeaderVisible
-                ? 'bottom-[74px] md:bottom-6'
-                : 'bottom-5 md:bottom-6'
+                ? 'bottom-[calc(132px+env(safe-area-inset-bottom))] md:bottom-[84px]'
+                : 'bottom-[74px] md:bottom-[84px]'
             }`}
           >
             <ArrowUp className="w-5 h-5 stroke-[2.4]" />

@@ -461,11 +461,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
     `Hello ${whatsappStoreName}! I'm browsing your online store and would like some assistance.`
   );
   const catalogProducts = products ?? PRODUCTS;
-  const liveBrands = brands ?? BRANDS;
-  const liveCategories = categories ?? CATEGORIES;
   const availableProducts = useMemo(
     () => catalogProducts.filter((p) => p.inStock && p.stockCount > 0),
     [catalogProducts]
+  );
+  const liveBrands = useMemo(
+    () => (brands ?? BRANDS).filter((b) => availableProducts.some((p) => p.brand === b.name)),
+    [brands, availableProducts]
+  );
+  const liveCategories = useMemo(
+    () => (categories ?? CATEGORIES).filter((c) => availableProducts.some((p) => p.category === c.slug)),
+    [categories, availableProducts]
   );
   const homeCategories = useMemo(
     () => liveCategories.slice(0, Math.max(HOME_CATEGORIES_LIMIT, liveCategories.length)),
@@ -526,9 +532,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             const fallbackCfg = HERO_SLIDE_CONFIGS[idx % HERO_SLIDE_CONFIGS.length];
             const kickerLabel =
               prod.allocation === 'hot_deal'
-                ? prod.discountPercent
-                  ? `Hot Deal · -${prod.discountPercent}%`
-                  : 'Hot Deal'
+                ? 'Hot Deal'
                 : prod.allocation === 'new_arrival'
                   ? 'New Arrival'
                   : prod.allocation === 'featured'
@@ -813,24 +817,10 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
     return base;
   }, [availableProducts, masterCategory, masterSubCategory, masterSort]);
 
-  // Automatic infinite scroll: reveal 8 more products smoothly as shopper scrolls down until catalog ends
-  useEffect(() => {
-    if (visibleCount >= masterCatalog.length) return;
-    const sentinel = loadMoreSentinelRef.current;
-    if (!sentinel) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((prev) => Math.min(masterCatalog.length, prev + 8));
-        }
-      },
-      { rootMargin: '420px 0px', threshold: 0.01 }
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [visibleCount, masterCatalog.length]);
+  // Keep initial catalog fast and footer easily reachable; users click Load More to expand
+  const handleLoadMoreCatalog = () => {
+    setVisibleCount((prev) => Math.min(masterCatalog.length, prev + 16));
+  };
 
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -870,7 +860,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
   const dealSS = String(dealSecondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className={isBlackFriday ? 'bg-[#09090B]' : 'bg-white'}>
+    <div className={`overflow-x-clip ${isBlackFriday ? 'bg-[#09090B]' : 'bg-white'}`}>
       {/* FULL-BLEED EDGE-TO-EDGE HERO BANNER: 5 FULL-IMAGE SLIDES -> SHORT ADVERT VIDEO -> 5 FULL-IMAGE SLIDES */}
       <section
         onMouseEnter={() => {
@@ -1859,10 +1849,10 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                             },
                           }
                     }
-                    className="relative z-10 w-full h-full px-4 py-5 flex flex-col items-center justify-center text-center cursor-pointer will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-inset rounded-2xl"
+                    className="relative z-10 w-full h-full px-2.5 sm:px-3 py-4 flex flex-col items-center justify-center text-center cursor-pointer will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-inset rounded-2xl"
                   >
-                    <div className="h-9 flex items-center justify-center text-slate-900 group-hover:text-[#1D4ED8] transition-colors duration-200 mb-1.5">
-                      <BrandMark brand={brand.name} className="text-lg" />
+                    <div className="h-9 max-w-full flex items-center justify-center text-slate-900 group-hover:text-[#1D4ED8] transition-colors duration-200 mb-1.5">
+                      <BrandMark brand={brand.name} className="text-sm sm:text-base max-w-full" />
                     </div>
                     <span className="text-[11px] font-medium text-slate-500 tabular-nums">
                       {brandCounts[brand.name] || brand.productCount} Official Items
@@ -2301,12 +2291,25 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
           {visibleCount < masterCatalog.length ? (
             <div
               ref={loadMoreSentinelRef}
-              className="mt-10 py-4 flex items-center justify-center gap-3 text-xs font-medium text-slate-400 tabular-nums"
+              className="mt-10 py-3 flex flex-col sm:flex-row items-center justify-center gap-3"
             >
-              <span>
-                Showing {Math.min(visibleCount, masterCatalog.length)} of {masterCatalog.length}{' '}
-                products — keep scrolling for more
-              </span>
+              <button
+                type="button"
+                onClick={handleLoadMoreCatalog}
+                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs sm:text-sm font-bold shadow-[0_10px_24px_-8px_rgba(29,78,216,0.5)] transition-colors cursor-pointer"
+              >
+                <span>
+                  Load More Products ({Math.min(visibleCount, masterCatalog.length)} / {masterCatalog.length})
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('categories')}
+                className="inline-flex items-center justify-center gap-1.5 h-11 px-5 rounded-full bg-[#F4F8FF] hover:bg-blue-100/80 text-[#1D4ED8] text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                <span>Browse All Categories</span>
+              </button>
             </div>
           ) : masterCatalog.length > 0 ? (
             <div className="mt-10 pt-6 border-t border-slate-100 text-center text-xs font-medium text-slate-400 tabular-nums">
@@ -2330,7 +2333,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             whileHover={{ y: -2, scale: 1.04 }}
             whileTap={{ scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            className="group fixed left-3.5 md:left-6 bottom-[76px] md:bottom-6 z-40 inline-flex items-center gap-2.5 h-12 sm:h-[52px] pl-3 pr-3 sm:pr-4 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white shadow-[0_14px_30px_-8px_rgba(37,211,102,0.7)] ring-2 ring-white/85 transition-colors no-print"
+            className="group fixed left-3.5 md:left-6 bottom-[calc(76px+env(safe-area-inset-bottom))] md:bottom-6 z-40 inline-flex items-center gap-2.5 h-11 sm:h-[50px] pl-3 pr-3 sm:pr-4 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white shadow-[0_14px_30px_-8px_rgba(37,211,102,0.7)] ring-2 ring-white/85 transition-colors no-print"
           >
             <span className="relative flex items-center justify-center w-6 h-6 shrink-0">
               <span

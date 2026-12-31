@@ -14,7 +14,7 @@ import {
 import { PRODUCTS } from '../data/marketplace';
 import { CartItem, Product, SiteSettings } from '../types/marketplace';
 import { ResilientImage } from './ResilientImage';
-import { formatFCFA } from '../utils/marketplaceStorage';
+import { formatFCFA, isUnbrandedBrand } from '../utils/marketplaceStorage';
 
 interface MarketplaceCartDrawerProps {
   products?: Product[];
@@ -314,7 +314,9 @@ export const MarketplaceCartDrawer: React.FC<MarketplaceCartDrawerProps> = ({
                         className="flex-1 min-w-0 text-left cursor-pointer group"
                       >
                         <p className="text-[10px] font-semibold text-slate-400 truncate">
-                          {product.brand}
+                          {isUnbrandedBrand(product.brand)
+                            ? product.subCategoryName || product.categoryName
+                            : product.brand}
                         </p>
                         <p className="text-xs font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors truncate">
                           {product.name}

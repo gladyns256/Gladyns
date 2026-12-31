@@ -95,11 +95,12 @@ function translateSingleSegment(segment: string, depth = 0): string {
   const norm = normalizeKey(segment);
   if (!norm || !/[A-Za-z]{2,}/.test(norm)) return segment;
 
-  // Skip emails, URLs, pure order/customer/SKU codes (e.g. ORD-4821, CUS-10482, APP-LAP-4821K)
+  // Skip emails, URLs, pure order/customer/SKU/promo codes (e.g. ORD-4821, CUS-10482, APP-LAP-4821K, SAVE10)
   if (
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(norm) ||
     /^https?:\/\//i.test(norm) ||
-    /^[A-Z]{2,5}-[A-Z0-9-]{3,}$/.test(norm)
+    /^[A-Z]{2,5}-[A-Z0-9-]{3,}$/.test(norm) ||
+    /^[A-Z]{3,12}\d{1,4}$/.test(norm)
   ) {
     return segment;
   }
@@ -119,9 +120,12 @@ function translateSingleSegment(segment: string, depth = 0): string {
     });
   }
 
-  // Step 2: Translate remaining pure ASCII English words using Unicode letter boundaries
-  // so accented French characters (é, è, ç, à, ô...) are never split or re-translated
-  working = working.replace(/(?<![\p{L}\p{M}])([A-Za-z]+)(?![\p{L}\p{M}])/gu, (word) => {
+  // Step 2: Translate remaining pure ASCII English words using strict boundaries that include
+  // digits, hyphens, and underscores so model codes (A10S, A23), specs (2.4A, 16A, USB-A),
+  // and promo codes (SAVE10) are NEVER split or corrupted.
+  working = working.replace(/(?<![\p{L}\p{M}\d_-])([A-Za-z]+)(?![\p{L}\p{M}\d_-])/gu, (word) => {
+    // Never translate single uppercase letters (e.g. Grade A, Type A, A - Z)
+    if (word.length === 1 && word === word.toUpperCase()) return word;
     const lower = word.toLowerCase();
     if (PROTECTED_TOKENS.has(lower)) return word;
     const hit = WORD_FR[lower];

@@ -2573,14 +2573,20 @@ export default function App() {
         storeName={siteSettings.storeName}
         whatsappPhone={siteSettings.whatsappPhone}
         fcfaRate={siteSettings.fcfaRate}
+        hidden={
+          currentView === 'login' ||
+          currentView === 'register' ||
+          currentView === 'checkout'
+        }
+        elevateOnMobile={currentView === 'product-detail'}
         onOpenProduct={navigateToProduct}
       />
 
-      {/* Instant Toast Notification */}
+      {/* Instant Toast Notification (Top-center so it never covers Ask AI, WhatsApp, or Mobile Bottom Nav) */}
       {toastMsg && (
         <div
           role="status"
-          className="fixed left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 bottom-20 md:bottom-6 z-50 max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-xl text-slate-900 pl-3 pr-4 py-2.5 rounded-2xl shadow-[0_18px_40px_-10px_rgba(29,78,216,0.22)] ring-1 ring-blue-200 flex items-center gap-2.5 text-xs font-semibold animate-in fade-in"
+          className="fixed left-1/2 -translate-x-1/2 top-[76px] md:top-[80px] z-[80] max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-xl text-slate-900 pl-3 pr-4 py-2.5 rounded-2xl shadow-[0_18px_40px_-10px_rgba(29,78,216,0.28)] ring-1 ring-blue-200 flex items-center gap-2.5 text-xs font-semibold animate-in fade-in"
         >
           <span className="w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-3.5 h-3.5" />

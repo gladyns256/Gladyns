@@ -538,7 +538,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       {product.discountPercent ? (
         <span className="absolute top-4 left-4 z-10 inline-flex items-center gap-1 bg-[#DC2626] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl tabular-nums shadow-md ring-1 ring-white/20">
           <Flame className="w-3.5 h-3.5 shrink-0" />
-          <span>Save {product.discountPercent}%</span>
+          <span>{`Save ${product.discountPercent}%`}</span>
         </span>
       ) : product.isNewArrival ? (
         <span className="absolute top-4 left-4 z-10 inline-flex items-center gap-1 bg-[#16A34A] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl shadow-md ring-1 ring-white/20">
@@ -1436,13 +1436,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
                       <a
                         href={callPhoneHref}
-                        className="h-12 px-4 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-colors active:scale-[0.98]"
+                        title={`Call ${rawCallPhone}`}
+                        className="h-12 px-3 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 min-w-0 overflow-hidden whitespace-nowrap transition-colors active:scale-[0.98]"
                       >
                         <Phone className="w-4 h-4 shrink-0" />
-                        <span>Call Shop</span>
-                        <span className="text-[11px] font-mono text-slate-600 hidden xl:inline">
-                          {rawCallPhone}
-                        </span>
+                        <span className="truncate">Call Shop</span>
                       </a>
                     </div>
                   </div>
@@ -1521,13 +1519,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
                       <a
                         href={callPhoneHref}
-                        className="h-12 px-4 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-colors active:scale-[0.98]"
+                        title={`Call ${rawCallPhone}`}
+                        className="h-12 px-3 rounded-xl bg-[#F4F8FF] hover:bg-blue-100/80 border border-blue-200 text-[#1D4ED8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 min-w-0 overflow-hidden whitespace-nowrap transition-colors active:scale-[0.98]"
                       >
                         <Phone className="w-4 h-4 shrink-0" />
-                        <span>Call Shop</span>
-                        <span className="text-[11px] font-mono text-slate-600 hidden xl:inline">
-                          {rawCallPhone}
-                        </span>
+                        <span className="truncate">Call Shop</span>
                       </a>
                     </div>
                   </div>

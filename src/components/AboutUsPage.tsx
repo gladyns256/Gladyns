@@ -71,7 +71,7 @@ const JOURNEY_STEPS = [
   {
     step: '02',
     title: 'Order In Seconds',
-    desc: 'Add to cart or use Express Checkout with your saved address, apply member promos like SAVE10, and pick your preferred payment method.',
+    desc: 'Add to cart or use Express Checkout with your saved address, apply member promo code SAVE10, and pick your preferred payment method.',
   },
   {
     step: '03',
@@ -127,7 +127,7 @@ export const AboutUsPage: React.FC<AboutUsPageProps> = ({
           images={aboutHeroImages}
           transitionStyle="iris-circle"
           intervalMs={5000}
-          scrimClassName="bg-gradient-to-r from-[#0B1F4D]/66 via-[#1E3A8A]/28 to-transparent"
+          scrimClassName="bg-gradient-to-r from-[#0B1F4D]/88 via-[#0B1F4D]/74 to-[#0B1F4D]/45"
         />
         <div
           aria-hidden="true"

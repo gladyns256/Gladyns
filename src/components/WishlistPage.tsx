@@ -147,7 +147,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
         </div>
       </section>
 
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-[1360px] mx-auto px-3.5 sm:px-6 py-8 pb-24 md:pb-20">
 
       {/* Category Filter Buttons (when multiple categories saved) */}
       {availableCategories.length > 1 && (
@@ -200,7 +200,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
           {visibleProducts.map((product) => (
             <div
               key={product.id}
@@ -226,8 +226,8 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                   </button>
                 </div>
 
-                <div className="p-4 pb-2">
-                  <p className="text-[11px] font-semibold text-slate-400">
+                <div className="p-3 sm:p-4 pb-2">
+                  <p className="text-[11px] font-semibold text-slate-400 truncate">
                     {product.brand} · {product.categoryName}
                   </p>
                   <button
@@ -256,20 +256,20 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 pt-2 flex items-center gap-2">
+              <div className="p-2.5 sm:p-4 pt-2 flex items-center gap-1.5 sm:gap-2">
                 <AddToCartButton
                   onClick={() => onMoveToCart(product)}
-                  label="Move to Cart"
+                  label="Add"
                   size="sm"
-                  className="flex-1"
+                  className="flex-1 min-w-0 px-2 sm:px-3"
                 />
                 <button
                   type="button"
                   onClick={() => onRemoveWishlist(product.id)}
                   aria-label={`Remove ${product.name} from wishlist`}
-                  className="w-9 h-9 rounded-xl bg-white shadow-xs text-slate-400 hover:text-[#E11D48] flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white shadow-xs text-slate-400 hover:text-[#E11D48] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
               </div>
             </div>
@@ -323,7 +323,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
             {discoverProducts.map((product) => (
               <CatalogProductCard
                 key={product.id}

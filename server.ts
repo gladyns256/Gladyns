@@ -5689,9 +5689,15 @@ function appendAdminLoginRecord(
 
   app.get('/deals/:slug', async (req, res) => {
     const slug = String(req.params.slug || '').trim().toLowerCase();
-    const tier = BUDGET_DEAL_TIERS.find((d) => d.slug === slug);
+    const tier = BUDGET_DEAL_TIERS.find(
+      (d) => d.slug === slug || d.slug === `${slug}-fcfa`
+    );
     if (!tier) {
       res.status(404).type('text/plain').send('Deal collection not found');
+      return;
+    }
+    if (tier.slug !== slug) {
+      res.redirect(301, `/deals/${tier.slug}`);
       return;
     }
     const snap = await buildLiveStorefrontSnapshot(req);

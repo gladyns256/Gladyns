@@ -133,7 +133,7 @@ export const AdminHeroAdsWorkspace: React.FC<AdminHeroAdsWorkspaceProps> = ({
       id: editingId || `ad-${Date.now()}`,
       active: true,
       badge: badge.trim() || `SPOT · 0:0${durationSec}`,
-      eyebrow: eyebrow.trim() || 'ARCMARKET CÔTE D’IVOIRE',
+      eyebrow: eyebrow.trim() || 'GLADYNS CÔTE D’IVOIRE',
       headline: headline.trim(),
       caption:
         caption.trim() ||
@@ -442,7 +442,7 @@ export const AdminHeroAdsWorkspace: React.FC<AdminHeroAdsWorkspaceProps> = ({
                   )}
                 </div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-200">
-                  {eyebrow || 'ARCMARKET CÔTE D’IVOIRE'}
+                  {eyebrow || 'GLADYNS CÔTE D’IVOIRE'}
                 </p>
                 <h3 className="font-display text-xl sm:text-2xl font-extrabold leading-tight">
                   {headline.trim() || 'Your Short Hero Banner Ad Headline'}
