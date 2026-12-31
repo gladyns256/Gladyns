@@ -2935,14 +2935,17 @@ function appendAdminLoginRecord(
     }
   });
 
+  const cleanEnvVal = (raw: string | undefined): string =>
+    (raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+
   // ============================================================================
   // FACEBOOK PAGE AUTO-POST (Meta Graph API — Admin-Authenticated Only)
   // Uses server-side FB_PAGE_ID & FB_PAGE_ACCESS_TOKEN (never exposed to browser)
   // ============================================================================
   app.get('/api/admin/social/facebook/status', requireAdminAuth, (_req, res) => {
-    const pageId = (process.env.FB_PAGE_ID || '').trim();
-    const pageToken = (process.env.FB_PAGE_ACCESS_TOKEN || '').trim();
-    const pageName = (process.env.FB_PAGE_NAME || 'Gladyns marketplace').trim();
+    const pageId = cleanEnvVal(process.env.FB_PAGE_ID);
+    const pageToken = cleanEnvVal(process.env.FB_PAGE_ACCESS_TOKEN);
+    const pageName = cleanEnvVal(process.env.FB_PAGE_NAME) || 'Gladyns marketplace';
     res.json({
       ok: true,
       configured: Boolean(pageId && pageToken),
@@ -2953,9 +2956,9 @@ function appendAdminLoginRecord(
 
   app.post('/api/admin/social/facebook/post', requireAdminAuth, async (req, res) => {
     try {
-      const pageId = (process.env.FB_PAGE_ID || '').trim();
-      const pageToken = (process.env.FB_PAGE_ACCESS_TOKEN || '').trim();
-      const pageName = (process.env.FB_PAGE_NAME || 'Gladyns marketplace').trim();
+      const pageId = cleanEnvVal(process.env.FB_PAGE_ID);
+      const pageToken = cleanEnvVal(process.env.FB_PAGE_ACCESS_TOKEN);
+      const pageName = cleanEnvVal(process.env.FB_PAGE_NAME) || 'Gladyns marketplace';
 
       if (!pageId || !pageToken) {
         res.status(503).json({
@@ -5758,15 +5761,35 @@ ${itemsXml}
     const maxBudgetXof = extractMaxBudgetXof(normQuery);
 
     const stopWords = new Set([
-      'avec', 'pour', 'combien', 'price', 'prix', 'the', 'and', 'with', 'need', 'want',
-      'cherche', 'veux', 'avoir', 'how', 'much', 'what', 'where', 'when', 'does', 'you',
-      'your', 'have', 'this', 'that', 'best', 'good', 'under', 'below', 'moins', 'fcfa',
-      'xof', 'abidjan', 'cocody', 'yopougon', 'marcory', 'plateau', 'treichville', 'abobo',
-      'adjame', 'bingerville', 'deliver', 'delivery', 'livraison', 'livrez', 'ship',
-      'shipping', 'wave', 'orange', 'money', 'momo', 'cash', 'pay', 'payment', 'paiement',
-      'warranty', 'garantie', 'return', 'retour', 'hours', 'open', 'location', 'address',
-      'adresse', 'bonjour', 'salut', 'hello', 'hi', 'merci', 'thanks', 'please', 'svp',
-      'dispo', 'disponible', 'stock', 'available', 'broken', 'cracked', 'casse', 'replacement',
+      'a', 'an', 'am', 'are', 'is', 'was', 'be', 'in', 'on', 'at', 'to', 'of', 'for', 'by', 'as',
+      'or', 'if', 'it', 'do', 'my', 'me', 'we', 'us', 'so', 'no', 'yes', 'can', 'could', 'would',
+      'should', 'will', 'get', 'got', 'give', 'tell', 'know', 'find', 'look', 'looking', 'sell',
+      'selling', 'buy', 'buying', 'order', 'ordering', 'shop', 'store', 'located', 'location',
+      'locations', 'where', 'when', 'what', 'which', 'who', 'why', 'how', 'much', 'many', 'does',
+      'you', 'your', 'yours', 'have', 'has', 'this', 'that', 'these', 'those', 'the', 'and', 'with',
+      'from', 'about', 'into', 'need', 'want', 'best', 'good', 'cheap', 'price', 'prices', 'cost',
+      'under', 'below', 'less', 'than', 'more', 'fcfa', 'xof', 'cfa', 'abidjan', 'ivory', 'coast',
+      'cote', 'divoire', 'ivoire', 'cocody', 'yopougon', 'marcory', 'plateau', 'treichville',
+      'abobo', 'adjame', 'bingerville', 'koumassi', 'port', 'bouet', 'riviera', 'zone', 'deliver',
+      'delivery', 'ship', 'shipping', 'pickup', 'hub', 'showroom', 'wave', 'orange', 'money', 'mtn',
+      'momo', 'cash', 'card', 'pay', 'payment', 'payments', 'warranty', 'guarantee', 'return',
+      'returns', 'refund', 'exchange', 'hours', 'open', 'close', 'closed', 'address', 'contact',
+      'phone', 'number', 'whatsapp', 'call', 'email', 'mail', 'help', 'support', 'hello', 'hi',
+      'hey', 'thanks', 'thank', 'please', 'gladyns', 'marketplace', 'product', 'products', 'item',
+      'items', 'stock', 'available', 'broken', 'cracked', 'damaged', 'fix', 'repair', 'replacement',
+      // French conversational & store stop-words
+      'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'au', 'aux', 'et', 'ou', 'est', 'sont',
+      'suis', 'etes', 'avez', 'avoir', 'faire', 'fait', 'avec', 'sans', 'pour', 'par', 'sur', 'dans',
+      'chez', 'vers', 'ici', 'oui', 'non', 'je', 'tu', 'il', 'elle', 'nous', 'vous', 'ils', 'mon',
+      'ma', 'mes', 'ton', 'ta', 'tes', 'votre', 'vos', 'notre', 'nos', 'ce', 'cet', 'cette', 'ces',
+      'qui', 'que', 'quoi', 'quel', 'quelle', 'quels', 'quelles', 'comment', 'combien', 'quand',
+      'pourquoi', 'puis', 'peux', 'peut', 'pouvez', 'veux', 'voulez', 'voudrais', 'cherche',
+      'besoin', 'acheter', 'commander', 'vendre', 'vendez', 'prix', 'coute', 'tarif', 'moins',
+      'boutique', 'magasin', 'situe', 'situee', 'trouve', 'trouvez', 'adresse', 'localisation',
+      'livraison', 'livrez', 'livrer', 'payer', 'paiement', 'espece', 'especes', 'garantie',
+      'retour', 'retours', 'remboursement', 'horaire', 'horaires', 'ouvert', 'numero', 'appeler',
+      'bonjour', 'bonsoir', 'salut', 'coucou', 'merci', 'svp', 'sil', 'plait', 'aide', 'dispo',
+      'disponible', 'casse', 'cassee', 'reparer', 'reparation', 'produit', 'produits', 'article',
     ]);
 
     const tokens = normQuery
@@ -5774,9 +5797,9 @@ ${itemsXml}
       .split(/\s+/)
       .filter((t) => t.length >= 2 && !stopWords.has(t));
 
-    // Pure store-info question (delivery, payment, warranty, hours, greeting) with no product/brand/part mentioned
+    // Pure store-info / general question (location, delivery, payment, warranty, hours, contact, greeting)
     const asksStoreInfo =
-      /\b(deliver|delivery|livraison|livrez|cocody|yopougon|marcory|plateau|wave|orange\s*money|momo|cash\s*on\s*delivery|warranty|garantie|retour|return|location|adresse|address|horaire|hours|bonjour|salut|hello|hi)\b/.test(
+      /\b(deliver|delivery|livraison|livrez|livrer|cocody|yopougon|marcory|plateau|treichville|abobo|koumassi|bingerville|wave|orange\s*money|momo|cash\s*on\s*delivery|paiement|payment|pay|warranty|garantie|retour|return|refund|location|located|where\s+is|ou\s+est|ou\s+se\s+trouve|adresse|address|shop|store|boutique|magasin|showroom|horaire|hours|open|contact|whatsapp|phone|numero|bonjour|bonsoir|salut|hello|hi|hey|merci|thanks|what\s+do\s+you\s+sell|que\s+vendez)\b/.test(
         normQuery
       );
     if (asksStoreInfo && !requestedPartType && requestedBrands.length === 0 && tokens.length === 0) {
@@ -5875,12 +5898,13 @@ ${itemsXml}
           else if (wordRe.test(hay)) score += 5;
         }
 
-        // Fallback general token match if no brand/part was detected
+        // Fallback general token match if no brand/part was detected (whole-word boundaries to prevent false hits)
         if (!requestedPartType && requestedBrands.length === 0) {
           for (const tok of tokens) {
-            if (normName.includes(tok)) score += 8;
-            else if (normCat.includes(tok)) score += 5;
-            else if (hay.includes(tok)) score += 2;
+            const tokRe = new RegExp(`\\b${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+            if (tokRe.test(normName)) score += 10;
+            else if (tokRe.test(normCat)) score += 6;
+            else if (tokRe.test(hay)) score += 3;
           }
         }
 
@@ -5907,37 +5931,75 @@ ${itemsXml}
   }
 
   const GEMINI_MODEL_CANDIDATES = [
-    (process.env.GEMINI_MODEL || '').trim(),
+    cleanEnvVal(process.env.GEMINI_MODEL),
     'gemini-3.5-flash-lite',
     'gemini-flash-lite-latest',
     'gemini-flash-latest',
     'gemini-3-flash-preview',
   ].filter(Boolean);
 
+  type GeminiPartInput =
+    | { text: string }
+    | { inlineData: { mimeType: string; data: string } };
+
   async function generateGeminiContent(
     geminiKey: string,
-    contents: unknown
-  ): Promise<{ text: string; model: string } | null> {
-    if (!geminiKey) return null;
-    const { GoogleGenAI } = await import('@google/genai');
-    const ai = new GoogleGenAI({ apiKey: geminiKey });
+    parts: GeminiPartInput[]
+  ): Promise<{ text: string; model: string; lastError?: string }> {
+    if (!geminiKey) return { text: '', model: '', lastError: 'Missing GEMINI_API_KEY' };
+    let lastError = '';
     for (const model of GEMINI_MODEL_CANDIDATES) {
       try {
-        const resp = await ai.models.generateContent({
-          model,
-          contents: contents as Parameters<typeof ai.models.generateContent>[0]['contents'],
-        });
-        const text = (resp.text || '').trim();
-        if (text) return { text, model };
-      } catch {
-        // Try next available Gemini model candidate
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            model
+          )}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: {
+                temperature: 0.35,
+                maxOutputTokens: 320,
+              },
+            }),
+          }
+        );
+        const data = (await resp.json().catch(() => ({}))) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          error?: { message?: string; code?: number };
+        };
+        if (resp.ok) {
+          const text = (
+            data.candidates?.[0]?.content?.parts
+              ?.map((pt) => pt.text || '')
+              .join('') || ''
+          ).trim();
+          if (text) return { text, model };
+        } else {
+          lastError = `${model}: HTTP ${resp.status} ${data.error?.message || ''}`.slice(0, 180);
+        }
+      } catch (err) {
+        lastError = `${model}: ${err instanceof Error ? err.message : 'fetch error'}`.slice(0, 180);
       }
     }
-    return null;
+    return { text: '', model: '', lastError };
   }
 
-  app.get('/api/ai-assistant/status', (_req, res) => {
-    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  app.get('/api/ai-assistant/status', async (req, res) => {
+    const geminiKey = cleanEnvVal(process.env.GEMINI_API_KEY);
+    if (req.query.probe === '1' && geminiKey) {
+      const probe = await generateGeminiContent(geminiKey, [{ text: 'Reply with: OK' }]);
+      res.json({
+        ok: true,
+        configured: Boolean(geminiKey),
+        liveReady: Boolean(probe.text),
+        activeModel: probe.model || '',
+        error: probe.text ? undefined : probe.lastError,
+      });
+      return;
+    }
     res.json({
       ok: true,
       configured: Boolean(geminiKey),
@@ -5957,50 +6019,71 @@ ${itemsXml}
       const snap = await buildLiveStorefrontSnapshot(req);
       const isFrench =
         body.lang === 'fr' ||
-        /\b(bonjour|salut|merci|combien|prix|livraison|écran|ecran|batterie|téléphone|telephone|ordinateur|dispo|coque|chargeur)\b/i.test(
+        /\b(bonjour|bonsoir|salut|merci|combien|prix|livraison|écran|ecran|batterie|téléphone|telephone|ordinateur|dispo|coque|chargeur|boutique|adresse|ou\s+est|vendez|garantie|retour)\b/i.test(
           message
         );
       const { matches, exactModelMatched, requestedPartType, isStoreInfoOnly } =
         matchCatalogProductsForAssistant(message, snap.liveProducts);
 
-      const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+      const geminiKey = cleanEnvVal(process.env.GEMINI_API_KEY);
       let replyText = '';
       let usedGeminiModel = '';
 
       if (geminiKey) {
-        try {
-          const catalogContext = matches
-            .map(
-              (p) =>
-                `- ${formatCleanProductTitle(p.brand, p.name)} | SKU: ${p.sku} | ${p.priceFormatted} | ${
-                  p.inStock ? `In Stock (${p.stockCount})` : 'Out of Stock'
-                } | ${p.keySpec} | ${p.url}`
-            )
-            .join('\n');
-          const prompt = [
-            `You are the accurate, honest bilingual (French/English) AI Technician & Shopping Assistant for ${snap.storeName} in ${snap.city}, ${snap.country}.`,
-            `Rules: Reply in ${isFrench ? 'French' : 'English'} in 2-3 clear sentences. NEVER invent products or claim a wrong model/part fits. If exactModelMatched is false, honestly tell the customer their exact model is not listed right now and invite them to message WhatsApp (${snap.whatsappPhone}) so the technician can source it. Quote exact FCFA prices from the matched items below. Do NOT repeat the brand name twice.`,
-            `Store info: Main Hub ${snap.locationMainHub} (${snap.locationAddress}), Secondary Hub ${snap.locationSecondaryHub}, Hours ${snap.locationHours}, Same-day Abidjan delivery (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville), Payment: Wave, Orange Money, MTN MoMo, Cash on Delivery. Warranty: ${snap.warrantyLabel}, Returns: ${snap.refundLabel}.`,
-            `exactModelMatched=${exactModelMatched}, requestedPartType=${requestedPartType || 'none'}, isStoreInfoOnly=${isStoreInfoOnly}`,
-            `Live matched catalog items:\n${catalogContext || 'No direct SKU match in live inventory.'}`,
-            `Customer question: ${message}`,
-          ].join('\n\n');
+        const catalogContext = matches
+          .map(
+            (p) =>
+              `- ${formatCleanProductTitle(p.brand, p.name)} | SKU: ${p.sku} | ${p.priceFormatted} | ${
+                p.inStock ? `In Stock (${p.stockCount})` : 'Out of Stock'
+              } | ${p.keySpec} | ${p.url}`
+          )
+          .join('\n');
+        const categorySummary = snap.liveCategories
+          .slice(0, 14)
+          .map((c) => c.name)
+          .join(', ');
+        const prompt = [
+          `You are the helpful, accurate bilingual (French/English) AI Shopping & Tech Assistant for ${snap.storeName} in ${snap.city}, ${snap.country}.`,
+          `Rules:`,
+          `1. DIRECTLY answer the customer's exact question in ${isFrench ? 'French' : 'English'} (2–4 concise, friendly sentences).`,
+          `2. If the user asks about store location/showrooms, hours, delivery communes, payments, warranty/returns, contact/WhatsApp, or what we sell, answer THAT question directly using the Store Info below — do NOT talk about unrelated products.`,
+          `3. If the user asks for a specific product or spare part: quote exact FCFA prices & stock from the matched items below. NEVER invent products or claim a wrong model fits. If exactModelMatched is false or no matched items fit their exact model, honestly say that exact model isn't listed online right now and invite them to message WhatsApp (${snap.whatsappPhone}) so our Abidjan technician can source it.`,
+          `4. Never repeat the brand name twice.`,
+          `Store Info:`,
+          `- Main Flagship Showroom: ${snap.locationMainHub} — ${snap.locationAddress}`,
+          `- Second Express Hub: ${snap.locationSecondaryHub} — ${snap.locationSecondaryAddress}`,
+          `- Opening Hours: ${snap.locationHours}`,
+          `- WhatsApp & Phone: ${snap.whatsappPhone} | Email: ${snap.supportEmail}`,
+          `- Delivery: Same-day express across Abidjan (Cocody, Marcory, Plateau, Yopougon, Treichville, Abobo, Koumassi, Bingerville, Adjamé, Port-Bouët) + 24–48h nationwide Côte d'Ivoire shipping (Yamoussoukro, Bouaké, San-Pédro).`,
+          `- Payments: Cash on Delivery (inspect on arrival), Wave, Orange Money, MTN MoMo, Visa/Mastercard.`,
+          `- Warranty & Returns: ${snap.warrantyLabel} official warranty · ${snap.refundLabel} return/exchange policy.`,
+          `- Catalog Categories (${snap.liveProducts.length} live items): ${categorySummary}`,
+          `Context Flags: exactModelMatched=${exactModelMatched}, requestedPartType=${requestedPartType || 'none'}, isStoreInfoOnly=${isStoreInfoOnly}`,
+          `Matched Live Products:\n${catalogContext || 'None matched for this question.'}`,
+          `Customer Question: ${message}`,
+        ].join('\n');
 
-          const aiResult = await generateGeminiContent(geminiKey, prompt);
-          if (aiResult) {
-            replyText = aiResult.text;
-            usedGeminiModel = aiResult.model;
-          }
-        } catch {
-          replyText = '';
+        const aiResult = await generateGeminiContent(geminiKey, [{ text: prompt }]);
+        if (aiResult.text) {
+          replyText = aiResult.text;
+          usedGeminiModel = aiResult.model;
         }
       }
 
       if (!replyText) {
         if (isStoreInfoOnly) {
-          replyText = isFrench
-            ? `Nous livrons rapidement le jour même partout à Abidjan (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville) et expédions partout en Côte d'Ivoire. Paiement par Wave, Orange Money, MTN MoMo ou Paiement à la livraison, avec garantie ${snap.warrantyFrLabel} et retour sous ${snap.refundFrLabel}.`
-            : `We offer fast same-day delivery across Abidjan (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville) and nationwide shipping in Côte d'Ivoire. Pay via Wave, Orange Money, MTN MoMo, or Cash on Delivery — backed by a ${snap.warrantyHyphenLabel} warranty and ${snap.refundHyphenLabel} returns.`;
+          const asksLocation = /\b(location|located|where|adresse|address|showroom|hub|boutique|magasin|ou\s+est|ou\s+se\s+trouve|horaire|hours|open)\b/i.test(
+            message
+          );
+          if (asksLocation) {
+            replyText = isFrench
+              ? `Nous avons 2 points à Abidjan : **${snap.locationMainHub}** (${snap.locationAddress}) et **${snap.locationSecondaryHub}** (${snap.locationSecondaryAddress}). Horaires : ${snap.locationHours}. Contact WhatsApp : ${snap.whatsappPhone}.`
+              : `We have 2 hubs in Abidjan: **${snap.locationMainHub}** (${snap.locationAddress}) and **${snap.locationSecondaryHub}** (${snap.locationSecondaryAddress}). Hours: ${snap.locationHours}. WhatsApp: ${snap.whatsappPhone}.`;
+          } else {
+            replyText = isFrench
+              ? `Nous livrons rapidement le jour même partout à Abidjan (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville) et expédions partout en Côte d'Ivoire. Paiement par Wave, Orange Money, MTN MoMo ou Paiement à la livraison, avec garantie ${snap.warrantyFrLabel} et retour sous ${snap.refundFrLabel}.`
+              : `We offer fast same-day delivery across Abidjan (Cocody, Yopougon, Marcory, Plateau, Treichville, Abobo, Bingerville) and nationwide shipping in Côte d'Ivoire. Pay via Wave, Orange Money, MTN MoMo, or Cash on Delivery — backed by a ${snap.warrantyHyphenLabel} warranty and ${snap.refundHyphenLabel} returns.`;
+          }
         } else if (matches.length > 0 && exactModelMatched) {
           const top = matches[0];
           const topTitle = formatCleanProductTitle(top.brand, top.name);
@@ -6059,7 +6142,7 @@ ${itemsXml}
       const snap = await buildLiveStorefrontSnapshot(req);
       let extractedQuery = hint;
       let usedAiVision = false;
-      const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+      const geminiKey = cleanEnvVal(process.env.GEMINI_API_KEY);
 
       if (geminiKey) {
         try {
@@ -6073,7 +6156,7 @@ ${itemsXml}
                 text: 'Identify the brand, device model, or spare part code/serial visible in this image (such as iPhone model, Samsung battery code, laptop model, or screen flex label). Reply ONLY with 2-6 concise search keywords suitable for an electronics store search bar.',
               },
             ]);
-            const text = (aiResult?.text || '').replace(/["\n]/g, ' ').slice(0, 80).trim();
+            const text = (aiResult.text || '').replace(/["\n]/g, ' ').slice(0, 80).trim();
             if (text) {
               extractedQuery = text;
               usedAiVision = true;
