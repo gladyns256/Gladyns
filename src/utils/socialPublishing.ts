@@ -544,6 +544,8 @@ export interface FbAutopilotLogEntry {
   postedAt: number;
   dayKey: string;
   source: 'cron' | 'manual';
+  format?: 'single' | 'carousel' | 'video';
+  slideCount?: number;
 }
 
 export interface FbAutopilotState {
@@ -551,6 +553,7 @@ export interface FbAutopilotState {
   postsPerDay: number;
   poolMode: 'all' | 'deals_new';
   captionStyle: 'fr' | 'bilingual';
+  postFormat?: 'mix' | 'single' | 'carousel';
   recentProductIds: string[];
   dailyCounts: Record<string, number>;
   logs: FbAutopilotLogEntry[];
@@ -590,7 +593,9 @@ export async function getFacebookAutopilotStatus(
 
 export async function updateFacebookAutopilotSettings(
   adminToken: string | undefined,
-  patch: Partial<Pick<FbAutopilotState, 'enabled' | 'postsPerDay' | 'poolMode' | 'captionStyle'>>
+  patch: Partial<
+    Pick<FbAutopilotState, 'enabled' | 'postsPerDay' | 'poolMode' | 'captionStyle' | 'postFormat'>
+  >
 ): Promise<{ ok: boolean; todayCount?: number; state?: FbAutopilotState; error?: string }> {
   if (!adminToken) return { ok: false, error: 'Admin session required.' };
   try {
@@ -665,6 +670,62 @@ export async function triggerFacebookAutopilotNow(
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Network error triggering autopilot post.',
+    };
+  }
+}
+
+export async function publishProductVideoToFacebook(params: {
+  videoBlob: Blob;
+  mimeType: string;
+  title: string;
+  description: string;
+  adminToken?: string;
+}): Promise<{ ok: boolean; videoId?: string; postUrl?: string; pageName?: string; error?: string }> {
+  const { videoBlob, mimeType, title, description, adminToken } = params;
+  if (!adminToken) return { ok: false, error: 'Admin session required to upload Facebook video.' };
+
+  try {
+    const videoBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read video blob.'));
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.readAsDataURL(videoBlob);
+    });
+
+    const resp = await fetch('/api/admin/social/facebook/video', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        videoBase64,
+        mimeType,
+        title,
+        description,
+      }),
+    });
+    const data = (await resp.json().catch(() => null)) as {
+      ok?: boolean;
+      videoId?: string;
+      postUrl?: string;
+      pageName?: string;
+      error?: string;
+    } | null;
+    if (!resp.ok || !data?.ok) {
+      return { ok: false, error: data?.error || `Facebook video upload failed (HTTP ${resp.status}).` };
+    }
+    return {
+      ok: true,
+      videoId: data.videoId,
+      postUrl: data.postUrl,
+      pageName: data.pageName,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Network error uploading Facebook video.',
     };
   }
 }

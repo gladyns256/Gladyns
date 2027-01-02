@@ -3227,6 +3227,8 @@ function appendAdminLoginRecord(
     postedAt: number;
     dayKey: string;
     source: 'cron' | 'manual';
+    format?: 'single' | 'carousel' | 'video';
+    slideCount?: number;
   }
 
   interface FbAutopilotState {
@@ -3234,6 +3236,7 @@ function appendAdminLoginRecord(
     postsPerDay: number;
     poolMode: 'all' | 'deals_new';
     captionStyle: 'fr' | 'bilingual';
+    postFormat: 'mix' | 'single' | 'carousel';
     recentProductIds: string[];
     dailyCounts: Record<string, number>;
     logs: FbAutopilotLogEntry[];
@@ -3246,6 +3249,7 @@ function appendAdminLoginRecord(
     postsPerDay: 3,
     poolMode: 'all',
     captionStyle: 'fr',
+    postFormat: 'mix',
     recentProductIds: [],
     dailyCounts: {},
     logs: [],
@@ -3262,6 +3266,10 @@ function appendAdminLoginRecord(
     const postsPerDay = Number.isFinite(rawCount) ? Math.min(5, Math.max(1, Math.round(rawCount))) : 3;
     const poolMode = raw?.poolMode === 'deals_new' ? 'deals_new' : 'all';
     const captionStyle = raw?.captionStyle === 'bilingual' ? 'bilingual' : 'fr';
+    const postFormat =
+      raw?.postFormat === 'single' || raw?.postFormat === 'carousel' || raw?.postFormat === 'mix'
+        ? raw.postFormat
+        : 'mix';
     const recentProductIds = Array.isArray(raw?.recentProductIds)
       ? raw.recentProductIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).slice(-250)
       : [];
@@ -3281,12 +3289,130 @@ function appendAdminLoginRecord(
       postsPerDay,
       poolMode,
       captionStyle,
+      postFormat,
       recentProductIds,
       dailyCounts,
       logs,
       lastRunAt: typeof raw?.lastRunAt === 'number' ? raw.lastRunAt : undefined,
       lastError: typeof raw?.lastError === 'string' ? raw.lastError : undefined,
     };
+  }
+
+  /**
+   * Builds a clean 1080x1080 branded promo slide on Cloudinary with FCFA price badge,
+   * promo/new tag, and gladyns.store tag (falls back to raw URL if non-Cloudinary).
+   */
+  function buildBrandedSocialSlideUrl(
+    rawImage: string,
+    meta: { priceLabel: string; badgeLabel?: string; badgeColorHex?: string }
+  ): string {
+    const resolved = resolveCloudinaryAsset(rawImage);
+    if (!resolved || !resolved.includes('res.cloudinary.com/') || !resolved.includes('/image/upload/')) {
+      return resolved;
+    }
+    const encodeOverlay = (val: string) =>
+      encodeURIComponent(
+        val
+          .replace(/[^\p{L}\p{N}\s.\-+%]/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 28)
+      )
+        .replace(/%25/g, '%2525')
+        .replace(/%2C/gi, '%252C')
+        .replace(/%2F/gi, '%252F');
+
+    const priceText = encodeOverlay(`  ${meta.priceLabel}  `);
+    const badgeText = meta.badgeLabel ? encodeOverlay(`  ${meta.badgeLabel}  `) : '';
+    const badgeBg = meta.badgeColorHex || '1D4ED8';
+    const domainText = encodeOverlay('  gladyns.store  ');
+
+    const layers = [
+      'c_pad,b_rgb:F4F8FF,w_1080,h_1080,f_jpg,q_88',
+      ...(badgeText
+        ? [`l_text:Arial_38_bold:${badgeText},co_white,b_rgb:${badgeBg},g_north_west,x_36,y_36`]
+        : []),
+      `l_text:Arial_48_bold:${priceText},co_white,b_rgb:0B1F4D,g_south_west,x_36,y_36`,
+      `l_text:Arial_30_bold:${domainText},co_rgb:0B1F4D,b_rgb:FFFFFF,g_south_east,x_36,y_42`,
+    ];
+
+    const cleaned = resolved
+      .replace(/\/image\/upload\/(?:[^/]+,[^/]+\/)?/, '/image/upload/')
+      .replace(/\.(webp|png|avif|gif|heic)(\?.*)?$/i, '.jpg');
+    return cleaned.replace('/image/upload/', `/image/upload/${layers.join('/')}/`);
+  }
+
+  /**
+   * Uploads 2..4 images as unpublished photos and combines them into ONE swipeable
+   * multi-photo showcase post on Facebook (`attached_media`).
+   */
+  async function publishMultiPhotoToFacebook(params: {
+    pageId: string;
+    pageToken: string;
+    imageUrls: string[];
+    caption: string;
+  }): Promise<{ postId: string; uploadedCount: number; error?: string }> {
+    const { pageId, pageToken, imageUrls, caption } = params;
+    const mediaFbids: string[] = [];
+
+    for (const imgUrl of imageUrls.slice(0, 4)) {
+      if (!/^https?:\/\//i.test(imgUrl)) continue;
+      try {
+        const upParams = new URLSearchParams({
+          url: imgUrl,
+          published: 'false',
+          access_token: pageToken,
+        });
+        const resp = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/photos`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: upParams.toString(),
+          }
+        );
+        const data = (await resp.json().catch(() => ({}))) as { id?: string };
+        if (resp.ok && data.id) {
+          mediaFbids.push(data.id);
+        }
+      } catch {
+        // Skip failed slide and continue with remaining slides
+      }
+    }
+
+    if (mediaFbids.length < 2) {
+      return { postId: '', uploadedCount: mediaFbids.length };
+    }
+
+    const feedParams = new URLSearchParams({
+      message: caption,
+      access_token: pageToken,
+    });
+    mediaFbids.forEach((fbid, idx) => {
+      feedParams.append(`attached_media[${idx}]`, JSON.stringify({ media_fbid: fbid }));
+    });
+
+    const feedResp = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/feed`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: feedParams.toString(),
+      }
+    );
+    const feedData = (await feedResp.json().catch(() => ({}))) as {
+      id?: string;
+      error?: { message?: string };
+    };
+    if (!feedResp.ok || !feedData.id) {
+      return {
+        postId: '',
+        uploadedCount: mediaFbids.length,
+        error: feedData.error?.message || `Facebook multi-photo post failed (HTTP ${feedResp.status}).`,
+      };
+    }
+
+    return { postId: feedData.id, uploadedCount: mediaFbids.length };
   }
 
   async function loadFbAutopilotState(): Promise<FbAutopilotState> {
@@ -3494,91 +3620,235 @@ function appendAdminLoginRecord(
       if (candidates.length === 0) candidates = eligiblePool;
     }
 
-    const picked = candidates[crypto.randomInt(0, candidates.length)];
-    const rawBrand = String(picked.brand || '').trim();
-    const cleanBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
-    const productTitle = formatCleanProductTitle(cleanBrand, picked.name);
-    const productUrl = `https://gladyns.store/product/${encodeURIComponent(
-      buildProductSeoSlug({ id: picked.id, name: picked.name, brand: cleanBrand })
-    )}`;
-    const resolvedImage = resolveCloudinaryAsset(picked.image);
-    const originalPriceFormatted = picked.originalPriceFormatted || undefined;
-    const discountPercent =
-      typeof picked.discountPercent === 'number' && picked.discountPercent > 0
-        ? Math.round(picked.discountPercent)
-        : 0;
+    // Decide format: 'carousel' (4-product swipeable branded showcase) vs 'single' (branded product + gallery slides)
+    const shouldPostShowcase =
+      eligiblePool.length >= 4 &&
+      (state.postFormat === 'carousel' ||
+        (state.postFormat === 'mix' && (state.logs.length + todayCount) % 2 === 1));
 
-    const caption = buildVariedAutopilotCaption({
-      storeName: snap.storeName,
-      productTitle,
-      cleanBrand,
-      priceFormatted: picked.priceFormatted,
-      originalPriceFormatted,
-      discountPercent,
-      keySpec: picked.keySpec || '',
-      shortDesc: picked.shortDesc || '',
-      productUrl,
-      whatsappPhone: snap.whatsappPhone,
-      captionStyle: state.captionStyle,
-      variantIndex: state.logs.length + todayCount,
-    });
+    const shufflePool = <T,>(arr: T[]): T[] => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = crypto.randomInt(0, i + 1);
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
 
     let postId = '';
-    const photoParams = new URLSearchParams({
-      url: resolvedImage,
-      caption,
-      published: 'true',
-      access_token: pageToken,
-    });
-    const fbPhotoResp = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/photos`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: photoParams.toString(),
-      }
-    );
-    const fbPhotoData = (await fbPhotoResp.json().catch(() => ({}))) as {
-      id?: string;
-      post_id?: string;
-      error?: { message?: string };
-    };
-    if (fbPhotoResp.ok && (fbPhotoData.post_id || fbPhotoData.id)) {
-      postId = fbPhotoData.post_id || fbPhotoData.id || '';
-    }
+    let postedFormat: 'single' | 'carousel' = 'single';
+    let postedSlideCount = 1;
+    let logProductId = '';
+    let logProductName = '';
+    let logPriceFormatted = '';
+    let logImageUrl = '';
+    let newlyPostedIds: string[] = [];
 
-    if (!postId) {
-      const feedParams = new URLSearchParams({
-        message: caption,
-        link: productUrl,
-        access_token: pageToken,
+    if (shouldPostShowcase) {
+      postedFormat = 'carousel';
+      const shuffledCandidates = shufflePool(candidates);
+      const pickedBatch = shuffledCandidates.slice(0, 4);
+      if (pickedBatch.length < 4) {
+        const usedIds = new Set(pickedBatch.map((p) => p.id));
+        const extra = shufflePool(eligiblePool.filter((p) => !usedIds.has(p.id))).slice(
+          0,
+          4 - pickedBatch.length
+        );
+        pickedBatch.push(...extra);
+      }
+
+      const slideUrls = pickedBatch.map((p) => {
+        const pct = typeof p.discountPercent === 'number' && p.discountPercent > 0 ? Math.round(p.discountPercent) : 0;
+        return buildBrandedSocialSlideUrl(p.image, {
+          priceLabel: p.priceFormatted,
+          badgeLabel: pct > 0 ? `-${pct}% PROMO` : p.isNewArrival ? 'NOUVEAU' : 'EN STOCK',
+          badgeColorHex: pct > 0 ? 'DC2626' : p.isNewArrival ? '16A34A' : '1D4ED8',
+        });
       });
-      const fbFeedResp = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/feed`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: feedParams.toString(),
-        }
-      );
-      const fbFeedData = (await fbFeedResp.json().catch(() => ({}))) as {
-        id?: string;
-        error?: { message?: string };
-      };
-      if (!fbFeedResp.ok || !fbFeedData.id) {
-        const errMsg =
-          fbFeedData.error?.message ||
-          fbPhotoData.error?.message ||
-          `Facebook rejected post (HTTP ${fbFeedResp.status}).`;
+
+      const itemLines = pickedBatch.map((p, idx) => {
+        const rBrand = String(p.brand || '').trim();
+        const cBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rBrand) ? '' : rBrand;
+        const pTitle = formatCleanProductTitle(cBrand, p.name);
+        const pUrl = `https://gladyns.store/product/${encodeURIComponent(
+          buildProductSeoSlug({ id: p.id, name: p.name, brand: cBrand })
+        )}`;
+        const pct = typeof p.discountPercent === 'number' && p.discountPercent > 0 ? Math.round(p.discountPercent) : 0;
+        return `${idx + 1}️⃣ ${pTitle}\n   💰 ${p.priceFormatted}${pct > 0 ? ` (-${pct}% 🔥)` : ''}\n   👉 ${pUrl}`;
+      });
+
+      const showcaseCaption =
+        state.captionStyle === 'bilingual'
+          ? [
+              `🔥 SÉLECTION DU JOUR · TOP 4 EN STOCK CHEZ ${snap.storeName.toUpperCase()} — ABIDJAN !`,
+              `Swipez les photos pour découvrir nos 4 offres du moment 👇`,
+              '',
+              ...itemLines,
+              '',
+              `✅ Produits neufs garantis · Same-day delivery in Abidjan`,
+              `💳 Cash on Delivery · Wave · Orange Money · MTN MoMo`,
+              `📲 WhatsApp : ${snap.whatsappPhone}`,
+              '',
+              `#GladynsMarketplace #Abidjan #CoteDIvoire #TechAbidjan #BonsPlansAbidjan`,
+            ].join('\n')
+          : [
+              `🔥 SÉLECTION DU JOUR · 4 PRODUITS EN STOCK CHEZ ${snap.storeName.toUpperCase()} — ABIDJAN !`,
+              `Faites défiler les slides pour voir les prix en FCFA 👇`,
+              '',
+              ...itemLines,
+              '',
+              `✅ Produits neufs garantis · Livraison express le jour même à Abidjan`,
+              `💳 Paiement à la livraison, Wave, Orange Money & MTN MoMo`,
+              `📲 WhatsApp direct : ${snap.whatsappPhone}`,
+              '',
+              `#GladynsMarketplace #Abidjan #CoteDIvoire #TechAbidjan #BonsPlansAbidjan`,
+            ].join('\n');
+
+      const multiRes = await publishMultiPhotoToFacebook({
+        pageId,
+        pageToken,
+        imageUrls: slideUrls,
+        caption: showcaseCaption,
+      });
+      if (!multiRes.postId) {
+        const errMsg = multiRes.error || 'Facebook 4-slide showcase post failed.';
         state.lastRunAt = Date.now();
         state.lastError = errMsg;
         await saveFbAutopilotState(state);
-        return {
-          statusCode: 502,
-          body: { ok: false, error: errMsg },
-        };
+        return { statusCode: 502, body: { ok: false, error: errMsg } };
       }
-      postId = fbFeedData.id;
+
+      postId = multiRes.postId;
+      postedSlideCount = multiRes.uploadedCount;
+      logProductId = pickedBatch[0].id;
+      logProductName = `4-Slide Showcase (${pickedBatch[0].name} + 3 more)`;
+      logPriceFormatted = `${pickedBatch.length} produits`;
+      logImageUrl = resolveCloudinaryAsset(pickedBatch[0].image);
+      newlyPostedIds = pickedBatch.map((p) => p.id);
+    } else {
+      const picked = candidates[crypto.randomInt(0, candidates.length)];
+      const rawBrand = String(picked.brand || '').trim();
+      const cleanBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
+      const productTitle = formatCleanProductTitle(cleanBrand, picked.name);
+      const productUrl = `https://gladyns.store/product/${encodeURIComponent(
+        buildProductSeoSlug({ id: picked.id, name: picked.name, brand: cleanBrand })
+      )}`;
+      const resolvedImage = resolveCloudinaryAsset(picked.image);
+      const originalPriceFormatted = picked.originalPriceFormatted || undefined;
+      const discountPercent =
+        typeof picked.discountPercent === 'number' && picked.discountPercent > 0
+          ? Math.round(picked.discountPercent)
+          : 0;
+
+      const brandedCoverUrl = buildBrandedSocialSlideUrl(picked.image, {
+        priceLabel: picked.priceFormatted,
+        badgeLabel:
+          discountPercent > 0
+            ? `-${discountPercent}% PROMO`
+            : picked.isNewArrival
+              ? 'NOUVEAU'
+              : 'EN STOCK',
+        badgeColorHex: discountPercent > 0 ? 'DC2626' : picked.isNewArrival ? '16A34A' : '1D4ED8',
+      });
+
+      const extraGallery = (picked.gallery || [])
+        .map((g) => resolveCloudinaryAsset(g))
+        .filter((u) => /^https?:\/\//i.test(u) && u !== resolvedImage)
+        .slice(0, 3);
+
+      const caption = buildVariedAutopilotCaption({
+        storeName: snap.storeName,
+        productTitle,
+        cleanBrand,
+        priceFormatted: picked.priceFormatted,
+        originalPriceFormatted,
+        discountPercent,
+        keySpec: picked.keySpec || '',
+        shortDesc: picked.shortDesc || '',
+        productUrl,
+        whatsappPhone: snap.whatsappPhone,
+        captionStyle: state.captionStyle,
+        variantIndex: state.logs.length + todayCount,
+      });
+
+      // If the product has extra gallery angles, publish a swipeable multi-photo gallery (branded cover + angles!)
+      if (extraGallery.length > 0) {
+        const multiRes = await publishMultiPhotoToFacebook({
+          pageId,
+          pageToken,
+          imageUrls: [brandedCoverUrl, ...extraGallery],
+          caption,
+        });
+        if (multiRes.postId) {
+          postId = multiRes.postId;
+          postedSlideCount = multiRes.uploadedCount;
+        }
+      }
+
+      if (!postId) {
+        const photoParams = new URLSearchParams({
+          url: brandedCoverUrl || resolvedImage,
+          caption,
+          published: 'true',
+          access_token: pageToken,
+        });
+        const fbPhotoResp = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/photos`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: photoParams.toString(),
+          }
+        );
+        const fbPhotoData = (await fbPhotoResp.json().catch(() => ({}))) as {
+          id?: string;
+          post_id?: string;
+          error?: { message?: string };
+        };
+        if (fbPhotoResp.ok && (fbPhotoData.post_id || fbPhotoData.id)) {
+          postId = fbPhotoData.post_id || fbPhotoData.id || '';
+        }
+
+        if (!postId) {
+          const feedParams = new URLSearchParams({
+            message: caption,
+            link: productUrl,
+            access_token: pageToken,
+          });
+          const fbFeedResp = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/feed`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: feedParams.toString(),
+            }
+          );
+          const fbFeedData = (await fbFeedResp.json().catch(() => ({}))) as {
+            id?: string;
+            error?: { message?: string };
+          };
+          if (!fbFeedResp.ok || !fbFeedData.id) {
+            const errMsg =
+              fbFeedData.error?.message ||
+              fbPhotoData.error?.message ||
+              `Facebook rejected post (HTTP ${fbFeedResp.status}).`;
+            state.lastRunAt = Date.now();
+            state.lastError = errMsg;
+            await saveFbAutopilotState(state);
+            return {
+              statusCode: 502,
+              body: { ok: false, error: errMsg },
+            };
+          }
+          postId = fbFeedData.id;
+        }
+      }
+
+      logProductId = picked.id;
+      logProductName = productTitle;
+      logPriceFormatted = picked.priceFormatted;
+      logImageUrl = resolvedImage;
+      newlyPostedIds = [picked.id];
     }
 
     const postUrl = postId.includes('_')
@@ -3587,21 +3857,23 @@ function appendAdminLoginRecord(
 
     const logEntry: FbAutopilotLogEntry = {
       id: `fbap-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
-      productId: picked.id,
-      productName: productTitle,
-      priceFormatted: picked.priceFormatted,
-      imageUrl: resolvedImage,
+      productId: logProductId,
+      productName: logProductName,
+      priceFormatted: logPriceFormatted,
+      imageUrl: logImageUrl,
       postId,
       postUrl,
       postedAt: Date.now(),
       dayKey: todayKey,
       source: options.source,
+      format: postedFormat,
+      slideCount: postedSlideCount,
     };
 
     const nextTodayCount = todayCount + 1;
     const nextState: FbAutopilotState = {
       ...state,
-      recentProductIds: [...recentIds, picked.id].slice(-250),
+      recentProductIds: [...recentIds, ...newlyPostedIds].slice(-250),
       dailyCounts: {
         ...state.dailyCounts,
         [todayKey]: nextTodayCount,
@@ -3664,6 +3936,9 @@ function appendAdminLoginRecord(
           : {}),
         ...(body.captionStyle === 'fr' || body.captionStyle === 'bilingual'
           ? { captionStyle: body.captionStyle }
+          : {}),
+        ...(body.postFormat === 'mix' || body.postFormat === 'single' || body.postFormat === 'carousel'
+          ? { postFormat: body.postFormat }
           : {}),
       });
       await saveFbAutopilotState(next);
@@ -3738,6 +4013,89 @@ function appendAdminLoginRecord(
 
   app.get('/api/cron/facebook-autopost', handleCronFacebookAutopost);
   app.post('/api/cron/facebook-autopost', handleCronFacebookAutopost);
+
+  // Direct Facebook Page Video Upload (Admin-Authenticated — uploads generated 9:16 promo video)
+  app.post('/api/admin/social/facebook/video', requireAdminAuth, mediaJsonParser, async (req, res) => {
+    try {
+      const pageId = cleanEnvVal(process.env.FB_PAGE_ID);
+      const pageToken = cleanEnvVal(process.env.FB_PAGE_ACCESS_TOKEN);
+      const pageName = cleanEnvVal(process.env.FB_PAGE_NAME) || 'Gladyns marketplace';
+
+      if (!pageId || !pageToken) {
+        res.status(503).json({
+          ok: false,
+          error: 'Facebook Page is not configured yet (add FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN in Vercel).',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        videoBase64?: string;
+        mimeType?: string;
+        title?: string;
+        description?: string;
+      };
+
+      const rawB64 = typeof body.videoBase64 === 'string' ? body.videoBase64.trim() : '';
+      const base64Data = rawB64.includes(',') ? rawB64.split(',')[1] : rawB64;
+      if (!base64Data) {
+        res.status(400).json({ ok: false, error: 'Missing video payload.' });
+        return;
+      }
+
+      const videoBuffer = Buffer.from(base64Data, 'base64');
+      if (videoBuffer.length < 1024) {
+        res.status(400).json({ ok: false, error: 'Generated video is empty or invalid.' });
+        return;
+      }
+
+      const mimeType =
+        typeof body.mimeType === 'string' && body.mimeType.startsWith('video/')
+          ? body.mimeType.split(';')[0].trim()
+          : 'video/webm';
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const videoTitle = (typeof body.title === 'string' && body.title.trim()) || 'Gladyns Marketplace Promo';
+      const videoDesc = (typeof body.description === 'string' && body.description.trim()) || videoTitle;
+
+      const form = new FormData();
+      form.append('access_token', pageToken);
+      form.append('title', videoTitle.slice(0, 120));
+      form.append('description', videoDesc.slice(0, 2200));
+      form.append('source', new Blob([videoBuffer], { type: mimeType }), `gladyns-promo.${ext}`);
+
+      const fbResp = await fetch(
+        `https://graph-video.facebook.com/v21.0/${encodeURIComponent(pageId)}/videos`,
+        {
+          method: 'POST',
+          body: form,
+        }
+      );
+      const fbData = (await fbResp.json().catch(() => ({}))) as {
+        id?: string;
+        error?: { message?: string };
+      };
+
+      if (!fbResp.ok || !fbData.id) {
+        res.status(502).json({
+          ok: false,
+          error: fbData.error?.message || `Facebook Video upload failed (HTTP ${fbResp.status}).`,
+        });
+        return;
+      }
+
+      res.status(201).json({
+        ok: true,
+        pageName,
+        videoId: fbData.id,
+        postUrl: `https://www.facebook.com/${pageId}/videos/${fbData.id}/`,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to upload video to Facebook.',
+      });
+    }
+  });
 
   // ============================================================================
   // INDEXNOW INSTANT SEARCH ENGINE PING (Bing, ChatGPT Search, DuckDuckGo, Yandex)
@@ -4897,6 +5255,7 @@ function appendAdminLoginRecord(
       shortDesc: string;
       sku: string;
       image: string;
+      gallery: string[];
       url: string;
       isHotDeal: boolean;
       isNewArrival: boolean;
@@ -4947,6 +5306,11 @@ function appendAdminLoginRecord(
         shortDesc: String(merged.shortDesc || merged.tagline || '').trim(),
         sku: String(merged.sku || id).trim(),
         image: toAbsoluteCatalogImageUrl(String(merged.image || ''), baseUrl),
+        gallery: Array.isArray(merged.gallery)
+          ? (merged.gallery as unknown[])
+              .filter((g): g is string => typeof g === 'string' && g.trim().length > 0)
+              .map((g) => toAbsoluteCatalogImageUrl(g, baseUrl))
+          : [],
         url: `${baseUrl}/product/${encodeURIComponent(
           buildProductSeoSlug({
             id,

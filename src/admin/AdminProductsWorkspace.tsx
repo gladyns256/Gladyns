@@ -10,7 +10,9 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Edit3,
+  Film,
   Flame,
   Globe,
   Hash,
@@ -49,10 +51,15 @@ import {
   pingIndexNow,
   prepareProductForFacebookMarketplace,
   publishProductToFacebook,
+  publishProductVideoToFacebook,
   shareProductWhatsAppStatus,
   triggerFacebookAutopilotNow,
   updateFacebookAutopilotSettings,
 } from '../utils/socialPublishing';
+import {
+  GeneratedProductVideo,
+  generateAnimatedProductVideo,
+} from '../utils/productVideoMaker';
 import { ResilientImage } from '../components/ResilientImage';
 import { CustomSelect } from '../components/CustomSelect';
 import {
@@ -336,8 +343,101 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   const [autopilotSaving, setAutopilotSaving] = useState(false);
   const [autopilotRunningNow, setAutopilotRunningNow] = useState(false);
 
+  // 1-Tap Animated 9:16 Product Video / Reel Maker State
+  const [videoModalProduct, setVideoModalProduct] = useState<Product | null>(null);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [videoGenerating, setVideoGenerating] = useState(false);
+  const [generatedVideo, setGeneratedVideo] = useState<GeneratedProductVideo | null>(null);
+  const [videoCaptionDraft, setVideoCaptionDraft] = useState('');
+  const [videoPostingFb, setVideoPostingFb] = useState(false);
+  const [videoPostedUrl, setVideoPostedUrl] = useState<string | null>(null);
+  const [videoError, setVideoError] = useState<string | null>(null);
+
+  const closeVideoModal = () => {
+    if (generatedVideo?.objectUrl) {
+      try {
+        URL.revokeObjectURL(generatedVideo.objectUrl);
+      } catch {
+        // ignore
+      }
+    }
+    setVideoModalProduct(null);
+    setGeneratedVideo(null);
+    setVideoGenerating(false);
+    setVideoProgress(0);
+    setVideoPostedUrl(null);
+    setVideoError(null);
+  };
+
+  const handleOpenVideoMaker = async (product: Product) => {
+    if (generatedVideo?.objectUrl) {
+      try {
+        URL.revokeObjectURL(generatedVideo.objectUrl);
+      } catch {
+        // ignore
+      }
+    }
+    setVideoModalProduct(product);
+    setGeneratedVideo(null);
+    setVideoPostedUrl(null);
+    setVideoError(null);
+    setVideoProgress(5);
+    setVideoGenerating(true);
+
+    try {
+      const result = await generateAnimatedProductVideo(product, siteSettings, (pct) => {
+        setVideoProgress(pct);
+      });
+      setGeneratedVideo(result);
+      setVideoCaptionDraft(result.caption);
+    } catch (err) {
+      setVideoError(err instanceof Error ? err.message : 'Unable to generate product video.');
+    } finally {
+      setVideoGenerating(false);
+    }
+  };
+
+  const handleDownloadGeneratedVideo = () => {
+    if (!generatedVideo) return;
+    const a = document.createElement('a');
+    a.href = generatedVideo.objectUrl;
+    a.download = generatedVideo.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    onShowToast?.(`Downloaded "${generatedVideo.filename}" — ready for WhatsApp Status, TikTok & Reels!`);
+  };
+
+  const handlePublishVideoToFacebook = async () => {
+    if (!generatedVideo || !adminToken || videoPostingFb) return;
+    setVideoPostingFb(true);
+    setVideoError(null);
+    try {
+      const res = await publishProductVideoToFacebook({
+        videoBlob: generatedVideo.blob,
+        mimeType: generatedVideo.mimeType,
+        title: generatedVideo.title,
+        description: videoCaptionDraft.trim() || generatedVideo.caption,
+        adminToken,
+      });
+      if (res.ok) {
+        setVideoPostedUrl(res.postUrl || 'https://www.facebook.com/');
+        if (videoModalProduct) markProductPostedToFb(videoModalProduct.id);
+        const okMsg = `Uploaded promo video to Facebook (${res.pageName || fbPageName})!`;
+        setStatusBanner(okMsg);
+        onShowToast?.(okMsg);
+      } else {
+        setVideoError(res.error || 'Facebook video upload failed.');
+      }
+    } finally {
+      setVideoPostingFb(false);
+    }
+  };
+
   const handleUpdateAutopilot = async (
-    patch: Partial<Pick<FbAutopilotState, 'enabled' | 'postsPerDay' | 'poolMode' | 'captionStyle'>>
+    patch: Partial<
+      Pick<FbAutopilotState, 'enabled' | 'postsPerDay' | 'poolMode' | 'captionStyle' | 'postFormat'>
+    >
   ) => {
     if (!adminToken || autopilotSaving) return;
     setAutopilotSaving(true);
@@ -1413,7 +1513,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
 
             {autopilotExpanded && (
               <div className="px-4 py-3.5 border-t border-slate-100 space-y-3.5 bg-white">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Posts Per Day
@@ -1432,6 +1532,35 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                           }`}
                         >
                           {count}/day
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Slide Format
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { id: 'mix', label: 'Smart Mix' },
+                          { id: 'carousel', label: '4-Slide' },
+                          { id: 'single', label: 'Single' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={autopilotSaving}
+                          onClick={() => handleUpdateAutopilot({ postFormat: opt.id })}
+                          className={`flex-1 h-8 px-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            (autopilotState.postFormat || 'mix') === opt.id
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              : 'bg-[#F4F8FF] border-slate-200 text-slate-700 hover:border-[#1D4ED8]'
+                          }`}
+                        >
+                          {opt.label}
                         </button>
                       ))}
                     </div>
@@ -1523,7 +1652,12 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                               <p className="font-bold text-slate-900 truncate">{entry.productName}</p>
                               <p className="text-[10.5px] text-slate-500">
                                 {entry.priceFormatted} · {entry.dayKey} ·{' '}
-                                {entry.source === 'cron' ? 'Scheduled' : 'Manual Test'}
+                                {entry.format === 'carousel'
+                                  ? `${entry.slideCount || 4}-Slide Showcase`
+                                  : entry.slideCount && entry.slideCount > 1
+                                    ? `${entry.slideCount}-Angle Gallery`
+                                    : 'Branded Slide'}{' '}
+                                · {entry.source === 'cron' ? 'Scheduled' : 'Manual Test'}
                               </p>
                             </div>
                           </div>
@@ -1940,6 +2074,15 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() => void handleOpenVideoMaker(p)}
+                        title="Create 9:16 Animated Promo Video & Post to Facebook / WhatsApp / TikTok"
+                        aria-label={`Create promo video for ${p.name}`}
+                        className="w-8 h-8 rounded-lg border border-purple-200 bg-purple-50/90 hover:bg-purple-600 hover:border-purple-600 text-purple-700 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Film className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void handlePrepareFacebookMarketplace(p)}
                         disabled={preparingMpId === p.id}
                         title="Copy description, download photo & open Facebook Marketplace"
@@ -2024,6 +2167,173 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             </div>
           )}
         </div>
+
+        {/* 1-Tap Animated 9:16 Product Video / Reel Preview & Facebook Upload Modal */}
+        {videoModalProduct && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Product Promo Video Studio"
+            className="fixed inset-0 z-[80] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !videoGenerating && !videoPostingFb) {
+                closeVideoModal();
+              }
+            }}
+          >
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0">
+                    <Film className="w-4.5 h-4.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                      9:16 Animated Promo Video
+                    </h3>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {videoModalProduct.name} · Reels, Facebook Video, TikTok &amp; WhatsApp Status
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={videoGenerating || videoPostingFb}
+                  onClick={closeVideoModal}
+                  aria-label="Close video modal"
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer disabled:opacity-40"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                {videoGenerating ? (
+                  <div className="py-12 text-center space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mx-auto">
+                      <Loader2 className="w-7 h-7 animate-spin" />
+                    </div>
+                    <div>
+                      <p className="font-display text-sm font-extrabold text-slate-900">
+                        Rendering animated 9:16 promo video... ({videoProgress}%)
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Animating product angles, FCFA price banner &amp; Abidjan delivery outro (~7 sec)
+                      </p>
+                    </div>
+                    <div className="max-w-xs mx-auto h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#1D4ED8] to-purple-600 transition-all duration-200"
+                        style={{ width: `${Math.max(8, videoProgress)}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : generatedVideo ? (
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                    <div className="md:col-span-5 flex flex-col items-center">
+                      <div className="w-full max-w-[230px] aspect-[9/16] rounded-2xl overflow-hidden bg-slate-950 ring-2 ring-slate-200 shadow-lg">
+                        <video
+                          src={generatedVideo.objectUrl}
+                          controls
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-2 tabular-nums">
+                        720×1280 · {(generatedVideo.sizeBytes / (1024 * 1024)).toFixed(2)} MB ·{' '}
+                        {generatedVideo.mimeType.includes('mp4') ? 'MP4' : 'WebM'}
+                      </p>
+                    </div>
+
+                    <div className="md:col-span-7 space-y-3.5">
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                          Facebook Video Caption
+                        </label>
+                        <textarea
+                          rows={7}
+                          value={videoCaptionDraft}
+                          onChange={(e) => setVideoCaptionDraft(e.target.value)}
+                          className="w-full rounded-xl bg-[#F4F8FF] border border-slate-200 p-3 text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                        />
+                      </div>
+
+                      {videoError && (
+                        <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+                          {videoError}
+                        </p>
+                      )}
+
+                      {videoPostedUrl && (
+                        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-800 font-bold">
+                          <span className="inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>Live on {fbPageName}!</span>
+                          </span>
+                          <a
+                            href={videoPostedUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[#1877F2] hover:underline shrink-0"
+                          >
+                            <span>View Video</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
+                      )}
+
+                      <div className="flex flex-col gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={videoPostingFb || !fbConfigured}
+                          onClick={() => void handlePublishVideoToFacebook()}
+                          className="w-full h-11 px-4 rounded-xl bg-[#1877F2] hover:bg-[#145DBF] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {videoPostingFb ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Uploading Video to Facebook...</span>
+                            </>
+                          ) : (
+                            <>
+                              <FacebookGlyph className="w-4 h-4" />
+                              <span>Post Video Directly to Facebook Page</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleDownloadGeneratedVideo}
+                          className="w-full h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Download className="w-4 h-4 text-purple-600" />
+                          <span>Download Video (WhatsApp Status / TikTok / Reels)</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-8 text-center space-y-3">
+                    <p className="text-sm font-bold text-rose-600">
+                      {videoError || 'Could not generate video.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenVideoMaker(videoModalProduct)}
+                      className="h-9 px-4 rounded-xl bg-[#1D4ED8] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Try Again
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
