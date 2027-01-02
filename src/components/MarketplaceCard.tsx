@@ -176,26 +176,29 @@ export const NewArrivalCard: React.FC<CardBaseProps> = ({
           onClick={() => onOpenProduct(product)}
           className="text-left w-full cursor-pointer"
         >
-          <h3 className="font-display text-[13px] sm:text-base font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 sm:line-clamp-1 leading-snug min-h-[2.25rem] sm:min-h-0">
+          <h3 className="font-display text-[13px] sm:text-base font-bold text-slate-900 group-hover:text-[#1D4ED8] transition-colors line-clamp-2 leading-snug min-h-[2.25rem] sm:min-h-[2.75rem]">
             {product.name}
           </h3>
         </button>
-
-        <p className="hidden sm:block text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-          {product.shortDesc}
-        </p>
       </div>
     </div>
 
-    <div className="px-0.5 mt-2.5 sm:mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-      <span className="text-[13.5px] sm:text-base font-extrabold text-slate-900 tabular-nums truncate">
-        {formatFCFA(product.price)}
-      </span>
+    <div className="px-0.5 mt-2.5 sm:mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+      <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5 min-w-0">
+        <span className="text-[13.5px] sm:text-base font-extrabold text-slate-900 tabular-nums truncate">
+          {formatFCFA(product.price)}
+        </span>
+        {product.originalPrice && (
+          <span className="text-[11px] text-[#DC2626] decoration-[#DC2626] line-through tabular-nums">
+            {formatFCFA(product.originalPrice)}
+          </span>
+        )}
+      </div>
       <AddToCartButton
         added={justAdded}
         onClick={() => onAddToCart(product)}
         size="sm"
-        className="w-full sm:w-auto"
+        className="w-full sm:w-auto shrink-0"
       />
     </div>
   </article>

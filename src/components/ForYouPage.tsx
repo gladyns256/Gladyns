@@ -752,9 +752,11 @@ export const ForYouPage: React.FC<ForYouPageProps> = ({
                         </h3>
                       </button>
 
-                      <p className="hidden sm:line-clamp-2 text-xs text-slate-500 mt-1 leading-relaxed">
-                        {product.keySpec} — {product.shortDesc}
-                      </p>
+                      {product.keySpec && (
+                        <p className="hidden sm:block text-xs text-slate-500 mt-1 truncate">
+                          {product.keySpec}
+                        </p>
+                      )}
                     </div>
 
                     <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
