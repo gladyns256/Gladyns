@@ -8264,6 +8264,7 @@ ${itemsXml}
     <title>${escapeHtmlAttr(title)}</title>
     <meta name="description" content="${escapeHtmlAttr(description)}" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="msvalidate.01" content="6E9FF572CEFED270FFE2006D3502641D" />
     <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
     <link rel="icon" type="image/png" sizes="192x192" href="${escapeHtmlAttr(baseUrl)}/icon-192.png" />
     <link rel="icon" type="image/svg+xml" href="${escapeHtmlAttr(baseUrl)}/gladyns-icon.svg" />
@@ -8297,6 +8298,13 @@ ${itemsXml}
 </html>`,
     };
   }
+
+  app.get('/BingSiteAuth.xml', (_req, res) => {
+    res
+      .status(200)
+      .setHeader('Content-Type', 'application/xml; charset=utf-8')
+      .send('<?xml version="1.0"?>\n<users>\n\t<user>6E9FF572CEFED270FFE2006D3502641D</user>\n</users>\n');
+  });
 
   app.get('/api/og', async (req, res) => {
     const rawTarget = typeof req.query.path === 'string' ? req.query.path : '/';
