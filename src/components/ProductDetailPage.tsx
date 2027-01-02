@@ -617,320 +617,229 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         </div>
       </div>
 
-      {/* CLEAN STUDIO PRODUCT GALLERY — EDGE-TO-EDGE FULL WIDTH ON MOBILE, TAP FOR FULL SCREEN */}
-      <section aria-label="Product gallery" className="w-full bg-white sm:bg-[#F8FAFF] pt-0 sm:pt-5">
-        <div className="max-w-[1360px] mx-auto px-0 sm:px-6 pb-2 sm:pb-4">
-          <div
-            className={`w-full relative bg-white sm:bg-gradient-to-b sm:from-white sm:via-white sm:to-[#F4F8FF]/60 rounded-none sm:rounded-3xl ring-0 sm:ring-1 sm:ring-blue-100/90 shadow-none sm:shadow-[0_18px_42px_-24px_rgba(15,23,42,0.2)] overflow-hidden select-none ${
-              isDraggingSlide ? 'cursor-grabbing' : 'cursor-zoom-in'
-            }`}
-            onTouchStart={(e) => {
-              setIsZooming(false);
-              didSwipeSlideRef.current = false;
-              sliderTouchStartX.current = e.touches[0].clientX;
-            }}
-            onTouchEnd={(e) => {
-              if (sliderTouchStartX.current === null || sliderImages.length <= 1) return;
-              const diff = sliderTouchStartX.current - e.changedTouches[0].clientX;
-              if (Math.abs(diff) > 35) {
-                didSwipeSlideRef.current = true;
-                if (diff > 35) {
-                  setActiveIndex((prev) => (prev + 1) % sliderImages.length);
-                } else {
-                  setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
-                }
-              }
-              sliderTouchStartX.current = null;
-            }}
-            onMouseEnter={() => {
-              if (!isDraggingSlide) setIsZooming(true);
-            }}
-            onMouseMove={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (rect.width > 0 && rect.height > 0) {
-                const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-                const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-                setZoomOrigin({ x, y });
-              }
-              if (sliderTouchStartX.current !== null && Math.abs(sliderTouchStartX.current - e.clientX) > 12) {
-                setIsDraggingSlide(true);
-                didSwipeSlideRef.current = true;
-                setIsZooming(false);
-              }
-            }}
-            onMouseDown={(e) => {
-              didSwipeSlideRef.current = false;
-              if (sliderImages.length <= 1) return;
-              sliderTouchStartX.current = e.clientX;
-            }}
-            onMouseUp={(e) => {
-              if (sliderTouchStartX.current !== null && sliderImages.length > 1) {
-                const diff = sliderTouchStartX.current - e.clientX;
-                if (diff > 45) {
-                  didSwipeSlideRef.current = true;
-                  setActiveIndex((prev) => (prev + 1) % sliderImages.length);
-                } else if (diff < -45) {
-                  didSwipeSlideRef.current = true;
-                  setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
-                }
-              }
-              sliderTouchStartX.current = null;
-              setIsDraggingSlide(false);
-            }}
-            onMouseLeave={() => {
-              sliderTouchStartX.current = null;
-              setIsDraggingSlide(false);
-              setIsZooming(false);
-            }}
-            onClick={() => {
-              if (didSwipeSlideRef.current) {
-                didSwipeSlideRef.current = false;
-                return;
-              }
-              setLightboxZoomed(false);
-              openLightboxAt(activeIndex);
-            }}
+      {/* UNIFIED 2-COLUMN DESKTOP / EDGE-TO-EDGE MOBILE PRODUCT WORKSPACE */}
+      <div className="max-w-[1360px] mx-auto px-0 sm:px-6 pt-0 sm:pt-6 lg:pt-8 pb-8 sm:pb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-y-6 lg:gap-x-10 lg:gap-y-8 items-start">
+          {/* LEFT COLUMN ROW 1 (Order 1): Studio Product Gallery */}
+          <section
+            aria-label="Product gallery"
+            className="order-1 lg:col-span-6 xl:col-span-7 w-full"
           >
-            <div className="relative w-full aspect-square sm:aspect-auto sm:h-[460px] lg:h-[540px] overflow-hidden bg-white">
-              {/* Smooth Horizontal Sliding Track */}
-              <div
-                onContextMenu={(e) => e.preventDefault()}
-                onDragStart={(e) => e.preventDefault()}
-                className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform select-none"
-                style={{ transform: `translateX(-${activeIndex * 100}%)` }}
-              >
-                {sliderImages.map((imgSrc, idx) => {
-                  const isZoomedActive = idx === activeIndex && isZooming && !isDraggingSlide;
-                  return (
-                    <div
-                      key={`${product.id}-slide-${idx}`}
-                      className="w-full h-full shrink-0 relative overflow-hidden bg-white flex items-center justify-center p-0 sm:p-6"
-                    >
-                      <div
-                        className="w-full h-full transition-transform duration-200 ease-out will-change-transform flex items-center justify-center"
-                        style={{
-                          transform: isZoomedActive ? 'scale(1.85)' : 'scale(1)',
-                          transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
-                        }}
-                      >
-                        <ResilientImage
-                          src={imgSrc}
-                          alt={`${product.name} — view ${idx + 1}`}
-                          className="w-full h-full object-cover sm:object-contain object-center pointer-events-none sm:drop-shadow-[0_14px_26px_rgba(15,23,42,0.12)]"
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Top-left Status Badge & Top-right Wishlist */}
-              <div onClick={(e) => e.stopPropagation()}>{renderPrimaryOverlayBadges()}</div>
-
-              {/* Subtle Bottom Tap-for-Full-Screen Pill */}
-              <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0B1F4D]/75 text-white text-[11px] font-semibold backdrop-blur-md shadow-sm">
-                <Maximize2 className="w-3 h-3 text-blue-200" />
-                <span>Tap photo for full screen</span>
-              </div>
-
-              <button
-                type="button"
-                onMouseEnter={() => setIsZooming(false)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxZoomed(false);
-                  openLightboxAt(activeIndex);
-                }}
-                aria-label="Open full-screen photo"
-                className="absolute top-4 right-16 z-10 w-10 h-10 rounded-full bg-white/95 hover:bg-[#EFF6FF] text-slate-700 hover:text-[#1D4ED8] backdrop-blur-md shadow-md ring-1 ring-blue-100 flex items-center justify-center transition-all cursor-pointer"
-              >
-                <Maximize2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Dedicated Below-Image Gallery Strip (Off the image display · Shows up to 3 sliding thumbnails only if product has 2–3 images) */}
-        <div className="w-full border-b border-blue-100/80 bg-[#F8FAFF]/85">
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-            {sliderImages.length > 1 ? (
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2">
-                  {sliderImages.map((img, idx) => {
-                    const isActive = idx === activeIndex;
+            <div
+              className={`w-full relative bg-[#F8FAFF] rounded-none sm:rounded-3xl ring-0 sm:ring-1 sm:ring-blue-100/90 shadow-none sm:shadow-[0_18px_42px_-24px_rgba(15,23,42,0.18)] overflow-hidden select-none ${
+                isDraggingSlide ? 'cursor-grabbing' : 'cursor-zoom-in'
+              }`}
+              onTouchStart={(e) => {
+                setIsZooming(false);
+                didSwipeSlideRef.current = false;
+                sliderTouchStartX.current = e.touches[0].clientX;
+              }}
+              onTouchEnd={(e) => {
+                if (sliderTouchStartX.current === null || sliderImages.length <= 1) return;
+                const diff = sliderTouchStartX.current - e.changedTouches[0].clientX;
+                if (Math.abs(diff) > 35) {
+                  didSwipeSlideRef.current = true;
+                  if (diff > 35) {
+                    setActiveIndex((prev) => (prev + 1) % sliderImages.length);
+                  } else {
+                    setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
+                  }
+                }
+                sliderTouchStartX.current = null;
+              }}
+              onMouseEnter={() => {
+                if (!isDraggingSlide) setIsZooming(true);
+              }}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                  const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+                  const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+                  setZoomOrigin({ x, y });
+                }
+                if (sliderTouchStartX.current !== null && Math.abs(sliderTouchStartX.current - e.clientX) > 12) {
+                  setIsDraggingSlide(true);
+                  didSwipeSlideRef.current = true;
+                  setIsZooming(false);
+                }
+              }}
+              onMouseDown={(e) => {
+                didSwipeSlideRef.current = false;
+                if (sliderImages.length <= 1) return;
+                sliderTouchStartX.current = e.clientX;
+              }}
+              onMouseUp={(e) => {
+                if (sliderTouchStartX.current !== null && sliderImages.length > 1) {
+                  const diff = sliderTouchStartX.current - e.clientX;
+                  if (diff > 45) {
+                    didSwipeSlideRef.current = true;
+                    setActiveIndex((prev) => (prev + 1) % sliderImages.length);
+                  } else if (diff < -45) {
+                    didSwipeSlideRef.current = true;
+                    setActiveIndex((prev) => (prev - 1 + sliderImages.length) % sliderImages.length);
+                  }
+                }
+                sliderTouchStartX.current = null;
+                setIsDraggingSlide(false);
+              }}
+              onMouseLeave={() => {
+                sliderTouchStartX.current = null;
+                setIsDraggingSlide(false);
+                setIsZooming(false);
+              }}
+              onClick={() => {
+                if (didSwipeSlideRef.current) {
+                  didSwipeSlideRef.current = false;
+                  return;
+                }
+                setLightboxZoomed(false);
+                openLightboxAt(activeIndex);
+              }}
+            >
+              <div className="relative w-full aspect-square lg:aspect-auto lg:h-[560px] xl:h-[620px] overflow-hidden bg-gradient-to-b from-white via-[#FAFCFF] to-[#F4F8FF]">
+                {/* Smooth Horizontal Sliding Track */}
+                <div
+                  onContextMenu={(e) => e.preventDefault()}
+                  onDragStart={(e) => e.preventDefault()}
+                  className="flex w-full h-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform select-none"
+                  style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+                >
+                  {sliderImages.map((imgSrc, idx) => {
+                    const isZoomedActive = idx === activeIndex && isZooming && !isDraggingSlide;
                     return (
-                      <button
-                        key={`${product.id}-below-thumb-${idx}`}
-                        type="button"
-                        aria-label={`Slide to image ${idx + 1}`}
-                        onClick={() => setActiveIndex(idx)}
-                        className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-white transition-all duration-200 cursor-pointer ${
-                          isActive
-                            ? 'ring-2 ring-[#2563EB] shadow-sm opacity-100'
-                            : 'ring-1 ring-blue-100 opacity-65 hover:opacity-100'
-                        }`}
+                      <div
+                        key={`${product.id}-slide-${idx}`}
+                        className="w-full h-full shrink-0 relative overflow-hidden flex items-center justify-center p-0 sm:p-4 lg:p-5"
                       >
-                        <ResilientImage
-                          src={img}
-                          alt={`${product.name} view ${idx + 1}`}
-                          className="w-full h-full object-contain p-1"
-                        />
-                      </button>
+                        <div
+                          className="w-full h-full transition-transform duration-200 ease-out will-change-transform flex items-center justify-center"
+                          style={{
+                            transform: isZoomedActive ? 'scale(1.85)' : 'scale(1)',
+                            transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                          }}
+                        >
+                          <ResilientImage
+                            src={imgSrc}
+                            alt={`${product.name} — view ${idx + 1}`}
+                            className="w-full h-full object-cover sm:object-contain object-center pointer-events-none sm:drop-shadow-[0_14px_28px_rgba(15,23,42,0.12)]"
+                          />
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
 
-                <div className="flex flex-col gap-1.5 pl-1">
-                  <span className="text-xs font-bold text-[#1D4ED8] tabular-nums">
-                    {activeIndex + 1} / {sliderImages.length}
-                  </span>
-                  <div className="flex items-center gap-1.5" role="tablist" aria-label="Slide selector">
-                    {sliderImages.map((_, idx) => {
+                {/* Top-left Status Badge & Top-right Wishlist */}
+                <div onClick={(e) => e.stopPropagation()}>{renderPrimaryOverlayBadges()}</div>
+
+                {/* Subtle Bottom Tap-for-Full-Screen Pill */}
+                <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0B1F4D]/75 text-white text-[11px] font-semibold backdrop-blur-md shadow-sm">
+                  <Maximize2 className="w-3 h-3 text-blue-200" />
+                  <span>Tap photo for full screen</span>
+                </div>
+
+                <button
+                  type="button"
+                  onMouseEnter={() => setIsZooming(false)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxZoomed(false);
+                    openLightboxAt(activeIndex);
+                  }}
+                  aria-label="Open full-screen photo"
+                  className="absolute top-4 right-16 z-10 w-10 h-10 rounded-full bg-white/95 hover:bg-[#EFF6FF] text-slate-700 hover:text-[#1D4ED8] backdrop-blur-md shadow-md ring-1 ring-blue-100 flex items-center justify-center transition-all cursor-pointer"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Clean Below-Image Thumbnail & Zoom Bar (Nested inside Left Column) */}
+            <div className="px-4 sm:px-1 pt-3 flex flex-wrap items-center justify-between gap-3">
+              {sliderImages.length > 1 ? (
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    {sliderImages.map((img, idx) => {
                       const isActive = idx === activeIndex;
                       return (
                         <button
-                          key={`${product.id}-dot-${idx}`}
+                          key={`${product.id}-below-thumb-${idx}`}
                           type="button"
-                          role="tab"
-                          aria-selected={isActive}
-                          aria-label={`View slide ${idx + 1}`}
+                          aria-label={`Slide to image ${idx + 1}`}
                           onClick={() => setActiveIndex(idx)}
-                          className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                          className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-white transition-all duration-200 cursor-pointer ${
                             isActive
-                              ? 'w-6 bg-[#2563EB]'
-                              : 'w-2 bg-blue-200 hover:bg-blue-300'
+                              ? 'ring-2 ring-[#2563EB] shadow-sm opacity-100'
+                              : 'ring-1 ring-blue-100 opacity-65 hover:opacity-100'
                           }`}
-                        />
+                        >
+                          <ResilientImage
+                            src={img}
+                            alt={`${product.name} view ${idx + 1}`}
+                            className="w-full h-full object-contain p-1"
+                          />
+                        </button>
                       );
                     })}
                   </div>
+
+                  <div className="flex flex-col gap-1.5 pl-1">
+                    <span className="text-xs font-bold text-[#1D4ED8] tabular-nums">
+                      {activeIndex + 1} / {sliderImages.length}
+                    </span>
+                    <div className="flex items-center gap-1.5" role="tablist" aria-label="Slide selector">
+                      {sliderImages.map((_, idx) => {
+                        const isActive = idx === activeIndex;
+                        return (
+                          <button
+                            key={`${product.id}-dot-${idx}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            aria-label={`View slide ${idx + 1}`}
+                            onClick={() => setActiveIndex(idx)}
+                            className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                              isActive
+                                ? 'w-6 bg-[#2563EB]'
+                                : 'w-2 bg-blue-200 hover:bg-blue-300'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
+              ) : (
+                <div />
+              )}
+
+              <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                <ZoomIn className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                <span>Hover image to zoom</span>
+                {sliderImages.length > 1 && (
+                  <>
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span>Drag or select to slide</span>
+                  </>
+                )}
               </div>
-            ) : (
-              <div />
+            </div>
+          </section>
+
+          {/* LEFT COLUMN ROW 2 (Order 3 on Mobile, Left Col Row 2 on Desktop): Description + Quick Highlights + Specs & Reviews + Bundle + FAQ */}
+          <div className="order-3 lg:order-3 lg:col-span-6 xl:col-span-7 px-4 sm:px-0">
+            {product.shortDesc && (
+              <div className="mb-8 rounded-2xl bg-[#F8FAFF] border border-blue-100/90 p-5">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#1D4ED8] mb-2">
+                  Product Overview
+                </p>
+                <p className="text-sm sm:text-[15px] text-slate-700 leading-relaxed">
+                  {product.shortDesc}
+                </p>
+              </div>
             )}
-
-            <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-              <ZoomIn className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
-              <span>Hover image to zoom</span>
-              {sliderImages.length > 1 && (
-                <>
-                  <span className="text-slate-300" aria-hidden="true">
-                    ·
-                  </span>
-                  <span>Drag or select to slide</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* PRODUCT DETAILS & PURCHASE WORKSPACE */}
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-y-6 gap-x-8 lg:gap-y-8 lg:gap-x-12 items-start">
-          {/* Block 1 (Order 1): Product Identity + Description */}
-          <div className="lg:col-span-7 order-1">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-              {isUnbrandedBrand(product.brand) ? (
-                <button
-                  type="button"
-                  onClick={() => onNavigateCategory(product.category)}
-                  className="inline-flex items-center gap-2 hover:underline cursor-pointer"
-                >
-                  <VerifiedBadge
-                    label={`Verified Quality · ${product.subCategoryName || product.categoryName}`}
-                  />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onNavigateBrand(product.brand)}
-                  className="inline-flex items-center gap-2 hover:underline cursor-pointer"
-                >
-                  <VerifiedBadge label={`${product.brand} Official Store`} />
-                </button>
-              )}
-              {isAvailable ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                  <PackageCheck className="w-4 h-4 shrink-0" />
-                  <span>In Stock · {product.stockCount} available</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E11D48]">
-                  <PackageX className="w-4 h-4 shrink-0" />
-                  <span>Sold Out · Currently Unavailable</span>
-                </span>
-              )}
-            </div>
-
-            <h1 className="font-display text-2xl sm:text-3xl lg:text-[34px] font-extrabold text-slate-900 tracking-tight leading-tight mb-2">
-              {product.name}
-            </h1>
-
-            <p className="text-xs sm:text-sm font-semibold text-[#1D4ED8]/85 mb-4">
-              {product.keySpec}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 mb-6 pb-5 border-b border-blue-100/80">
-              {displayedReviews.length > 0 ? (
-                <>
-                  <span className="inline-flex items-center gap-1 font-bold text-slate-900 tabular-nums">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    {(
-                      displayedReviews.reduce((sum, r) => sum + r.rating, 0) /
-                      displayedReviews.length
-                    ).toFixed(1)}
-                  </span>
-                  <span className="text-slate-300" aria-hidden="true">
-                    ·
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('reviews')}
-                    className="tabular-nums hover:text-[#1D4ED8] transition-colors cursor-pointer"
-                  >
-                    {displayedReviews.length}{' '}
-                    {displayedReviews.length === 1 ? 'review' : 'reviews'}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('reviews')}
-                  className="text-slate-500 hover:text-[#1D4ED8] font-medium transition-colors cursor-pointer"
-                >
-                  No reviews yet — be the first to review
-                </button>
-              )}
-              <span className="text-slate-300" aria-hidden="true">
-                ·
-              </span>
-              <span className="inline-flex items-center gap-1 font-semibold text-slate-700 tabular-nums">
-                <Eye className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
-                <span>
-                  {viewCount.toLocaleString()} {viewCount === 1 ? 'view' : 'views'}
-                </span>
-              </span>
-              {product.sku && (
-                <>
-                  <span className="text-slate-300" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="text-slate-400 font-mono text-[11px]">
-                    SKU: {product.sku}
-                  </span>
-                </>
-              )}
-            </div>
-
-            <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed">
-              {product.shortDesc}
-            </p>
-          </div>
-
-          {/* Block 3 (Order 3 on mobile — right after Buy Box; Left Col Row 2 on desktop): Quick Highlights + Specs & Reviews */}
-          <div className="lg:col-span-7 order-3 lg:order-2">
             {/* Quick Highlights Bar (Clean Architectural Spec Grid) */}
             {highlightSpecs.length > 0 && (
               <div className="mb-8">
@@ -1233,8 +1142,106 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </div>
           </div>
 
-          {/* Block 2 (Order 2 on mobile — right after Product Description; Sticky Right Column on desktop): Purchase Card */}
-          <aside className="order-2 lg:order-3 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-24">
+          {/* RIGHT COLUMN (Order 2 on Mobile, Sticky Right Column beside Photo on Desktop): Product Identity + Purchase Card */}
+          <aside className="order-2 lg:order-2 lg:col-span-6 xl:col-span-5 lg:col-start-7 xl:col-start-8 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-24 px-4 sm:px-0 space-y-5">
+            {/* Above-the-Fold Product Identity */}
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                {isUnbrandedBrand(product.brand) ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateCategory(product.category)}
+                    className="inline-flex items-center gap-2 hover:underline cursor-pointer"
+                  >
+                    <VerifiedBadge
+                      label={`Verified Quality · ${product.subCategoryName || product.categoryName}`}
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateBrand(product.brand)}
+                    className="inline-flex items-center gap-2 hover:underline cursor-pointer"
+                  >
+                    <VerifiedBadge label={`${product.brand} Official Store`} />
+                  </button>
+                )}
+                {isAvailable ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                    <PackageCheck className="w-4 h-4 shrink-0" />
+                    <span>In Stock · {product.stockCount} available</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E11D48]">
+                    <PackageX className="w-4 h-4 shrink-0" />
+                    <span>Sold Out · Currently Unavailable</span>
+                  </span>
+                )}
+              </div>
+
+              <h1 className="font-display text-2xl sm:text-[26px] xl:text-[30px] font-extrabold text-slate-900 tracking-tight leading-snug mb-1.5">
+                {product.name}
+              </h1>
+
+              {product.keySpec && (
+                <p className="text-xs sm:text-sm font-semibold text-[#1D4ED8]/90 mb-3">
+                  {product.keySpec}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                {displayedReviews.length > 0 ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 font-bold text-slate-900 tabular-nums">
+                      <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                      {(
+                        displayedReviews.reduce((sum, r) => sum + r.rating, 0) /
+                        displayedReviews.length
+                      ).toFixed(1)}
+                    </span>
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('reviews')}
+                      className="tabular-nums hover:text-[#1D4ED8] transition-colors cursor-pointer"
+                    >
+                      {displayedReviews.length}{' '}
+                      {displayedReviews.length === 1 ? 'review' : 'reviews'}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('reviews')}
+                    className="text-slate-500 hover:text-[#1D4ED8] font-medium transition-colors cursor-pointer"
+                  >
+                    No reviews yet — be the first to review
+                  </button>
+                )}
+                <span className="text-slate-300" aria-hidden="true">
+                  ·
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-700 tabular-nums">
+                  <Eye className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" />
+                  <span>
+                    {viewCount.toLocaleString()} {viewCount === 1 ? 'view' : 'views'}
+                  </span>
+                </span>
+                {product.sku && (
+                  <>
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-slate-400 font-mono text-[11px]">
+                      SKU: {product.sku}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
             <div className="bg-white rounded-3xl border border-blue-100/90 shadow-[0_20px_50px_-20px_rgba(29,78,216,0.16)] overflow-hidden">
               {/* Soft Royal Sapphire Pricing Header */}
               <div className="bg-gradient-to-br from-[#F4F8FF] via-[#EFF6FF]/75 to-white border-b border-blue-100/80 px-5 py-5 sm:px-7 sm:py-6">
@@ -1657,7 +1664,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
         {/* Related Products (Strictly Same Sub-Category / Category / Brand) */}
         {relatedProducts.length > 0 && (
-          <section className="mt-14 pt-8 border-t border-blue-100/80">
+          <section className="mt-14 pt-8 border-t border-blue-100/80 px-4 sm:px-0">
             <div className="flex items-end justify-between gap-3 mb-6">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-widest text-[#1D4ED8]">
