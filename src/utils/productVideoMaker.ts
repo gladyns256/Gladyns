@@ -452,25 +452,28 @@ export async function generateAnimatedProductVideo(
         ctx.fillText(line, W / 2, 845 + yShift + idx * 54);
       });
 
-      // CTA Button Pill
+      // CTA Button Pill (auto-fitted so text never overflows left/right edges)
       const ctaPulse = 1 + 0.03 * Math.sin(localMs / 150);
+      const ctaLabel = 'COMMANDER SUR GLADYNS.STORE';
       ctx.save();
-      ctx.translate(W / 2, 1085 + yShift);
+      ctx.translate(W / 2, 1072 + yShift);
       ctx.scale(ctaPulse, ctaPulse);
-      drawRoundedRect(ctx, -260, -48, 520, 96, 48);
+      ctx.font = '900 26px "Plus Jakarta Sans", Arial, sans-serif';
+      const ctaTextW = ctx.measureText(ctaLabel).width;
+      const pillW = Math.min(W - 88, Math.max(520, ctaTextW + 76));
+      drawRoundedRect(ctx, -pillW / 2, -46, pillW, 92, 46);
       ctx.fillStyle = '#25D366';
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 32px "Plus Jakarta Sans", Arial, sans-serif';
-      ctx.fillText('COMMANDER SUR GLADYNS.STORE', 0, 12);
+      ctx.fillText(ctaLabel, 0, 10, pillW - 48);
       ctx.restore();
     }
 
-    // Footer domain bar
+    // Footer domain bar (positioned cleanly above Facebook/Reels bottom scrub bar)
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.font = '700 20px "DM Sans", Arial, sans-serif';
-    ctx.fillText('https://gladyns.store', W / 2, H - 30);
+    ctx.fillText('https://gladyns.store', W / 2, H - 52);
   };
 
   const recordWithMime = async (
