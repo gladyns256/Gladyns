@@ -6070,16 +6070,34 @@ function appendAdminLoginRecord(
       else byCategory.set(cat, [p]);
     }
 
+    const latestAddedHtml = snap.liveProducts
+      .slice(0, 12)
+      .map(
+        (p) =>
+          `<li><a href="${escapeXml(p.url)}">${escapeXml(
+            formatCleanProductTitle(
+              /^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand) ? '' : p.brand,
+              p.name
+            )
+          )}</a> — <strong>${escapeXml(p.priceFormatted)}</strong>${
+            p.dateAdded ? ` · <time datetime="${escapeXml(p.dateAdded)}">Added ${escapeXml(p.dateAdded)}</time>` : ''
+          } <span>(${p.inStock ? 'In Stock' : 'Out of Stock'})</span></li>`
+      )
+      .join('\n');
+
     const categoryBlocks = Array.from(byCategory.entries())
       .map(([catName, items]) => {
         const links = items
           .map(
             (p) =>
-              `<li><a href="${escapeXml(p.url)}">${escapeXml(p.brand)} ${escapeXml(
-                p.name
-              )}</a> — <strong>${escapeXml(p.priceFormatted)}</strong> <span>(${
-                p.inStock ? 'In Stock' : 'Out of Stock'
-              })</span></li>`
+              `<li><a href="${escapeXml(p.url)}">${escapeXml(
+                formatCleanProductTitle(
+                  /^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand) ? '' : p.brand,
+                  p.name
+                )
+              )}</a> — <strong>${escapeXml(p.priceFormatted)}</strong>${
+                p.dateAdded ? ` · <span>Added ${escapeXml(p.dateAdded)}</span>` : ''
+              } <span>(${p.inStock ? 'In Stock' : 'Out of Stock'})</span></li>`
           )
           .join('\n');
         return `<section><h2>${escapeXml(catName)} (${items.length})</h2><ul>\n${links}\n</ul></section>`;
@@ -6136,6 +6154,7 @@ function appendAdminLoginRecord(
   <nav aria-label="Breadcrumb"><a href="${baseUrl}/">Home</a> &rsaquo; <span>All Products Directory</span></nav>
   <h1>${storeName} — All Products (${snap.liveProducts.length})</h1>
   <p>Browse every verified product available across ${escapeXml(snap.city)} &amp; ${escapeXml(snap.country)} with ${escapeXml(snap.warrantyHyphenLabel)} warranty, ${escapeXml(snap.refundHyphenLabel)} return policy, Wave, Orange Money, MTN MoMo &amp; Cash on Delivery.</p>
+  ${latestAddedHtml ? `<section><h2>Latest Products Added (Newest First)</h2><ul>\n${latestAddedHtml}\n</ul></section>` : ''}
   ${categoryBlocks}
 </body>
 </html>`;
@@ -8192,11 +8211,28 @@ ${itemsXml}
               )
               .join('')
           : '';
+      const latestHighlight = sortedItems[0];
+      const latestHighlightHtml = latestHighlight
+        ? (() => {
+            const lid = String(latestHighlight.id || '');
+            const lbrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(String(latestHighlight.brand || '').trim())
+              ? ''
+              : String(latestHighlight.brand || '').trim();
+            const lname = String(latestHighlight.name || 'Produit');
+            const lTitle = formatCleanProductTitle(lbrand, lname);
+            const lSlug = buildProductSeoSlug({ id: lid, name: lname, brand: lbrand });
+            const lfcfa = formatServerFcfa(Number(latestHighlight.price) || 0, fcfaRate);
+            const lts = getCatalogTs(latestHighlight);
+            const lDate = lts > 0 ? new Date(lts).toISOString().slice(0, 10) : '';
+            return `<section><h2>Dernier produit ajouté (Latest Product)</h2><p><strong><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(lSlug)}">${escapeHtmlAttr(lTitle)}</a></strong> — ${escapeHtmlAttr(lfcfa)}${lDate ? ` · Ajouté le <time datetime="${escapeHtmlAttr(lDate)}">${escapeHtmlAttr(lDate)}</time>` : ''}</p></section>`;
+          })()
+        : '';
       bodyDetailsHtml = `
     <nav><a href="${escapeHtmlAttr(baseUrl)}/">Accueil</a> · <a href="${escapeHtmlAttr(baseUrl)}/all-products">Tous les produits</a> · <a href="${escapeHtmlAttr(baseUrl)}/categories">Catégories</a> · <a href="${escapeHtmlAttr(baseUrl)}/brands">Marques officielles</a> · <a href="${escapeHtmlAttr(baseUrl)}/hot-deals">Bonnes affaires</a> · <a href="${escapeHtmlAttr(baseUrl)}/new-arrivals">Nouveautés</a> · <a href="${escapeHtmlAttr(baseUrl)}/deals">Offres par budget</a> · <a href="${escapeHtmlAttr(baseUrl)}/delivery">Livraison Abidjan</a></nav>
+    ${latestHighlightHtml}
+    ${itemLinks ? `<h2>Catalogue produits (${matchedItems.length} — du plus récent au plus ancien)</h2><ul>${itemLinks}</ul>` : ''}
     ${categoryLinks ? `<h2>Catégories</h2><ul>${categoryLinks}</ul>` : ''}
-    ${brandLinks ? `<h2>Marques officielles</h2><ul>${brandLinks}</ul>` : ''}
-    ${itemLinks ? `<h2>Catalogue produits (${matchedItems.length})</h2><ul>${itemLinks}</ul>` : ''}`;
+    ${brandLinks ? `<h2>Marques officielles</h2><ul>${brandLinks}</ul>` : ''}`;
     }
 
     const extraProductTags =

@@ -44,7 +44,7 @@
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "www.gladyns.store" }],
       "destination": "https://gladyns.store/$1",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/products/:path*",
