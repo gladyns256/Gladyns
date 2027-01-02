@@ -8035,11 +8035,18 @@ ${itemsXml}
         };
         extraJsonLd = `\n    <script type="application/ld+json">${JSON.stringify(bcSchema).replace(/</g, '\\u003c')}</script>`;
       } else {
-        const brandProd = allCatalog.find((p) => String(p.brand || '').toLowerCase() === lower);
-        title = `${brandTitle} Official Store — ${storeName}`;
+        const brandItems = allCatalog.filter((p) => String(p.brand || '').toLowerCase() === lower);
+        const brandProd = brandItems[0];
+        const brandMinPrice = brandItems.reduce(
+          (min, p) => (Number(p.price) > 0 && Number(p.price) < min ? Number(p.price) : min),
+          Infinity
+        );
+        const brandFromStr =
+          Number.isFinite(brandMinPrice) ? ` à partir de ${formatServerFcfa(brandMinPrice, fcfaRate)}` : '';
+        title = `${brandTitle} Abidjan (${brandItems.length} produits) — Boutique Officielle | ${storeName}`;
         description =
-          (brandInfo?.description ? String(brandInfo.description) : '') ||
-          `Shop verified factory-sealed ${brandTitle} products with official warranty on ${storeName} in ${city}.`;
+          (brandInfo?.description ? `${String(brandInfo.description)} ` : '') +
+          `Commandez ${brandItems.length} produits ${brandTitle} neufs et garantis${brandFromStr} à ${city}, Côte d’Ivoire chez ${storeName}. Livraison express le jour même · Wave, Orange Money, MTN MoMo & paiement à la livraison.`;
         if (brandProd && typeof brandProd.image === 'string') {
           image = toWhatsAppOgImageUrl(brandProd.image, baseUrl, {
             storeName,
@@ -8047,6 +8054,26 @@ ${itemsXml}
             badgeColorHex: '1D4ED8',
           });
         }
+        const brandCollectionSchema = {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'CollectionPage',
+              name: `Boutique Officielle ${brandTitle} — ${storeName}`,
+              description,
+              url: canonicalUrl,
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${baseUrl}/` },
+                { '@type': 'ListItem', position: 2, name: 'Marques', item: `${baseUrl}/brands` },
+                { '@type': 'ListItem', position: 3, name: brandTitle, item: canonicalUrl },
+              ],
+            },
+          ],
+        };
+        extraJsonLd = `\n    <script type="application/ld+json">${JSON.stringify(brandCollectionSchema).replace(/</g, '\\u003c')}</script>`;
       }
     } else if (requestedCategory) {
       const lower = requestedCategory.toLowerCase();
@@ -8060,8 +8087,17 @@ ${itemsXml}
         );
       if (catInfo) {
         const catName = String(catInfo.name || requestedCategory);
-        const catSub = String(catInfo.subtitle || 'Curated collection');
+        const catSub = String(catInfo.subtitle || 'Produits neufs et garantis');
         const catImg = String(catInfo.image || '');
+        const catItems = allCatalog.filter(
+          (p) => String(p.category || '').toLowerCase() === String(catInfo.slug || lower).toLowerCase()
+        );
+        const catMinPrice = catItems.reduce(
+          (min, p) => (Number(p.price) > 0 && Number(p.price) < min ? Number(p.price) : min),
+          Infinity
+        );
+        const catFromStr =
+          Number.isFinite(catMinPrice) ? ` dès ${formatServerFcfa(catMinPrice, fcfaRate)}` : '';
         const subList = Array.isArray((catInfo as { subCategories?: unknown[] }).subCategories)
           ? ((catInfo as { subCategories?: Array<Record<string, unknown>> }).subCategories ?? [])
           : [];
@@ -8078,8 +8114,8 @@ ${itemsXml}
         if (subInfo) {
           const subName = String(subInfo.name || requestedSubCategory);
           const subImg = String(subInfo.image || '') || catImg;
-          title = `${subName} · ${catName} — ${storeName}`;
-          description = `Shop verified ${subName} in ${catName} on ${storeName} in ${city}. Official warranty & fast delivery.`;
+          title = `${subName} (${catName}) à ${city} — ${storeName}`;
+          description = `Achetez ${subName} dans notre rayon ${catName} à ${city}, Côte d’Ivoire chez ${storeName}. Garantie officielle, livraison express le jour même (Cocody, Marcory, Plateau, Yopougon, Adjamé), paiement Wave, Orange Money, MTN MoMo ou à la livraison.`;
           if (subImg) {
             image = toWhatsAppOgImageUrl(subImg, baseUrl, {
               storeName,
@@ -8088,8 +8124,8 @@ ${itemsXml}
             });
           }
         } else {
-          title = `${catName} — ${storeName}`;
-          description = `${catSub}. Explore verified ${catName} deals on ${storeName} in ${city}.`;
+          title = `${catName} à ${city} (${catItems.length} articles${catFromStr}) — ${storeName}`;
+          description = `${catSub}. Découvrez ${catItems.length} articles ${catName} en stock${catFromStr} à ${city}, Côte d’Ivoire chez ${storeName}. Produits neufs avec garantie officielle, retrait en boutique et livraison express le jour même.`;
           if (catImg) {
             image = toWhatsAppOgImageUrl(catImg, baseUrl, {
               storeName,
@@ -8098,6 +8134,26 @@ ${itemsXml}
             });
           }
         }
+        const catCollectionSchema = {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'CollectionPage',
+              name: title,
+              description,
+              url: canonicalUrl,
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${baseUrl}/` },
+                { '@type': 'ListItem', position: 2, name: 'Catégories', item: `${baseUrl}/categories` },
+                { '@type': 'ListItem', position: 3, name: catName, item: canonicalUrl },
+              ],
+            },
+          ],
+        };
+        extraJsonLd = `\n    <script type="application/ld+json">${JSON.stringify(catCollectionSchema).replace(/</g, '\\u003c')}</script>`;
       }
     } else if (first === 'hot-deals' || params.get('view') === 'hot-deals') {
       title = `Hot Deals & Flash Offers — ${storeName}`;
@@ -8191,16 +8247,13 @@ ${itemsXml}
           .map((p) => String(p.brand || '').trim().toLowerCase())
           .filter((b) => b && !/^(no brand|unbranded|generic|none|n\/a)$/i.test(b))
       );
-      const categoryLinks =
-        !first || first === 'categories'
-          ? (live.categories.length > 0 ? live.categories : CATEGORIES)
-              .filter((c) => populatedCatSet.has(String(c.slug || '').trim().toLowerCase()))
-              .map(
-                (c) =>
-                  `<li><a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(String(c.slug || ''))}">${escapeHtmlAttr(String(c.name || c.slug || ''))}</a></li>`
-              )
-              .join('')
-          : '';
+      const categoryLinks = (live.categories.length > 0 ? live.categories : CATEGORIES)
+        .filter((c) => populatedCatSet.has(String(c.slug || '').trim().toLowerCase()))
+        .map(
+          (c) =>
+            `<li><a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(String(c.slug || ''))}">${escapeHtmlAttr(String(c.name || c.slug || ''))}</a></li>`
+        )
+        .join('');
       const brandLinks =
         !first || first === 'brands'
           ? (live.brands.length > 0 ? live.brands : BRANDS)

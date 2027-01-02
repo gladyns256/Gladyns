@@ -68,6 +68,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
       src={activeSrc}
       alt={alt}
       loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
       referrerPolicy="no-referrer"
       draggable={false}

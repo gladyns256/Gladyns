@@ -155,9 +155,7 @@ export const CategoryExplorerPage: React.FC<CategoryExplorerProps> = ({
       isFirstFilterMount.current = false;
       return;
     }
-    setIsGridLoading(true);
-    const timer = window.setTimeout(() => setIsGridLoading(false), 440);
-    return () => window.clearTimeout(timer);
+    setIsGridLoading(false);
   }, [selectedCategory, selectedSubCategory, sortBy]);
 
   const categoryCounts = useMemo(() => {

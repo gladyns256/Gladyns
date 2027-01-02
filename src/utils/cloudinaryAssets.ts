@@ -34,8 +34,14 @@ export const CLOUDINARY_ASSET_MAP: Record<string, string> = {
 
 function optimizeCloudinaryDeliveryUrl(url: string): string {
   if (!/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//i.test(url)) return url;
-  if (/\/image\/upload\/[^/]*(?:f_auto|q_auto)/i.test(url)) return url;
-  return url.replace('/image/upload/', '/image/upload/f_auto,q_auto/');
+  if (/\/image\/upload\/[^/]*(?:f_auto|q_auto|w_\d+)/i.test(url)) {
+    // Upgrade existing bare f_auto,q_auto/ to include responsive width cap for faster mobile LCP
+    if (url.includes('/image/upload/f_auto,q_auto/')) {
+      return url.replace('/image/upload/f_auto,q_auto/', '/image/upload/c_limit,w_960,f_auto,q_auto:good/');
+    }
+    return url;
+  }
+  return url.replace('/image/upload/', '/image/upload/c_limit,w_960,f_auto,q_auto:good/');
 }
 
 const STOREFRONT_WATERMARK_TRANSFORM =
@@ -67,15 +73,21 @@ export function applyStorefrontWatermark(url: string): string {
   if (!url || isAdminPortalRuntime() || !isProductCloudinaryImage(url)) return url;
   if (url.includes('l_text:') || url.includes('fl_layer_apply')) return url;
   const optimized = optimizeCloudinaryDeliveryUrl(url);
+  if (optimized.includes('/image/upload/c_limit,w_960,f_auto,q_auto:good/')) {
+    return optimized.replace(
+      '/image/upload/c_limit,w_960,f_auto,q_auto:good/',
+      `/image/upload/c_limit,w_960,f_auto,q_auto:good/${STOREFRONT_WATERMARK_TRANSFORM}/`
+    );
+  }
   if (optimized.includes('/image/upload/f_auto,q_auto/')) {
     return optimized.replace(
       '/image/upload/f_auto,q_auto/',
-      `/image/upload/f_auto,q_auto/${STOREFRONT_WATERMARK_TRANSFORM}/`
+      `/image/upload/c_limit,w_960,f_auto,q_auto:good/${STOREFRONT_WATERMARK_TRANSFORM}/`
     );
   }
   return optimized.replace(
     '/image/upload/',
-    `/image/upload/f_auto,q_auto/${STOREFRONT_WATERMARK_TRANSFORM}/`
+    `/image/upload/c_limit,w_960,f_auto,q_auto:good/${STOREFRONT_WATERMARK_TRANSFORM}/`
   );
 }
 

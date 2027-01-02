@@ -153,7 +153,7 @@ export function syncStorefrontSeo({
       url: origin,
       potentialAction: {
         '@type': 'SearchAction',
-        target: `${origin}/?view=categories&q={search_term_string}`,
+        target: `${origin}/search?q={search_term_string}`,
         'query-input': 'required name=search_term_string',
       },
     },

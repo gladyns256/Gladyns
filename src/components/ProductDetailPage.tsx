@@ -1167,10 +1167,17 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   </button>
                 )}
                 {isAvailable ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                    <PackageCheck className="w-4 h-4 shrink-0" />
-                    <span>In Stock · {product.stockCount} available</span>
-                  </span>
+                  product.stockCount <= 5 ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                      <PackageCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>Only {product.stockCount} left in stock</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                      <PackageCheck className="w-4 h-4 shrink-0" />
+                      <span>In Stock · Same-Day Abidjan Dispatch</span>
+                    </span>
+                  )
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E11D48]">
                     <PackageX className="w-4 h-4 shrink-0" />
