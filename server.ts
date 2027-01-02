@@ -4014,6 +4014,118 @@ function appendAdminLoginRecord(
   app.get('/api/cron/facebook-autopost', handleCronFacebookAutopost);
   app.post('/api/cron/facebook-autopost', handleCronFacebookAutopost);
 
+  // Admin AI French SEO Description Writer (1-click rich Abidjan SEO copy via Gemini)
+  app.post('/api/admin/ai/generate-description', requireAdminAuth, async (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        name?: string;
+        brand?: string;
+        categoryName?: string;
+        subCategoryName?: string;
+        priceFcfa?: number;
+        specs?: Array<{ label?: string; value?: string }>;
+      };
+      const name = String(body.name || '').trim();
+      if (!name) {
+        res.status(400).json({ ok: false, error: 'Enter a Product Name first.' });
+        return;
+      }
+      const rawBrand = String(body.brand || '').trim();
+      const brand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
+      const categoryName = String(body.categoryName || 'High-Tech').trim();
+      const subCategoryName = String(body.subCategoryName || '').trim();
+      const priceFcfa = Number(body.priceFcfa) || 0;
+      const specsList = Array.isArray(body.specs)
+        ? body.specs
+            .filter((s) => s?.label && s?.value)
+            .slice(0, 8)
+            .map((s) => `${String(s.label).trim()}: ${String(s.value).trim()}`)
+        : [];
+
+      const buildFallback = () => {
+        const titleLabel = brand && !name.toLowerCase().startsWith(brand.toLowerCase()) ? `${brand} ${name}` : name;
+        const specBits = specsList.slice(0, 3).map((s) => s.split(':').pop()?.trim()).filter(Boolean);
+        const keySpec = specBits.length > 0
+          ? specBits.join(' · ')
+          : `${subCategoryName || categoryName} · Produit neuf garanti · Livraison Abidjan`;
+        const priceBit = priceFcfa > 0 ? ` au prix de ${priceFcfa.toLocaleString('fr-FR')} FCFA` : '';
+        const description = `Découvrez ${titleLabel}${priceBit} chez Gladyns Marketplace à Adjamé Mirador, Abidjan. Produit 100 % neuf, fiable et testé${
+          specsList.length > 0 ? ` (${specsList.slice(0, 4).join(', ')})` : ''
+        }. Profitez d'une livraison express le jour même partout à Abidjan (Adjamé, Cocody, Marcory, Plateau, Yopougon, Treichville) et d'une expédition rapide en Côte d'Ivoire. Paiement sécurisé à la livraison en espèces (FCFA), Wave, Orange Money et MTN MoMo avec garantie officielle Gladyns Marketplace.`;
+        return { keySpec: keySpec.slice(0, 120), description };
+      };
+
+      const geminiKey = cleanEnvVal(process.env.GEMINI_API_KEY);
+      if (!geminiKey) {
+        res.json({ ok: true, usedAi: false, ...buildFallback() });
+        return;
+      }
+
+      const prompt = [
+        'Tu es rédacteur SEO e-commerce expert pour Gladyns Marketplace (boutique high-tech à Adjamé Mirador, Abidjan, Côte d’Ivoire, site gladyns.store).',
+        'Rédige une fiche produit vendeuse, naturelle et optimisée Google en FRANÇAIS pour ce produit :',
+        `- Nom : ${name}`,
+        brand ? `- Marque : ${brand}` : '',
+        `- Catégorie : ${categoryName}${subCategoryName ? ` > ${subCategoryName}` : ''}`,
+        priceFcfa > 0 ? `- Prix : ${priceFcfa} FCFA` : '',
+        specsList.length > 0 ? `- Caractéristiques : ${specsList.join(' | ')}` : '',
+        '',
+        'Réponds STRICTEMENT en JSON valide (sans markdown, sans texte autour) avec exactement 2 clés :',
+        '{"keySpec":"3 à 4 points forts ultra-courts séparés par · (max 95 caractères)","description":"Description riche et fluide en 4 à 6 phrases en français naturel décrivant les avantages concrets du produit, la compatibilité/usage quotidien, la garantie officielle Gladyns Marketplace à Adjamé Mirador Abidjan, la livraison express le jour même à Abidjan et le paiement à la livraison / Wave / Orange Money / MTN MoMo."}',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 14000);
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.45,
+                maxOutputTokens: 520,
+                responseMimeType: 'application/json',
+              },
+            }),
+          }
+        );
+        clearTimeout(timeout);
+        if (resp.ok) {
+          const data = (await resp.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+          const parsed = JSON.parse(cleaned) as { keySpec?: string; description?: string };
+          if (parsed?.description && parsed.description.trim().length > 30) {
+            res.json({
+              ok: true,
+              usedAi: true,
+              keySpec: String(parsed.keySpec || '').trim().slice(0, 120) || buildFallback().keySpec,
+              description: parsed.description.trim(),
+            });
+            return;
+          }
+        }
+      } catch {
+        clearTimeout(timeout);
+      }
+
+      res.json({ ok: true, usedAi: false, ...buildFallback() });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to generate description.',
+      });
+    }
+  });
+
   // Direct Facebook Page Video Upload (Admin-Authenticated — uploads generated 9:16 promo video)
   app.post('/api/admin/social/facebook/video', requireAdminAuth, mediaJsonParser, async (req, res) => {
     try {
@@ -8171,8 +8283,8 @@ ${itemsXml}
       title = `Official Verified Brands — ${storeName}`;
       description = `Shop authentic global brands on ${storeName} in ${city} including Apple, Samsung, Oraimo, HP, JBL, Sony, Dell, Lenovo, and more.`;
     } else if (first === 'location' || params.get('view') === 'location') {
-      title = `Our Locations & Pickup Hubs in ${city} — ${storeName}`;
-      description = `Visit ${storeName} Cocody Riviera Flagship or Marcory Zone 4 Express Hub in ${city}.`;
+      title = `Boutique Adjamé Mirador & Livraison ${city} — ${storeName}`;
+      description = `Visitez ${storeName} à Adjamé Mirador, ${city}, Côte d'Ivoire ou profitez de notre livraison express le jour même partout à Abidjan.`;
     } else if (first === 'about' || params.get('view') === 'about') {
       title = `About ${storeName}`;
       description = `Learn about ${storeName}, our verified global brands, official warranty coverage, and fast delivery across ${city}.`;

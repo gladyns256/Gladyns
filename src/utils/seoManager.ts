@@ -139,9 +139,15 @@ export function syncStorefrontSeo({
       telephone: siteSettings.whatsappPhone || siteSettings.supportPhone || undefined,
       email: siteSettings.supportEmail || undefined,
       priceRange: 'FCFA',
+      sameAs: [
+        'https://www.trustpilot.com/review/gladyns.store',
+        ...(siteSettings.socialLinks || [])
+          .filter((s) => s.active && s.url && /^https?:\/\//i.test(s.url))
+          .map((s) => s.url.trim()),
+      ],
       address: {
         '@type': 'PostalAddress',
-        streetAddress: siteSettings.locationAddress || siteSettings.locationMainHub || city,
+        streetAddress: siteSettings.locationAddress || 'Adjamé Mirador, Abidjan, Côte d’Ivoire',
         addressLocality: city,
         addressCountry: country,
       },

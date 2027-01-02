@@ -843,6 +843,37 @@ export const AdminApp: React.FC = () => {
 
   const avgOrderBase = orders.length > 0 ? totalRevenueBase / orders.length : 0;
 
+  const orderProfitStats = useMemo(() => {
+    const productMap = new Map(allProducts.map((p) => [p.id, p]));
+    let costedRevenueBase = 0;
+    let totalCostBase = 0;
+    let costedItemsCount = 0;
+
+    for (const order of orders) {
+      for (const item of order.items || []) {
+        const prod = productMap.get(item.productId);
+        if (prod && typeof prod.costPrice === 'number' && prod.costPrice > 0) {
+          const qty = Math.max(1, Number(item.quantity) || 1);
+          costedRevenueBase += (Number(item.price) || 0) * qty;
+          totalCostBase += prod.costPrice * qty;
+          costedItemsCount += qty;
+        }
+      }
+    }
+
+    const netProfitBase = costedRevenueBase - totalCostBase;
+    const marginPct =
+      costedRevenueBase > 0 ? Math.round((netProfitBase / costedRevenueBase) * 1000) / 10 : null;
+
+    return {
+      costedItemsCount,
+      costedRevenueBase,
+      totalCostBase,
+      netProfitBase,
+      marginPct,
+    };
+  }, [orders, allProducts]);
+
   const inventoryStats = useMemo(() => {
     let soldOut = 0;
     let lowStock = 0;
@@ -3094,6 +3125,17 @@ export const AdminApp: React.FC = () => {
                     Avg. {formatFCFA(avgOrderBase, siteSettings.fcfaRate)} across {orders.length}{' '}
                     {orders.length === 1 ? 'order' : 'orders'}
                   </p>
+                  {orderProfitStats.costedItemsCount > 0 && (
+                    <p
+                      className={`text-[11px] font-extrabold mt-1 tabular-nums ${
+                        orderProfitStats.netProfitBase >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                      }`}
+                    >
+                      Net Profit: {orderProfitStats.netProfitBase >= 0 ? '+' : ''}
+                      {formatFCFA(orderProfitStats.netProfitBase, siteSettings.fcfaRate)}
+                      {orderProfitStats.marginPct !== null ? ` (${orderProfitStats.marginPct}%)` : ''}
+                    </p>
+                  )}
                 </button>
 
                 <button
@@ -3455,6 +3497,7 @@ export const AdminApp: React.FC = () => {
             (selectedOrder ? (
               <AdminOrderDetail
                 order={selectedOrder}
+                allProducts={allProducts}
                 customer={customerById.get(selectedOrder.customerId) || null}
                 activeCustomerId={activeCustomerId}
                 fcfaRate={siteSettings.fcfaRate}

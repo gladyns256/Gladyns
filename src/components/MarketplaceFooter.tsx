@@ -224,8 +224,42 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
             <p className="text-xs text-slate-500 leading-relaxed max-w-xs">{tagline}</p>
           )}
 
-          <div className="pt-1">
+          <div className="pt-1 flex flex-wrap items-center gap-2">
             <PwaInstallButton variant="storefront" layout="pill" />
+          </div>
+
+          {/* Verified External Trust Badges (Trustpilot + Google 5.0★) */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <a
+              href="https://www.trustpilot.com/review/gladyns.store"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Gladyns Marketplace verified reviews on Trustpilot"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+                isBlackFriday
+                  ? 'bg-zinc-900 border border-emerald-500/35 text-emerald-400 hover:bg-zinc-800'
+                  : 'bg-emerald-50/90 border border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+              }`}
+            >
+              <span className="inline-flex items-center justify-center w-4 h-4 rounded-sm bg-[#00B67A] text-white text-[10px] leading-none">
+                ★
+              </span>
+              <span>Trustpilot Verified</span>
+            </a>
+            <a
+              href="https://www.google.com/search?q=GLADYNS+Marketplace+Abidjan"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Gladyns Marketplace 5.0 star rating on Google"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+                isBlackFriday
+                  ? 'bg-zinc-900 border border-amber-400/35 text-amber-300 hover:bg-zinc-800'
+                  : 'bg-amber-50/90 border border-amber-200 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              <span className="text-amber-500 leading-none">★★★★★</span>
+              <span>5.0 Google</span>
+            </a>
           </div>
 
           <div className="space-y-2 pt-1 text-xs text-slate-600">

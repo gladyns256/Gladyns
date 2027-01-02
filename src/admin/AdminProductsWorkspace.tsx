@@ -633,6 +633,8 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   );
   const [prodKeySpec, setProdKeySpec] = useState(initialDraft ? initialDraft.prodKeySpec : '');
   const [prodDesc, setProdDesc] = useState(initialDraft ? initialDraft.prodDesc : '');
+  const [aiDescBusy, setAiDescBusy] = useState(false);
+  const [aiDescMsg, setAiDescMsg] = useState<string | null>(null);
 
   // Facebook Marketplace-style Dynamic Product Specifications State
   const [specTemplateId, setSpecTemplateId] = useState<ProductSpecTemplateId>(() =>
@@ -1280,6 +1282,59 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     BADGE_OPTIONS.find((b) => b.value === prodBadge) || BADGE_OPTIONS[0];
   const PreviewBadgeIcon = selectedBadgeMeta.icon;
   const activePreviewImage = galleryImages[previewImgIdx] || galleryImages[0] || CURATED_STUDIO_IMAGES[0].src;
+
+  const handleGenerateAiDescription = async () => {
+    if (!prodName.trim()) {
+      setAiDescMsg('Enter a Product Name first so AI knows what to write about.');
+      return;
+    }
+    if (!adminToken) {
+      setAiDescMsg('Admin session required to generate AI copy.');
+      return;
+    }
+    setAiDescBusy(true);
+    setAiDescMsg(null);
+    try {
+      const resp = await fetch('/api/admin/ai/generate-description', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          name: prodName.trim(),
+          brand: prodBrand,
+          categoryName: selectedCategoryInfo?.name || String(prodCategory),
+          subCategoryName: selectedSubCategoryInfo?.name || '',
+          priceFcfa: parseNumericDigits(prodPrice),
+          specs: filledMarketplaceSpecs,
+        }),
+      });
+      const data = (await resp.json().catch(() => null)) as {
+        ok?: boolean;
+        keySpec?: string;
+        description?: string;
+        usedAi?: boolean;
+        error?: string;
+      } | null;
+      if (!resp.ok || !data?.ok) {
+        setAiDescMsg(data?.error || 'Could not generate description right now.');
+        return;
+      }
+      if (data.keySpec) setProdKeySpec(data.keySpec);
+      if (data.description) setProdDesc(data.description);
+      setAiDescMsg(
+        data.usedAi
+          ? 'Generated rich French SEO copy with Gemini AI!'
+          : 'Generated French SEO copy ready for review!'
+      );
+    } catch {
+      setAiDescMsg('Network error generating AI description.');
+    } finally {
+      setAiDescBusy(false);
+    }
+  };
 
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2940,30 +2995,56 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
               />
             </div>
 
-            {/* Key Spec + Short Description */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Key Spec + Rich French SEO Description with 1-Click AI Writer */}
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  Key Spec &amp; Product Description
+                </label>
+                <button
+                  type="button"
+                  disabled={aiDescBusy}
+                  onClick={() => void handleGenerateAiDescription()}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-violet-600 hover:from-[#1E40AF] hover:to-violet-700 text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {aiDescBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>{aiDescBusy ? 'Writing French SEO...' : 'AI French SEO Writer'}</span>
+                </button>
+              </div>
+
+              {aiDescMsg && (
+                <p className="text-[11px] font-semibold text-[#1D4ED8] bg-blue-50/80 border border-blue-100 rounded-xl px-3 py-2">
+                  {aiDescMsg}
+                </p>
+              )}
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                   Key Spec Highlight
                 </label>
                 <input
                   type="text"
                   value={prodKeySpec}
                   onChange={(e) => setProdKeySpec(e.target.value)}
-                  placeholder="e.g. M4 Chip · 16GB RAM · 512GB SSD"
+                  placeholder="e.g. Bluetooth 5.3 · Réduction de bruit ENC · Écran LED"
                   className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Short Description
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Product Description (Rich French SEO improves Google &amp; ChatGPT rankings)
                 </label>
-                <input
-                  type="text"
+                <textarea
+                  rows={4}
                   value={prodDesc}
                   onChange={(e) => setProdDesc(e.target.value)}
-                  placeholder="Brief customer-facing highlight..."
-                  className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                  placeholder="Click 'AI French SEO Writer' above or write a rich customer-facing description..."
+                  className="w-full p-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                 />
               </div>
             </div>

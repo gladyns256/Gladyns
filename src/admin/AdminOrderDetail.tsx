@@ -23,7 +23,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { CustomerAccount, OrderRecord, OrderStatus } from '../types/marketplace';
+import { CustomerAccount, OrderRecord, OrderStatus, Product } from '../types/marketplace';
 import { ResilientImage } from '../components/ResilientImage';
 import { ProfileAvatar } from '../components/ProfileAvatar';
 import {
@@ -37,6 +37,7 @@ import { WhatsAppIcon } from './AdminCustomersWorkspace';
 
 interface AdminOrderDetailProps {
   order: OrderRecord;
+  allProducts?: Product[];
   customer?: CustomerAccount | null;
   activeCustomerId: string;
   fcfaRate?: number;
@@ -77,6 +78,7 @@ const NEXT_STAGE_ACTION: Record<
 
 export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
   order,
+  allProducts = [],
   customer = null,
   activeCustomerId,
   fcfaRate = 600,
@@ -333,6 +335,51 @@ export const AdminOrderDetail: React.FC<AdminOrderDetailProps> = ({
             )}
           </div>
         </div>
+
+        {/* Private Admin Order Cost & Net Profit Bar (Never printed on customer receipts) */}
+        {(() => {
+          const prodMap = new Map(allProducts.map((p) => [p.id, p]));
+          let trackedItems = 0;
+          let totalCostBase = 0;
+          let trackedRevBase = 0;
+          for (const it of order.items) {
+            const p = prodMap.get(it.productId);
+            if (p && typeof p.costPrice === 'number' && p.costPrice > 0) {
+              const q = Math.max(1, Number(it.quantity) || 1);
+              trackedItems += 1;
+              totalCostBase += p.costPrice * q;
+              trackedRevBase += (Number(it.price) || 0) * q;
+            }
+          }
+          if (trackedItems === 0) return null;
+          const netProfitBase = trackedRevBase - totalCostBase;
+          const marginPct =
+            trackedRevBase > 0 ? Math.round((netProfitBase / trackedRevBase) * 1000) / 10 : 0;
+          return (
+            <div className="no-print rounded-xl bg-emerald-50/75 border border-emerald-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+                <span className="font-bold text-slate-700">
+                  Admin Profit ({trackedItems}/{order.items.length} items costed):
+                </span>
+                <span className="text-slate-600">
+                  Product Cost:{' '}
+                  <strong className="text-slate-900">{formatFCFA(totalCostBase, fcfaRate)}</strong>
+                </span>
+                <span
+                  className={`font-extrabold ${
+                    netProfitBase >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
+                >
+                  Net Profit: {netProfitBase >= 0 ? '+' : ''}
+                  {formatFCFA(netProfitBase, fcfaRate)} ({marginPct}%)
+                </span>
+              </div>
+              <span className="text-[10.5px] font-semibold text-emerald-800/80">
+                Private · Hidden from receipts
+              </span>
+            </div>
+          );
+        })()}
 
         {/* 5-Step Progress Timeline */}
         <div className="pt-2 border-t border-slate-100">
