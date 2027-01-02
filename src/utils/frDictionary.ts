@@ -892,6 +892,27 @@ export const EXACT_FR: Record<string, string> = {
   'Skip Ad': 'Passer la pub',
   'Short Advert Reel': 'Vidéo promo courte',
   'Watch short ArcMarket advert': 'Regarder la courte pub',
+  'Get Instant Alerts on This Device': 'Recevez nos alertes sur cet appareil',
+  'Receive Background Order Alerts': 'Recevoir les alertes de commande',
+  'Allow notifications so order updates, restocks, and hot deals pop up even when you leave the site.':
+    'Activez les notifications pour recevoir le suivi de commande, les retours en stock et nos promos.',
+  'Allow notifications so new customer orders pop up on your phone or PC even when the browser is closed.':
+    'Activez les notifications pour être alerté dès qu’une nouvelle commande arrive, même navigateur fermé.',
+  'Allow Background Alerts': 'Activer les alertes',
+  'Enabling...': 'Activation...',
+  Later: 'Plus tard',
+  'Got it': 'Compris',
+  'Fast guest checkout — no account required. Pay on Delivery, Wave, Orange Money & MTN MoMo.':
+    'Commande rapide sans compte — Paiement à la livraison, Wave, Orange Money & MTN MoMo.',
+  'Enter your Order ID or phone number for live delivery status':
+    'Entrez votre numéro de commande ou téléphone pour suivre la livraison en direct',
+  'Order ID (e.g. ORD-4821) or Phone (e.g. 0707...)':
+    'N° de commande (ex. ORD-4821) ou Téléphone (ex. 0707...)',
+  'View Cart →': 'Voir le panier →',
+  'View Cart': 'Voir le panier',
+  'Checkout →': 'Commander →',
+  'Fast Abidjan delivery · Pay on Delivery, Wave, Orange Money or MTN MoMo':
+    'Livraison rapide à Abidjan · Paiement à la livraison, Wave, Orange Money ou MTN MoMo',
 
   // About, Location, Terms & Refund Policy Pages
   'Trusted Ecosystem': 'Écosystème de confiance',

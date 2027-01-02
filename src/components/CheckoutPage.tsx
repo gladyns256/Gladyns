@@ -703,7 +703,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 ? 'bg-[#1D4ED8] text-white'
                 : step > s.num
                 ? 'bg-blue-50 text-[#1D4ED8] cursor-pointer'
-                : 'bg-[#F4F8FF] text-slate-400'
+                : 'bg-[#F4F8FF] text-slate-600'
             }`}
           >
             {s.label}
@@ -737,6 +737,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Kouassi Jean-Marc"
                     className="w-full h-10 px-3.5 rounded-xl bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                   />
                 </div>
@@ -749,6 +750,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
+                    placeholder="e.g. +225 07 07 93 25 92"
                     className="w-full h-10 px-3.5 rounded-xl bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                   />
                 </div>

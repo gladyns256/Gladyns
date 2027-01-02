@@ -91,6 +91,21 @@
       ]
     },
     {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=(self)" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "hq.gladyns.store" }],
       "headers": [
@@ -157,7 +172,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|Google-Extended|Bingbot|bingbot|OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|ClaudeBot|Claude-SearchBot|Anthropic|DuckDuckBot|YandexBot|Amazonbot|WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|meta-externalfetcher|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot|Applebot-Extended).*"
+          "value": ".*(Googlebot|Google-Extended|Bingbot|bingbot|OAI-SearchBot|ChatGPT-User|ChatGPT|GPTBot|OpenAI|SearchBot|PerplexityBot|ClaudeBot|Claude-SearchBot|Anthropic|DuckDuckBot|YandexBot|Amazonbot|Bytespider|PetalBot|WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|meta-externalfetcher|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot|Applebot-Extended|HeadlessChrome|Lighthouse|PageSpeed|curl/|Wget/|python-requests|python-httpx|httpx/|aiohttp|Go-http-client|node-fetch|axios/).*"
         }
       ],
       "destination": "/api/index"

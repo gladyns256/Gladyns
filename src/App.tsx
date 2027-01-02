@@ -989,7 +989,7 @@ export default function App() {
     const t = setTimeout(() => {
       setToastMsg(null);
       setToastAction(null);
-    }, toastAction ? 3600 : 2600);
+    }, toastAction ? 5200 : 2800);
     return () => clearTimeout(t);
   }, [toastMsg, toastAction]);
 

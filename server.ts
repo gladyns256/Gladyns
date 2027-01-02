@@ -7417,7 +7417,7 @@ ${itemsXml}
   // Cloudinary image, title & FCFA price directly in HTML for every shared link.
   // ============================================================================
   const SOCIAL_CRAWLER_RE =
-    /Googlebot|Google-Extended|Bingbot|OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|ClaudeBot|Claude-SearchBot|Anthropic|DuckDuckBot|YandexBot|Amazonbot|WhatsApp|facebookexternalhit|Facebot|meta-externalagent|meta-externalfetcher|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot|Applebot-Extended/i;
+    /Googlebot|Google-Extended|Bingbot|OAI-SearchBot|ChatGPT-User|ChatGPT|GPTBot|OpenAI|SearchBot|PerplexityBot|ClaudeBot|Claude-SearchBot|Anthropic|DuckDuckBot|YandexBot|Amazonbot|Bytespider|PetalBot|WhatsApp|facebookexternalhit|Facebot|meta-externalagent|meta-externalfetcher|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot|Applebot-Extended|HeadlessChrome|Lighthouse|PageSpeed|curl\/|Wget\/|python-requests|python-httpx|httpx\/|aiohttp|Go-http-client|node-fetch|axios\//i;
 
   function escapeHtmlAttr(value: string): string {
     return value
@@ -7630,6 +7630,52 @@ ${itemsXml}
       });
     const first = (segments[0] || '').toLowerCase();
     const second = segments[1] || '';
+
+    const KNOWN_STOREFRONT_FIRST_SEGMENTS = new Set([
+      '',
+      'for-you',
+      'categories',
+      'category',
+      'brands',
+      'brand',
+      'hot-deals',
+      'new-arrivals',
+      'product',
+      'products',
+      'p',
+      'orders',
+      'profile',
+      'wishlist',
+      'checkout',
+      'about',
+      'location',
+      'terms',
+      'refund-policy',
+      'unavailable',
+      'login',
+      'register',
+      'search',
+    ]);
+
+    if (!KNOWN_STOREFRONT_FIRST_SEGMENTS.has(first)) {
+      return {
+        status: 404,
+        html: `<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, follow" />
+    <link rel="icon" type="image/png" sizes="192x192" href="${escapeHtmlAttr(baseUrl)}/icon-192.png" />
+    <title>Page introuvable (404) — ${escapeHtmlAttr(storeName)}</title>
+  </head>
+  <body>
+    <h1>Page introuvable</h1>
+    <p>La page demandée n’existe pas sur ${escapeHtmlAttr(storeName)}.</p>
+    <a href="${escapeHtmlAttr(baseUrl)}/">Retour à l’accueil</a> · <a href="${escapeHtmlAttr(baseUrl)}/all-products">Voir tous les produits</a>
+  </body>
+</html>`,
+      };
+    }
 
     const requestedProductId =
       ((first === 'product' || first === 'products' || first === 'p') && second
@@ -8228,9 +8274,10 @@ ${itemsXml}
   });
 
   // Intercept search & social crawlers (Googlebot, Bingbot, AI bots, WhatsApp, Facebook, X) on storefront URLs
+  // IMPORTANT: Support BOTH GET and HEAD! ChatGPT's web fetcher and many crawlers probe with HEAD first.
   app.use(async (req, res, next) => {
     if (
-      req.method !== 'GET' ||
+      (req.method !== 'GET' && req.method !== 'HEAD') ||
       req.path.startsWith('/api') ||
       req.path === '/admin' ||
       req.path === '/admin.html' ||
@@ -8262,14 +8309,25 @@ ${itemsXml}
         res.redirect(301, rendered.redirectUrl);
         return;
       }
-      res.status(rendered.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(rendered.html);
+      res.status(rendered.status).setHeader('Content-Type', 'text/html; charset=utf-8');
+      if (req.method === 'HEAD') {
+        res.setHeader('Content-Length', String(Buffer.byteLength(rendered.html, 'utf8')));
+        res.end();
+      } else {
+        res.send(rendered.html);
+      }
       return;
     }
 
     // Genuine HTTP 404 Not Found for unknown/outdated URLs on Vercel (prevents soft-404 on old pages)
     if (process.env.VERCEL) {
       const baseUrl = resolveBaseUrl(req);
-      res.status(404).setHeader('Content-Type', 'text/html; charset=utf-8').send(`<!doctype html>
+      res.status(404).setHeader('Content-Type', 'text/html; charset=utf-8');
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      res.send(`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />

@@ -577,24 +577,26 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
             product: PRODUCTS[cfg.productIndex % PRODUCTS.length],
           }));
 
+    const cleanBrandCopy = (text?: string) =>
+      (text || '').replace(/arcmarket/gi, (siteSettings?.storeName || 'Gladyns Marketplace').trim());
     const adminActiveAdverts: HeroAdvertSlide[] = heroAds
       .filter((ad) => ad.active)
       .map((ad) => ({
         kind: 'advert',
         id: ad.id,
         durationMs: Math.max(4, Math.min(20, ad.durationSec || 8)) * 1000,
-        badge: ad.badge || 'SHORT AD',
-        ctaLabel: ad.ctaLabel || 'Explore Now',
+        badge: cleanBrandCopy(ad.badge) || 'SHORT AD',
+        ctaLabel: cleanBrandCopy(ad.ctaLabel) || 'Explore Now',
         ctaView: ad.ctaView || 'hot-deals',
-        secondaryLabel: ad.secondaryLabel || 'Official Brands',
+        secondaryLabel: cleanBrandCopy(ad.secondaryLabel) || 'Official Brands',
         secondaryView: ad.secondaryView || 'brands',
         scenes: [
           {
             image: ad.image,
-            eyebrow: ad.eyebrow,
-            headline: ad.headline,
-            caption: ad.caption,
-            accentPrice: ad.accentHighlight || undefined,
+            eyebrow: cleanBrandCopy(ad.eyebrow),
+            headline: cleanBrandCopy(ad.headline),
+            caption: cleanBrandCopy(ad.caption),
+            accentPrice: ad.accentHighlight ? cleanBrandCopy(ad.accentHighlight) : undefined,
           },
         ],
       }));

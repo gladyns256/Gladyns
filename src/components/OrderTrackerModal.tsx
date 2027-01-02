@@ -101,6 +101,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close order tracker"
             className="p-1.5 rounded-full bg-[#F4F8FF] text-slate-500 hover:text-slate-900 cursor-pointer"
           >
             <X className="w-4 h-4" />

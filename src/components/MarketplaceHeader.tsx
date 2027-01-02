@@ -970,7 +970,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
 
               {/* Elevated Pill-Shaped Visual Search Trigger (Homepage Only) */}
               {isHomePage && (
-                <div className="flex-1 min-w-[180px] xl:min-w-[210px] max-w-lg relative">
+                <div className="flex-1 min-w-[120px] xl:min-w-[170px] max-w-md relative">
                   <div
                     role="button"
                     tabIndex={0}
@@ -1307,7 +1307,7 @@ export const MarketplaceHeader: React.FC<MarketplaceHeaderProps> = ({
                     <button
                       type="button"
                       onClick={() => onNavigate('register')}
-                      className={`hidden lg:inline-flex h-9 px-3 rounded-full text-xs font-bold whitespace-nowrap items-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`hidden xl:inline-flex h-9 px-3 rounded-full text-xs font-bold whitespace-nowrap items-center gap-1.5 transition-colors cursor-pointer ${
                         isBlackFriday
                           ? 'bg-white hover:bg-zinc-200 text-black'
                           : 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
