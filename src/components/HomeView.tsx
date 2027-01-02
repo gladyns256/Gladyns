@@ -500,7 +500,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [masterSort, setMasterSort] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>(
     'featured'
   );
-  const [visibleCount, setVisibleCount] = useState(8);
+  const [visibleCount, setVisibleCount] = useState(24);
 
 const BUILT_IN_PRODUCT_IDS = new Set<string>(PRODUCTS.map((p) => p.id));
 
@@ -819,10 +819,26 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
     return base;
   }, [availableProducts, masterCategory, masterSubCategory, masterSort]);
 
-  // Keep initial catalog fast and footer easily reachable; users click Load More to expand
+  // Smooth infinite scroll: automatically reveals the next 24 products as the shopper scrolls down
   const handleLoadMoreCatalog = () => {
-    setVisibleCount((prev) => Math.min(masterCatalog.length, prev + 16));
+    setVisibleCount((prev) => Math.min(masterCatalog.length, prev + 24));
   };
+
+  useEffect(() => {
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel || visibleCount >= masterCatalog.length) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(masterCatalog.length, prev + 24));
+        }
+      },
+      { rootMargin: '420px 0px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [visibleCount, masterCatalog.length]);
 
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -2068,7 +2084,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   onClick={() => {
                     setMasterCategory('all');
                     setMasterSubCategory('all');
-                    setVisibleCount(8);
+                    setVisibleCount(24);
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     masterCategory === 'all'
@@ -2085,7 +2101,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     onClick={() => {
                       setMasterCategory(cat.slug);
                       setMasterSubCategory('all');
-                      setVisibleCount(8);
+                      setVisibleCount(24);
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                       masterCategory === cat.slug
@@ -2138,7 +2154,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     type="button"
                     onClick={() => {
                       setMasterSubCategory('all');
-                      setVisibleCount(8);
+                      setVisibleCount(24);
                     }}
                     className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                       masterSubCategory === 'all'
@@ -2156,7 +2172,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                         setMasterSubCategory(
                           masterSubCategory === sub.slug ? 'all' : sub.slug
                         );
-                        setVisibleCount(8);
+                        setVisibleCount(24);
                       }}
                       className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                         masterSubCategory === sub.slug
@@ -2182,7 +2198,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                 onClick={() => {
                   setMasterCategory('all');
                   setMasterSubCategory('all');
-                  setVisibleCount(8);
+                  setVisibleCount(24);
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   masterCategory === 'all'
@@ -2199,7 +2215,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                   onClick={() => {
                     setMasterCategory(cat.slug);
                     setMasterSubCategory('all');
-                    setVisibleCount(8);
+                    setVisibleCount(24);
                   }}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                     masterCategory === cat.slug
@@ -2220,7 +2236,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                     type="button"
                     onClick={() => {
                       setMasterSubCategory('all');
-                      setVisibleCount(8);
+                      setVisibleCount(24);
                     }}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                       masterSubCategory === 'all'
@@ -2238,7 +2254,7 @@ const HERO_MOTION_STYLES: HeroMotionStyle[] = [
                         setMasterSubCategory(
                           masterSubCategory === sub.slug ? 'all' : sub.slug
                         );
-                        setVisibleCount(8);
+                        setVisibleCount(24);
                       }}
                       className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                         masterSubCategory === sub.slug

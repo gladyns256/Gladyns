@@ -610,7 +610,7 @@ export const MarketplaceFooter: React.FC<MarketplaceFooterProps> = ({
       <div className="relative bg-[#F4F8FF]/50 border-t border-blue-100">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-2.5 gap-y-1">
-            <span>© 2026 {storeName}. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} {storeName}. All rights reserved.</span>
             {rccmTaxId && (
               <>
                 <span aria-hidden="true" className="hidden sm:inline text-slate-300">
