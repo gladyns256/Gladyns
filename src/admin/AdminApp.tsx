@@ -239,9 +239,9 @@ const SECTION_META: Record<AdminSectionId, { label: string; title: string; subti
     subtitle: 'Create and edit products with FCFA pricing, 24 curated taglines, auto-generated Côte d’Ivoire EAN-13 barcode & SKU, and 4-photo galleries.',
   },
   stock: {
-    label: 'Stock Management',
-    title: 'Warehouse Stock Control',
-    subtitle: 'Live unit inventory valuation in FCFA, rapid restock steppers, low-stock alerts, and automatic customer back-in-stock notifications.',
+    label: 'Inventory',
+    title: 'Inventory & Cost Profit Control',
+    subtitle: 'Track product purchase costs in FCFA, profit margins, total invested capital, live unit counts, and one-click CSV inventory export.',
   },
   brands: {
     label: 'Brands',
@@ -1504,6 +1504,58 @@ export const AdminApp: React.FC = () => {
 
   const handleToggleProductStock = (product: Product, makeInStock: boolean) => {
     handleSetProductStockQty(product, makeInStock ? Math.max(product.stockCount, 20) : 0);
+  };
+
+  const handleUpdateProductCostAndPrice = (
+    product: Product,
+    updates: { costPrice?: number | null; price?: number }
+  ) => {
+    const nextProduct: Product = {
+      ...product,
+      ...(updates.costPrice === null
+        ? { costPrice: undefined }
+        : typeof updates.costPrice === 'number'
+          ? { costPrice: updates.costPrice }
+          : {}),
+      ...(typeof updates.price === 'number' && updates.price > 0
+        ? { price: updates.price }
+        : {}),
+    };
+
+    if (customProductIds.has(product.id)) {
+      setCustomProducts((prev) => {
+        const next = prev.map((p) => (p.id === product.id ? nextProduct : p));
+        writeStorage(STORAGE_KEYS.customProducts, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.customProducts, next);
+        return next;
+      });
+    } else {
+      setProductOverrides((prev) => {
+        const existingOverride = prev[product.id] || {};
+        const mergedOverride: Partial<Product> = {
+          ...existingOverride,
+          ...(updates.costPrice === null
+            ? { costPrice: undefined }
+            : typeof updates.costPrice === 'number'
+              ? { costPrice: updates.costPrice }
+              : {}),
+          ...(typeof updates.price === 'number' && updates.price > 0
+            ? { price: updates.price }
+            : {}),
+        };
+        const next = { ...prev, [product.id]: mergedOverride };
+        writeStorage(STORAGE_KEYS.productOverrides, next);
+        pushKeyToSupabaseNow(STORAGE_KEYS.productOverrides, next);
+        return next;
+      });
+    }
+
+    const costLabel =
+      typeof nextProduct.costPrice === 'number' && nextProduct.costPrice > 0
+        ? `Cost ${formatFCFA(nextProduct.costPrice, siteSettings.fcfaRate)}`
+        : 'Cost cleared';
+    const sellLabel = `Sell ${formatFCFA(nextProduct.price, siteSettings.fcfaRate)}`;
+    showToast(`Saved "${product.name}" · ${costLabel} · ${sellLabel}`);
   };
 
   const handleBulkRestockLowStock = () => {
@@ -3831,7 +3883,7 @@ export const AdminApp: React.FC = () => {
           )}
 
           {/* ============================================================== */}
-          {/* SECTION 5: WAREHOUSE STOCK MANAGEMENT                          */}
+          {/* SECTION 5: INVENTORY & COST PROFIT CONTROL                     */}
           {/* ============================================================== */}
           {activeSection === 'stock' && (
             <AdminStockWorkspace
@@ -3840,6 +3892,7 @@ export const AdminApp: React.FC = () => {
               restockWatchCountByProduct={restockWatchCountByProduct}
               onSetProductStockQty={handleSetProductStockQty}
               onToggleProductStock={handleToggleProductStock}
+              onUpdateProductCostAndPrice={handleUpdateProductCostAndPrice}
               onBulkRestockLowStock={handleBulkRestockLowStock}
               onDeleteProduct={handleDeleteCustomProduct}
             />

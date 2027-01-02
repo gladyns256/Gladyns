@@ -229,6 +229,8 @@ export interface Product {
   isFeatured: boolean;
   isStandard: boolean;
   price: number;
+  /** Private admin-only purchase/wholesale cost price (internal base units, displayed/edited in FCFA). Never exposed to storefront shoppers. */
+  costPrice?: number;
   originalPrice?: number;
   discountPercent?: number;
   image: string;

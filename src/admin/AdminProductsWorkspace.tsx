@@ -187,6 +187,7 @@ export interface ProductFormDraft {
   prodBadge: ProductAllocation;
   prodTagline: string;
   prodPrice: string;
+  prodCostPrice?: string;
   prodOriginalPrice: string;
   prodStockCount: string;
   prodInStock: boolean;
@@ -618,6 +619,9 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     initialDraft ? initialDraft.prodTagline : PRODUCT_TAGLINE_OPTIONS[0]
   );
   const [prodPrice, setProdPrice] = useState(initialDraft ? initialDraft.prodPrice : '299000');
+  const [prodCostPrice, setProdCostPrice] = useState(
+    initialDraft?.prodCostPrice ?? ''
+  );
   const [prodOriginalPrice, setProdOriginalPrice] = useState(
     initialDraft ? initialDraft.prodOriginalPrice : '389000'
   );
@@ -845,6 +849,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     prodBadge,
     prodTagline,
     prodPrice,
+    prodCostPrice,
     prodOriginalPrice,
     prodStockCount,
     prodInStock,
@@ -912,6 +917,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setProdBadge('new_arrival');
     setProdTagline(PRODUCT_TAGLINE_OPTIONS[0]);
     setProdPrice('299000');
+    setProdCostPrice('');
     setProdOriginalPrice('389000');
     setProdStockCount('18');
     setProdInStock(true);
@@ -947,6 +953,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
     setProdBadge(product.allocation);
     setProdTagline(product.tagline || PRODUCT_TAGLINE_OPTIONS[0]);
     setProdPrice(String(toFCFA(product.price, fcfaRate)));
+    setProdCostPrice(product.costPrice ? String(toFCFA(product.costPrice, fcfaRate)) : '');
     setProdOriginalPrice(product.originalPrice ? String(toFCFA(product.originalPrice, fcfaRate)) : '');
     setProdStockCount(String(product.stockCount));
     setProdInStock(product.inStock && product.stockCount > 0);
@@ -1246,6 +1253,13 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   // Pricing Computations (Direct Côte d'Ivoire FCFA)
   const rawPriceFcfa = parseNumericDigits(prodPrice);
   const parsedPriceFcfa = rawPriceFcfa > 0 ? rawPriceFcfa : 0;
+  const rawCostFcfa = parseNumericDigits(prodCostPrice);
+  const parsedCostFcfa = rawCostFcfa > 0 ? rawCostFcfa : 0;
+  const unitProfitFcfa = parsedCostFcfa > 0 && parsedPriceFcfa > 0 ? parsedPriceFcfa - parsedCostFcfa : null;
+  const profitMarginPct =
+    unitProfitFcfa !== null && parsedPriceFcfa > 0
+      ? Math.round((unitProfitFcfa / parsedPriceFcfa) * 1000) / 10
+      : null;
   const rawOrigFcfa = parseNumericDigits(prodOriginalPrice);
   const parsedOriginalFcfa =
     rawOrigFcfa > parsedPriceFcfa && parsedPriceFcfa > 0 ? rawOrigFcfa : undefined;
@@ -1292,6 +1306,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
         ? Math.round(((finalOriginalFcfa - finalPriceFcfa) / finalOriginalFcfa) * 100)
         : undefined;
     const finalPrice = fromFCFA(finalPriceFcfa, fcfaRate);
+    const finalCost = rawCostFcfa > 0 ? fromFCFA(rawCostFcfa, fcfaRate) : undefined;
     const finalOriginal =
       finalOriginalFcfa !== undefined ? fromFCFA(finalOriginalFcfa, fcfaRate) : undefined;
 
@@ -1350,6 +1365,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       isFeatured: prodBadge === 'featured',
       isStandard: prodBadge === 'standard',
       price: finalPrice,
+      costPrice: finalCost,
       originalPrice: finalOriginal,
       discountPercent: finalDiscount,
       image: primaryImg,
@@ -3320,7 +3336,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Selling Price (FCFA)
@@ -3339,6 +3355,23 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
               </div>
 
               <div>
+                <label className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1.5">
+                  <span>Cost Price (FCFA)</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Admin Only
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={prodCostPrice}
+                  onChange={(e) => setProdCostPrice(e.target.value)}
+                  placeholder="Your purchase cost"
+                  className="w-full h-11 px-4 rounded-xl bg-amber-50/45 border border-amber-200/80 text-sm font-bold text-slate-900 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+              </div>
+
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Original Price (FCFA)
                 </label>
@@ -3347,7 +3380,7 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                   inputMode="numeric"
                   value={prodOriginalPrice}
                   onChange={(e) => setProdOriginalPrice(e.target.value)}
-                  placeholder="Optional compare price in FCFA"
+                  placeholder="Optional compare price"
                   className="w-full h-11 px-4 rounded-xl bg-[#F4F8FF] border border-slate-200 text-sm font-semibold text-slate-700 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                 />
               </div>
@@ -3368,6 +3401,43 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
                 />
               </div>
             </div>
+
+            {unitProfitFcfa !== null && profitMarginPct !== null && (
+              <div
+                className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs ${
+                  unitProfitFcfa <= 0
+                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                    : profitMarginPct < 15
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                  <span>
+                    Unit Profit:{' '}
+                    <strong className="tabular-nums">
+                      {unitProfitFcfa >= 0 ? '+' : ''}
+                      {formatFCFAExact(unitProfitFcfa)}
+                    </strong>
+                  </span>
+                  <span>
+                    Margin: <strong className="tabular-nums">{profitMarginPct}%</strong>
+                  </span>
+                  {parseNumericDigits(prodStockCount) > 0 && (
+                    <span>
+                      Stock Profit ({parseNumericDigits(prodStockCount)} units):{' '}
+                      <strong className="tabular-nums">
+                        {unitProfitFcfa >= 0 ? '+' : ''}
+                        {formatFCFAExact(unitProfitFcfa * parseNumericDigits(prodStockCount))}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold opacity-80">
+                  Private — hidden from customers
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Card 3: Barcode Number Tab & SKU Number Tab with Auto-Generate */}
