@@ -31,6 +31,7 @@ import {
   SEO_BUYING_GUIDES,
 } from './src/data/seoCollections.js';
 import { resolveCloudinaryAsset } from './src/utils/cloudinaryAssets.js';
+import { buildProductSeoSlug, extractProductIdFromSlug } from './src/utils/productSlug.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3080,7 +3081,9 @@ function appendAdminLoginRecord(
         typeof body.productUrl === 'string' && /^https?:\/\//i.test(body.productUrl.trim())
           ? body.productUrl.trim()
           : body.productId
-            ? `${baseUrl}/product/${encodeURIComponent(body.productId)}`
+            ? `${baseUrl}/product/${encodeURIComponent(
+                buildProductSeoSlug({ id: body.productId, name: rawName, brand: cleanBrand })
+              )}`
             : baseUrl;
 
       const priceStr = (typeof body.priceFormatted === 'string' ? body.priceFormatted.trim() : '') || '';
@@ -3207,6 +3210,536 @@ function appendAdminLoginRecord(
   });
 
   // ============================================================================
+  // HANDS-FREE FACEBOOK AUTOPILOT (Scheduled 3x/Day Random In-Stock Rotation)
+  // Persists settings, anti-repeat product cycle, and post logs in Supabase.
+  // ============================================================================
+  const FB_AUTOPILOT_CLOUD_KEY = 'gladyns_fb_autopilot_v1';
+  const FB_AUTOPILOT_LOCAL_FILE = path.resolve(DATA_DIR, 'fb-autopilot.json');
+
+  interface FbAutopilotLogEntry {
+    id: string;
+    productId: string;
+    productName: string;
+    priceFormatted: string;
+    imageUrl: string;
+    postId: string;
+    postUrl: string;
+    postedAt: number;
+    dayKey: string;
+    source: 'cron' | 'manual';
+  }
+
+  interface FbAutopilotState {
+    enabled: boolean;
+    postsPerDay: number;
+    poolMode: 'all' | 'deals_new';
+    captionStyle: 'fr' | 'bilingual';
+    recentProductIds: string[];
+    dailyCounts: Record<string, number>;
+    logs: FbAutopilotLogEntry[];
+    lastRunAt?: number;
+    lastError?: string;
+  }
+
+  const DEFAULT_FB_AUTOPILOT_STATE: FbAutopilotState = {
+    enabled: true,
+    postsPerDay: 3,
+    poolMode: 'all',
+    captionStyle: 'fr',
+    recentProductIds: [],
+    dailyCounts: {},
+    logs: [],
+  };
+
+  function getAbidjanDayKey(now = new Date()): string {
+    // Côte d'Ivoire is UTC+0 (GMT) year-round with no DST
+    return now.toISOString().slice(0, 10);
+  }
+
+  function normalizeFbAutopilotState(raw: Partial<FbAutopilotState> | null | undefined): FbAutopilotState {
+    const enabled = typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_FB_AUTOPILOT_STATE.enabled;
+    const rawCount = Number(raw?.postsPerDay);
+    const postsPerDay = Number.isFinite(rawCount) ? Math.min(5, Math.max(1, Math.round(rawCount))) : 3;
+    const poolMode = raw?.poolMode === 'deals_new' ? 'deals_new' : 'all';
+    const captionStyle = raw?.captionStyle === 'bilingual' ? 'bilingual' : 'fr';
+    const recentProductIds = Array.isArray(raw?.recentProductIds)
+      ? raw.recentProductIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).slice(-250)
+      : [];
+    const dailyCounts: Record<string, number> = {};
+    if (raw?.dailyCounts && typeof raw.dailyCounts === 'object') {
+      const entries = Object.entries(raw.dailyCounts)
+        .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(Number(v)))
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, 14);
+      for (const [k, v] of entries) {
+        dailyCounts[k] = Math.max(0, Math.round(Number(v)));
+      }
+    }
+    const logs = Array.isArray(raw?.logs) ? raw.logs.slice(0, 25) : [];
+    return {
+      enabled,
+      postsPerDay,
+      poolMode,
+      captionStyle,
+      recentProductIds,
+      dailyCounts,
+      logs,
+      lastRunAt: typeof raw?.lastRunAt === 'number' ? raw.lastRunAt : undefined,
+      lastError: typeof raw?.lastError === 'string' ? raw.lastError : undefined,
+    };
+  }
+
+  async function loadFbAutopilotState(): Promise<FbAutopilotState> {
+    const cloud = await readCloudStateKey<Partial<FbAutopilotState>>(FB_AUTOPILOT_CLOUD_KEY);
+    if (cloud.found && cloud.value) {
+      return normalizeFbAutopilotState(cloud.value);
+    }
+    const local = readLocalJsonFile<Partial<FbAutopilotState>>(FB_AUTOPILOT_LOCAL_FILE);
+    if (local) {
+      return normalizeFbAutopilotState(local);
+    }
+    return { ...DEFAULT_FB_AUTOPILOT_STATE };
+  }
+
+  async function saveFbAutopilotState(state: FbAutopilotState): Promise<void> {
+    const normalized = normalizeFbAutopilotState(state);
+    writeLocalJsonFile(FB_AUTOPILOT_LOCAL_FILE, normalized);
+    await writeCloudStateKey(FB_AUTOPILOT_CLOUD_KEY, normalized);
+  }
+
+  function buildVariedAutopilotCaption(params: {
+    storeName: string;
+    productTitle: string;
+    cleanBrand: string;
+    priceFormatted: string;
+    originalPriceFormatted?: string;
+    discountPercent: number;
+    keySpec: string;
+    shortDesc: string;
+    productUrl: string;
+    whatsappPhone: string;
+    captionStyle: 'fr' | 'bilingual';
+    variantIndex: number;
+  }): string {
+    const {
+      storeName,
+      productTitle,
+      cleanBrand,
+      priceFormatted,
+      originalPriceFormatted,
+      discountPercent,
+      keySpec,
+      shortDesc,
+      productUrl,
+      whatsappPhone,
+      captionStyle,
+      variantIndex,
+    } = params;
+
+    const frOpeners = [
+      discountPercent > 0
+        ? `🔥 PROMO -${discountPercent}% CHEZ ${storeName.toUpperCase()} — ABIDJAN !`
+        : `⚡ DISPONIBLE AUJOURD'HUI CHEZ ${storeName.toUpperCase()} — ABIDJAN !`,
+      discountPercent > 0
+        ? `💥 BON PLAN -${discountPercent}% · STOCK RÉEL À ABIDJAN !`
+        : `✨ SÉLECTION DU JOUR CHEZ ${storeName.toUpperCase()} !`,
+      discountPercent > 0
+        ? `🎯 OFFRE SPÉCIALE -${discountPercent}% À NE PAS RATER !`
+        : `🛒 DISPO EN STOCK · LIVRAISON LE JOUR MÊME À ABIDJAN !`,
+      discountPercent > 0
+        ? `🚀 RÉDUCTION -${discountPercent}% SUR CET ARTICLE !`
+        : `⭐ QUALITÉ GARANTIE CHEZ ${storeName.toUpperCase()} — ABIDJAN !`,
+      `💎 COUP DE CŒUR DU JOUR · ${storeName.toUpperCase()} CÔTE D'IVOIRE !`,
+    ];
+
+    const opener = frOpeners[Math.abs(variantIndex) % frOpeners.length];
+    const priceLine =
+      originalPriceFormatted && discountPercent > 0
+        ? `💰 Prix : ${priceFormatted} (au lieu de ${originalPriceFormatted} · -${discountPercent}% 🔥)`
+        : `💰 Prix : ${priceFormatted}`;
+    const detailLine = keySpec
+      ? `⚙️ ${keySpec}`
+      : shortDesc
+        ? `📝 ${shortDesc.slice(0, 175)}`
+        : '';
+
+    const brandTag = cleanBrand ? ` #${cleanBrand.replace(/[^a-zA-Z0-9]/g, '')}` : '';
+
+    if (captionStyle === 'bilingual') {
+      return [
+        opener,
+        '',
+        `📌 ${productTitle}`,
+        priceLine,
+        ...(detailLine ? [detailLine] : []),
+        '',
+        `✅ Produit neuf garanti · Livraison rapide le jour même à Abidjan`,
+        `✅ Brand new & guaranteed · Same-day delivery in Abidjan`,
+        `💳 Cash on Delivery · Wave · Orange Money · MTN MoMo`,
+        '',
+        `🛒 Commander / Order online : ${productUrl}`,
+        `📲 WhatsApp : ${whatsappPhone}`,
+        '',
+        `#GladynsMarketplace #Abidjan #CoteDIvoire #TechAbidjan${brandTag}`,
+      ].join('\n');
+    }
+
+    return [
+      opener,
+      '',
+      `📌 ${productTitle}`,
+      priceLine,
+      ...(detailLine ? [detailLine] : []),
+      '',
+      `✅ Produit neuf garanti · Livraison express le jour même à Abidjan (Cocody, Marcory, Plateau, Yopougon, Abobo...)`,
+      `💳 Paiement à la livraison, Wave, Orange Money & MTN MoMo`,
+      '',
+      `🛒 Commander en 1 clic : ${productUrl}`,
+      `📲 WhatsApp direct : ${whatsappPhone}`,
+      '',
+      `#GladynsMarketplace #Abidjan #CoteDIvoire #TechAbidjan${brandTag}`,
+    ].join('\n');
+  }
+
+  async function runFacebookAutopilotPost(
+    req: Request,
+    options: { source: 'cron' | 'manual'; force?: boolean }
+  ): Promise<{
+    statusCode: number;
+    body: Record<string, unknown>;
+  }> {
+    const pageId = cleanEnvVal(process.env.FB_PAGE_ID);
+    const pageToken = cleanEnvVal(process.env.FB_PAGE_ACCESS_TOKEN);
+    const pageName = cleanEnvVal(process.env.FB_PAGE_NAME) || 'Gladyns marketplace';
+
+    if (!pageId || !pageToken) {
+      return {
+        statusCode: 503,
+        body: {
+          ok: false,
+          error:
+            'Facebook Page is not configured (add FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN in Vercel Environment Variables).',
+        },
+      };
+    }
+
+    const state = await loadFbAutopilotState();
+    const todayKey = getAbidjanDayKey();
+    const todayCount = state.dailyCounts[todayKey] || 0;
+
+    if (!options.force) {
+      if (!state.enabled) {
+        return {
+          statusCode: 200,
+          body: {
+            ok: true,
+            skipped: true,
+            reason: 'Autopilot is currently paused in Admin.',
+            todayCount,
+            postsPerDay: state.postsPerDay,
+          },
+        };
+      }
+      if (todayCount >= state.postsPerDay) {
+        return {
+          statusCode: 200,
+          body: {
+            ok: true,
+            skipped: true,
+            reason: `Daily limit already reached (${todayCount}/${state.postsPerDay} posted today).`,
+            todayCount,
+            postsPerDay: state.postsPerDay,
+          },
+        };
+      }
+    }
+
+    const snap = await buildLiveStorefrontSnapshot(req);
+    const inStockPool = snap.liveProducts.filter((p) => {
+      if (!p.inStock || p.stockCount <= 0) return false;
+      const img = p.image ? resolveCloudinaryAsset(p.image) : '';
+      return /^https?:\/\//i.test(img);
+    });
+
+    if (inStockPool.length === 0) {
+      state.lastRunAt = Date.now();
+      state.lastError = 'No in-stock products with public images found.';
+      await saveFbAutopilotState(state);
+      return {
+        statusCode: 404,
+        body: { ok: false, error: state.lastError },
+      };
+    }
+
+    let eligiblePool = inStockPool;
+    if (state.poolMode === 'deals_new') {
+      const dealsAndNew = inStockPool.filter(
+        (p) => p.isHotDeal || p.isNewArrival || (p.discountPercent ?? 0) > 0
+      );
+      if (dealsAndNew.length > 0) {
+        eligiblePool = dealsAndNew;
+      }
+    }
+
+    // Anti-repeat rotation: pick randomly from products NOT yet posted in this cycle
+    let recentIds = [...state.recentProductIds];
+    const recentSet = new Set(recentIds);
+    let candidates = eligiblePool.filter((p) => !recentSet.has(p.id));
+    if (candidates.length === 0) {
+      // Full catalog cycle completed — reset history while avoiding the last 3 posted items
+      const keepLast = recentIds.slice(-Math.min(3, Math.max(0, eligiblePool.length - 1)));
+      recentIds = keepLast;
+      const keepSet = new Set(keepLast);
+      candidates = eligiblePool.filter((p) => !keepSet.has(p.id));
+      if (candidates.length === 0) candidates = eligiblePool;
+    }
+
+    const picked = candidates[crypto.randomInt(0, candidates.length)];
+    const rawBrand = String(picked.brand || '').trim();
+    const cleanBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
+    const productTitle = formatCleanProductTitle(cleanBrand, picked.name);
+    const productUrl = `https://gladyns.store/product/${encodeURIComponent(
+      buildProductSeoSlug({ id: picked.id, name: picked.name, brand: cleanBrand })
+    )}`;
+    const resolvedImage = resolveCloudinaryAsset(picked.image);
+    const originalPriceFormatted = picked.originalPriceFormatted || undefined;
+    const discountPercent =
+      typeof picked.discountPercent === 'number' && picked.discountPercent > 0
+        ? Math.round(picked.discountPercent)
+        : 0;
+
+    const caption = buildVariedAutopilotCaption({
+      storeName: snap.storeName,
+      productTitle,
+      cleanBrand,
+      priceFormatted: picked.priceFormatted,
+      originalPriceFormatted,
+      discountPercent,
+      keySpec: picked.keySpec || '',
+      shortDesc: picked.shortDesc || '',
+      productUrl,
+      whatsappPhone: snap.whatsappPhone,
+      captionStyle: state.captionStyle,
+      variantIndex: state.logs.length + todayCount,
+    });
+
+    let postId = '';
+    const photoParams = new URLSearchParams({
+      url: resolvedImage,
+      caption,
+      published: 'true',
+      access_token: pageToken,
+    });
+    const fbPhotoResp = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/photos`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: photoParams.toString(),
+      }
+    );
+    const fbPhotoData = (await fbPhotoResp.json().catch(() => ({}))) as {
+      id?: string;
+      post_id?: string;
+      error?: { message?: string };
+    };
+    if (fbPhotoResp.ok && (fbPhotoData.post_id || fbPhotoData.id)) {
+      postId = fbPhotoData.post_id || fbPhotoData.id || '';
+    }
+
+    if (!postId) {
+      const feedParams = new URLSearchParams({
+        message: caption,
+        link: productUrl,
+        access_token: pageToken,
+      });
+      const fbFeedResp = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/feed`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: feedParams.toString(),
+        }
+      );
+      const fbFeedData = (await fbFeedResp.json().catch(() => ({}))) as {
+        id?: string;
+        error?: { message?: string };
+      };
+      if (!fbFeedResp.ok || !fbFeedData.id) {
+        const errMsg =
+          fbFeedData.error?.message ||
+          fbPhotoData.error?.message ||
+          `Facebook rejected post (HTTP ${fbFeedResp.status}).`;
+        state.lastRunAt = Date.now();
+        state.lastError = errMsg;
+        await saveFbAutopilotState(state);
+        return {
+          statusCode: 502,
+          body: { ok: false, error: errMsg },
+        };
+      }
+      postId = fbFeedData.id;
+    }
+
+    const postUrl = postId.includes('_')
+      ? `https://www.facebook.com/${postId.split('_')[0]}/posts/${postId.split('_')[1]}`
+      : `https://www.facebook.com/${pageId}`;
+
+    const logEntry: FbAutopilotLogEntry = {
+      id: `fbap-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      productId: picked.id,
+      productName: productTitle,
+      priceFormatted: picked.priceFormatted,
+      imageUrl: resolvedImage,
+      postId,
+      postUrl,
+      postedAt: Date.now(),
+      dayKey: todayKey,
+      source: options.source,
+    };
+
+    const nextTodayCount = todayCount + 1;
+    const nextState: FbAutopilotState = {
+      ...state,
+      recentProductIds: [...recentIds, picked.id].slice(-250),
+      dailyCounts: {
+        ...state.dailyCounts,
+        [todayKey]: nextTodayCount,
+      },
+      logs: [logEntry, ...state.logs].slice(0, 25),
+      lastRunAt: Date.now(),
+      lastError: undefined,
+    };
+    await saveFbAutopilotState(nextState);
+
+    return {
+      statusCode: 201,
+      body: {
+        ok: true,
+        pageName,
+        posted: logEntry,
+        todayCount: nextTodayCount,
+        postsPerDay: nextState.postsPerDay,
+        state: nextState,
+      },
+    };
+  }
+
+  app.get('/api/admin/social/facebook/autopilot', requireAdminAuth, async (_req, res) => {
+    try {
+      const pageId = cleanEnvVal(process.env.FB_PAGE_ID);
+      const pageToken = cleanEnvVal(process.env.FB_PAGE_ACCESS_TOKEN);
+      const pageName = cleanEnvVal(process.env.FB_PAGE_NAME) || 'Gladyns marketplace';
+      const cronSecret =
+        cleanEnvVal(process.env.FB_AUTOPOST_SECRET) || cleanEnvVal(process.env.CRON_SECRET);
+      const state = await loadFbAutopilotState();
+      const todayKey = getAbidjanDayKey();
+      res.json({
+        ok: true,
+        configured: Boolean(pageId && pageToken),
+        pageName,
+        cronSecretConfigured: Boolean(cronSecret),
+        todayKey,
+        todayCount: state.dailyCounts[todayKey] || 0,
+        state,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to load autopilot state.',
+      });
+    }
+  });
+
+  app.put('/api/admin/social/facebook/autopilot', requireAdminAuth, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Partial<FbAutopilotState>;
+      const current = await loadFbAutopilotState();
+      const next = normalizeFbAutopilotState({
+        ...current,
+        ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
+        ...(body.postsPerDay !== undefined ? { postsPerDay: Number(body.postsPerDay) } : {}),
+        ...(body.poolMode === 'all' || body.poolMode === 'deals_new'
+          ? { poolMode: body.poolMode }
+          : {}),
+        ...(body.captionStyle === 'fr' || body.captionStyle === 'bilingual'
+          ? { captionStyle: body.captionStyle }
+          : {}),
+      });
+      await saveFbAutopilotState(next);
+      const todayKey = getAbidjanDayKey();
+      res.json({
+        ok: true,
+        todayKey,
+        todayCount: next.dailyCounts[todayKey] || 0,
+        state: next,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to save autopilot settings.',
+      });
+    }
+  });
+
+  app.post('/api/admin/social/facebook/autopilot/run-now', requireAdminAuth, async (req, res) => {
+    try {
+      const result = await runFacebookAutopilotPost(req, { source: 'manual', force: true });
+      res.status(result.statusCode).json(result.body);
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Autopilot manual post failed.',
+      });
+    }
+  });
+
+  const handleCronFacebookAutopost = async (req: Request, res: Response) => {
+    try {
+      const expectedSecret =
+        cleanEnvVal(process.env.FB_AUTOPOST_SECRET) || cleanEnvVal(process.env.CRON_SECRET);
+      if (!expectedSecret) {
+        res.status(503).json({
+          ok: false,
+          error: 'FB_AUTOPOST_SECRET is not configured in server environment variables.',
+        });
+        return;
+      }
+
+      const authHeader = String(req.headers.authorization || '').trim();
+      const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+      const headerToken = String(req.headers['x-cron-secret'] || '').trim();
+      const queryToken = typeof req.query.secret === 'string' ? req.query.secret.trim() : '';
+      const provided = bearerToken || headerToken || queryToken;
+
+      const expectedBuf = Buffer.from(expectedSecret, 'utf8');
+      const providedBuf = Buffer.from(provided, 'utf8');
+      const authorized =
+        provided.length > 0 &&
+        expectedBuf.length === providedBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+      if (!authorized) {
+        res.status(401).json({ ok: false, error: 'Unauthorized cron trigger.' });
+        return;
+      }
+
+      const result = await runFacebookAutopilotPost(req, { source: 'cron', force: false });
+      res.status(result.statusCode).json(result.body);
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Scheduled Facebook autopilot failed.',
+      });
+    }
+  };
+
+  app.get('/api/cron/facebook-autopost', handleCronFacebookAutopost);
+  app.post('/api/cron/facebook-autopost', handleCronFacebookAutopost);
+
+  // ============================================================================
   // INDEXNOW INSTANT SEARCH ENGINE PING (Bing, ChatGPT Search, DuckDuckGo, Yandex)
   // ============================================================================
   const DEFAULT_INDEXNOW_KEY = 'gladyns2026indexnow8f4c2e9a7b1d3056';
@@ -3255,7 +3788,7 @@ function appendAdminLoginRecord(
         for (const g of SEO_BUYING_GUIDES) urlSet.add(`${baseUrl}/guides/${g.slug}`);
         for (const d of BUDGET_DEAL_TIERS) urlSet.add(`${baseUrl}/deals/${d.slug}`);
         for (const p of snap.liveProducts) {
-          urlSet.add(`${baseUrl}/product/${encodeURIComponent(p.id)}`);
+          urlSet.add(p.url);
           if (p.category) urlSet.add(`${baseUrl}/category/${encodeURIComponent(p.category)}`);
           if (p.brand && !/^(no brand|unbranded|generic|none|n\/a)$/i.test(p.brand)) {
             urlSet.add(`${baseUrl}/brand/${encodeURIComponent(p.brand)}`);
@@ -4414,7 +4947,13 @@ function appendAdminLoginRecord(
         shortDesc: String(merged.shortDesc || merged.tagline || '').trim(),
         sku: String(merged.sku || id).trim(),
         image: toAbsoluteCatalogImageUrl(String(merged.image || ''), baseUrl),
-        url: `${baseUrl}/product/${encodeURIComponent(id)}`,
+        url: `${baseUrl}/product/${encodeURIComponent(
+          buildProductSeoSlug({
+            id,
+            name: String(merged.name || 'Product').trim(),
+            brand: String(merged.brand || '').trim(),
+          })
+        )}`,
         isHotDeal: Boolean(merged.isHotDeal || merged.allocation === 'hot_deal'),
         isNewArrival: Boolean(merged.isNewArrival || merged.allocation === 'new_arrival'),
       });
@@ -6643,7 +7182,7 @@ ${itemsXml}
     req: Request,
     rawPath: string,
     rawSearch: string
-  ): Promise<{ status: number; html: string }> {
+  ): Promise<{ status: number; html: string; redirectUrl?: string }> {
     const baseUrl = resolveBaseUrl(req);
     const cleanPath = (rawPath || '/').replace(/\/+$/, '') || '/';
     let canonicalUrl = `${baseUrl}${cleanPath}`;
@@ -6726,37 +7265,53 @@ ${itemsXml}
       });
 
     if (requestedProductId) {
-      const lower = requestedProductId.toLowerCase();
+      const extractedId = extractProductIdFromSlug(requestedProductId);
+      const extractedLower = extractedId.toLowerCase();
+      const rawLower = requestedProductId.toLowerCase();
       const prod =
+        allCatalog.find((p) => String(p.id || '') === extractedId) ||
+        allCatalog.find((p) => String(p.id || '').toLowerCase() === extractedLower) ||
         allCatalog.find((p) => String(p.id || '') === requestedProductId) ||
-        allCatalog.find((p) => String(p.id || '').toLowerCase() === lower);
+        allCatalog.find((p) => String(p.id || '').toLowerCase() === rawLower);
 
       if (!prod) {
         return {
           status: 404,
           html: `<!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="robots" content="noindex, follow" />
-    <title>404 Product Not Found — ${escapeHtmlAttr(storeName)}</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="${escapeHtmlAttr(baseUrl)}/icon-192.png" />
+    <title>Produit introuvable — ${escapeHtmlAttr(storeName)}</title>
   </head>
   <body>
-    <h1>Product Not Found</h1>
-    <p>This product is no longer available on ${escapeHtmlAttr(storeName)}.</p>
-    <a href="${escapeHtmlAttr(baseUrl)}/all-products">Browse All Products</a>
+    <h1>Produit introuvable</h1>
+    <p>Cet article n’est plus disponible sur ${escapeHtmlAttr(storeName)}.</p>
+    <a href="${escapeHtmlAttr(baseUrl)}/all-products">Voir tous les produits</a>
   </body>
 </html>`,
         };
       }
 
-      const prodId = String(prod.id || requestedProductId);
-      canonicalUrl = `${baseUrl}/product/${encodeURIComponent(prodId)}`;
-      const prodName = String(prod.name || 'Product');
+      const prodId = String(prod.id || extractedId);
+      const prodName = String(prod.name || 'Produit').trim();
       const rawBrand = String(prod.brand || '').trim();
       const prodBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(rawBrand) ? '' : rawBrand;
+      const canonicalSlug = buildProductSeoSlug({ id: prodId, name: prodName, brand: prodBrand });
+      canonicalUrl = `${baseUrl}/product/${encodeURIComponent(canonicalSlug)}`;
+
+      // Redirect old bare-ID product URLs permanently (301) to the clean keyword-rich slug for crawlers
+      if (requestedProductId !== canonicalSlug) {
+        return {
+          status: 301,
+          redirectUrl: canonicalUrl,
+          html: '',
+        };
+      }
+
       const prodCatSlug = String(prod.category || '');
-      const prodCatName = String(prod.categoryName || prodCatSlug || 'Catalog');
+      const prodCatName = String(prod.categoryName || prodCatSlug || 'Catalogue');
       const prodPrice = Number(prod.price) || 0;
       const prodOriginalPrice = Number(prod.originalPrice) || 0;
       const prodDiscount =
@@ -6765,11 +7320,15 @@ ${itemsXml}
           ? Math.round(((prodOriginalPrice - prodPrice) / prodOriginalPrice) * 100)
           : 0);
       const prodAllocation = String(prod.allocation || '');
-      const prodDesc = String(prod.shortDesc || prod.keySpec || '');
+      const prodKeySpec = String(prod.keySpec || '').trim();
+      const prodShortDesc = String(prod.shortDesc || '').trim();
+      const prodDesc = prodShortDesc || prodKeySpec;
       const prodImage = String(prod.image || '');
       const prodSku = String(prod.sku || prodId);
       const prodInStock = prod.inStock !== false && (Number(prod.stockCount) || 0) > 0;
       const fcfaStr = formatServerFcfa(prodPrice, fcfaRate);
+      const origFcfaStr =
+        prodOriginalPrice > prodPrice ? formatServerFcfa(prodOriginalPrice, fcfaRate) : '';
       priceAmountXof = Math.round(prodPrice * fcfaRate);
 
       const badgeLabel =
@@ -6787,15 +7346,18 @@ ${itemsXml}
 
       const cleanProductLabel = formatCleanProductTitle(prodBrand, prodName);
       title = `${cleanProductLabel} — ${fcfaStr} | ${storeName}`;
-      description = `${cleanProductLabel} · ${fcfaStr}. ${prodDesc} Official warranty & fast delivery in ${city}.`.trim();
+      description = `${
+        prodDesc ? `${prodDesc.replace(/\.+$/, '')}. ` : `${cleanProductLabel} neuf et garanti. `
+      }Prix : ${fcfaStr}${origFcfaStr && prodDiscount > 0 ? ` (au lieu de ${origFcfaStr}, -${prodDiscount}%)` : ''} chez ${storeName} à ${city}. Livraison express le jour même · Paiement à la livraison, Wave, Orange Money & MTN MoMo.`.trim();
       image = toWhatsAppOgImageUrl(prodImage, baseUrl, {
         storeName,
         priceLabel: fcfaStr,
         badgeLabel,
         badgeColorHex,
       });
-      ogType = 'website';
+      ogType = 'product';
 
+      const priceValidUntil = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const productSchema = {
         '@context': 'https://schema.org',
         '@type': 'Product',
@@ -6803,23 +7365,51 @@ ${itemsXml}
         description,
         image: [image],
         sku: prodSku,
+        mpn: prodSku,
+        category: prodCatName,
         ...(prodBrand ? { brand: { '@type': 'Brand', name: prodBrand } } : {}),
         offers: {
           '@type': 'Offer',
           url: canonicalUrl,
           priceCurrency: 'XOF',
           price: priceAmountXof,
+          priceValidUntil,
           availability: prodInStock
             ? 'https://schema.org/InStock'
             : 'https://schema.org/OutOfStock',
           itemCondition: 'https://schema.org/NewCondition',
+          hasMerchantReturnPolicy: {
+            '@type': 'MerchantReturnPolicy',
+            applicableCountry: 'CI',
+            returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            merchantReturnDays: Number(live.siteSettings?.refundPolicyDays) || 14,
+            returnMethod: 'https://schema.org/ReturnInStore',
+            returnFees: 'https://schema.org/FreeReturn',
+          },
+          shippingDetails: {
+            '@type': 'OfferShippingDetails',
+            shippingDestination: {
+              '@type': 'DefinedRegion',
+              addressCountry: 'CI',
+            },
+            deliveryTime: {
+              '@type': 'ShippingDeliveryTime',
+              handlingTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 1, unitCode: 'DAY' },
+              transitTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 1, unitCode: 'DAY' },
+            },
+          },
+          seller: {
+            '@type': 'Organization',
+            name: storeName,
+            url: `${baseUrl}/`,
+          },
         },
       };
       const breadcrumbSchema = {
         '@context': 'https://schema.org',
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+          { '@type': 'ListItem', position: 1, name: 'Accueil', item: `${baseUrl}/` },
           ...(prodCatSlug
             ? [
                 {
@@ -6842,18 +7432,18 @@ ${itemsXml}
             (prodBrand && String(p.brand || '').toLowerCase() === prodBrand.toLowerCase())
           );
         })
-        .slice(0, 10);
+        .slice(0, 12);
       const relatedLinksHtml = relatedProds
         .map((rp) => {
           const rid = String(rp.id || '');
-          const rTitle = formatCleanProductTitle(
-            /^(no brand|unbranded|generic|none|n\/a)$/i.test(String(rp.brand || '').trim())
-              ? ''
-              : String(rp.brand || '').trim(),
-            String(rp.name || 'Product')
-          );
+          const rBrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(String(rp.brand || '').trim())
+            ? ''
+            : String(rp.brand || '').trim();
+          const rName = String(rp.name || 'Produit');
+          const rTitle = formatCleanProductTitle(rBrand, rName);
+          const rSlug = buildProductSeoSlug({ id: rid, name: rName, brand: rBrand });
           const rPrice = formatServerFcfa(Number(rp.price) || 0, fcfaRate);
-          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(rid)}">${escapeHtmlAttr(rTitle)} — ${escapeHtmlAttr(rPrice)}</a></li>`;
+          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(rSlug)}">${escapeHtmlAttr(rTitle)} — ${escapeHtmlAttr(rPrice)}</a></li>`;
         })
         .join('');
 
@@ -6863,18 +7453,18 @@ ${itemsXml}
         mainEntity: [
           {
             '@type': 'Question',
-            name: `How fast is delivery for ${cleanProductLabel} in ${city}?`,
+            name: `Quel est le délai de livraison pour ${cleanProductLabel} à ${city} ?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `${storeName} offers same-day express delivery across ${city} (Cocody, Marcory, Plateau, Treichville, Yopougon, Bingerville) and nationwide shipping.`,
+              text: `${storeName} assure la livraison express le jour même partout à ${city} (Cocody, Marcory, Plateau, Treichville, Yopougon, Abobo, Koumassi, Bingerville) et dans toute la Côte d'Ivoire.`,
             },
           },
           {
             '@type': 'Question',
-            name: `What payment methods are accepted for ${cleanProductLabel}?`,
+            name: `Quels moyens de paiement sont acceptés pour ${cleanProductLabel} ?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `Pay with Cash on Delivery (FCFA), Wave, Orange Money, MTN MoMo, or Visa/Mastercard.`,
+              text: `Paiement à la livraison en espèces (FCFA), Wave, Orange Money, MTN MoMo ou carte Visa/Mastercard.`,
             },
           },
         ],
@@ -6891,24 +7481,27 @@ ${itemsXml}
             .slice(0, 12)
             .map(
               (s) =>
-                `<li><strong>${escapeHtmlAttr(String(s.label))}:</strong> ${escapeHtmlAttr(String(s.value))}</li>`
+                `<li><strong>${escapeHtmlAttr(String(s.label))} :</strong> ${escapeHtmlAttr(String(s.value))}</li>`
             )
             .join('')
         : '';
       bodyDetailsHtml = `
-    <p><strong>Price:</strong> ${escapeHtmlAttr(fcfaStr)} · ${prodInStock ? 'In Stock' : 'Out of Stock'} · SKU: ${escapeHtmlAttr(prodSku)}</p>
-    <p>Available in ${escapeHtmlAttr(city)} with same-day delivery, Wave, Orange Money, MTN MoMo, and Cash on Delivery.</p>
-    ${specRows ? `<h2>Specifications</h2><ul>${specRows}</ul>` : ''}
-    ${relatedLinksHtml ? `<h2>Related Products</h2><ul>${relatedLinksHtml}</ul>` : ''}
-    <nav><a href="${escapeHtmlAttr(baseUrl)}/">Home</a> · ${
-      prodCatSlug
-        ? `<a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(prodCatSlug)}">${escapeHtmlAttr(prodCatName)}</a> · `
-        : ''
-    }${
-      prodBrand
-        ? `<a href="${escapeHtmlAttr(baseUrl)}/brand/${encodeURIComponent(prodBrand)}">${escapeHtmlAttr(prodBrand)} Store</a> · `
-        : ''
-    }<a href="${escapeHtmlAttr(baseUrl)}/all-products">All Products</a></nav>`;
+    <article>
+      <p><strong>Prix :</strong> ${escapeHtmlAttr(fcfaStr)}${origFcfaStr ? ` (Ancien prix : ${escapeHtmlAttr(origFcfaStr)})` : ''} · <strong>Disponibilité :</strong> ${prodInStock ? 'En stock' : 'Rupture de stock'} · <strong>Référence :</strong> ${escapeHtmlAttr(prodSku)}</p>
+      ${prodKeySpec ? `<p><strong>Points forts :</strong> ${escapeHtmlAttr(prodKeySpec)}</p>` : ''}
+      <p>Achetez <strong>${escapeHtmlAttr(cleanProductLabel)}</strong> au meilleur prix à ${escapeHtmlAttr(city)}, Côte d’Ivoire chez ${escapeHtmlAttr(storeName)}. Produit neuf avec garantie officielle, retrait gratuit en boutique ou livraison rapide le jour même (Cocody, Marcory, Plateau, Yopougon, Adjamé, Treichville, Koumassi, Bingerville). Paiement à la livraison, Wave, Orange Money et MTN MoMo.</p>
+      ${specRows ? `<h2>Caractéristiques techniques</h2><ul>${specRows}</ul>` : ''}
+      ${relatedLinksHtml ? `<h2>Produits similaires chez ${escapeHtmlAttr(storeName)}</h2><ul>${relatedLinksHtml}</ul>` : ''}
+      <nav aria-label="Fil d'Ariane"><a href="${escapeHtmlAttr(baseUrl)}/">Accueil</a> · ${
+        prodCatSlug
+          ? `<a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(prodCatSlug)}">${escapeHtmlAttr(prodCatName)}</a> · `
+          : ''
+      }${
+        prodBrand
+          ? `<a href="${escapeHtmlAttr(baseUrl)}/brand/${encodeURIComponent(prodBrand)}">Boutique ${escapeHtmlAttr(prodBrand)}</a> · `
+          : ''
+      }<a href="${escapeHtmlAttr(baseUrl)}/all-products">Tous les produits</a></nav>
+    </article>`;
     } else if (requestedBrand) {
       const lower = requestedBrand.toLowerCase();
       const liveBrands = live.brands.length > 0 ? live.brands : BRANDS;
@@ -7075,17 +7668,31 @@ ${itemsXml}
         );
       }
       const itemLinks = matchedItems
-        .slice(0, 40)
+        .slice(0, 300)
         .map((p) => {
           const pid = String(p.id || '');
-          const pname = String(p.name || 'Product');
+          const pbrand = /^(no brand|unbranded|generic|none|n\/a)$/i.test(String(p.brand || '').trim())
+            ? ''
+            : String(p.brand || '').trim();
+          const pname = String(p.name || 'Produit');
+          const pTitle = formatCleanProductTitle(pbrand, pname);
+          const pSlug = buildProductSeoSlug({ id: pid, name: pname, brand: pbrand });
           const pfcfa = formatServerFcfa(Number(p.price) || 0, fcfaRate);
-          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(pid)}">${escapeHtmlAttr(pname)} — ${escapeHtmlAttr(pfcfa)}</a></li>`;
+          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(pSlug)}">${escapeHtmlAttr(pTitle)} — ${escapeHtmlAttr(pfcfa)}</a></li>`;
         })
         .join('');
+      const populatedCatSet = new Set(
+        allCatalog.map((p) => String(p.category || '').trim().toLowerCase()).filter(Boolean)
+      );
+      const populatedBrandSet = new Set(
+        allCatalog
+          .map((p) => String(p.brand || '').trim().toLowerCase())
+          .filter((b) => b && !/^(no brand|unbranded|generic|none|n\/a)$/i.test(b))
+      );
       const categoryLinks =
-        first === 'categories'
+        !first || first === 'categories'
           ? (live.categories.length > 0 ? live.categories : CATEGORIES)
+              .filter((c) => populatedCatSet.has(String(c.slug || '').trim().toLowerCase()))
               .map(
                 (c) =>
                   `<li><a href="${escapeHtmlAttr(baseUrl)}/category/${encodeURIComponent(String(c.slug || ''))}">${escapeHtmlAttr(String(c.name || c.slug || ''))}</a></li>`
@@ -7093,19 +7700,20 @@ ${itemsXml}
               .join('')
           : '';
       const brandLinks =
-        first === 'brands'
+        !first || first === 'brands'
           ? (live.brands.length > 0 ? live.brands : BRANDS)
+              .filter((b) => populatedBrandSet.has(String(b.name || '').trim().toLowerCase()))
               .map(
                 (b) =>
-                  `<li><a href="${escapeHtmlAttr(baseUrl)}/brand/${encodeURIComponent(String(b.name || ''))}">${escapeHtmlAttr(String(b.name || ''))} Official Store</a></li>`
+                  `<li><a href="${escapeHtmlAttr(baseUrl)}/brand/${encodeURIComponent(String(b.name || ''))}">Boutique officielle ${escapeHtmlAttr(String(b.name || ''))}</a></li>`
               )
               .join('')
           : '';
       bodyDetailsHtml = `
-    <nav><a href="${escapeHtmlAttr(baseUrl)}/">Home</a> · <a href="${escapeHtmlAttr(baseUrl)}/all-products">All Products</a> · <a href="${escapeHtmlAttr(baseUrl)}/categories">Categories</a> · <a href="${escapeHtmlAttr(baseUrl)}/brands">Brands</a> · <a href="${escapeHtmlAttr(baseUrl)}/hot-deals">Hot Deals</a> · <a href="${escapeHtmlAttr(baseUrl)}/new-arrivals">New Arrivals</a></nav>
-    ${categoryLinks ? `<h2>Categories</h2><ul>${categoryLinks}</ul>` : ''}
-    ${brandLinks ? `<h2>Official Brands</h2><ul>${brandLinks}</ul>` : ''}
-    ${itemLinks ? `<h2>Products (${matchedItems.length})</h2><ul>${itemLinks}</ul>` : ''}`;
+    <nav><a href="${escapeHtmlAttr(baseUrl)}/">Accueil</a> · <a href="${escapeHtmlAttr(baseUrl)}/all-products">Tous les produits</a> · <a href="${escapeHtmlAttr(baseUrl)}/categories">Catégories</a> · <a href="${escapeHtmlAttr(baseUrl)}/brands">Marques officielles</a> · <a href="${escapeHtmlAttr(baseUrl)}/hot-deals">Bonnes affaires</a> · <a href="${escapeHtmlAttr(baseUrl)}/new-arrivals">Nouveautés</a> · <a href="${escapeHtmlAttr(baseUrl)}/deals">Offres par budget</a> · <a href="${escapeHtmlAttr(baseUrl)}/delivery">Livraison Abidjan</a></nav>
+    ${categoryLinks ? `<h2>Catégories</h2><ul>${categoryLinks}</ul>` : ''}
+    ${brandLinks ? `<h2>Marques officielles</h2><ul>${brandLinks}</ul>` : ''}
+    ${itemLinks ? `<h2>Catalogue produits (${matchedItems.length})</h2><ul>${itemLinks}</ul>` : ''}`;
     }
 
     const extraProductTags =
@@ -7113,16 +7721,35 @@ ${itemsXml}
         ? `\n    <meta property="product:price:amount" content="${priceAmountXof}" />\n    <meta property="product:price:currency" content="XOF" />`
         : '';
 
+    const websiteSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: storeName,
+      alternateName: ['Gladyns', 'Gladyns Boutique'],
+      url: `${baseUrl}/`,
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${baseUrl}/search?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    };
+    const websiteJsonLd = `\n    <script type="application/ld+json">${JSON.stringify(websiteSchema).replace(/</g, '\\u003c')}</script>`;
+
     return {
       status: 200,
       html: `<!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtmlAttr(title)}</title>
     <meta name="description" content="${escapeHtmlAttr(description)}" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
+    <link rel="icon" type="image/png" sizes="192x192" href="${escapeHtmlAttr(baseUrl)}/icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="${escapeHtmlAttr(baseUrl)}/gladyns-icon.svg" />
+    <link rel="apple-touch-icon" href="${escapeHtmlAttr(baseUrl)}/icon-192.png" />
+    <meta property="og:locale" content="fr_CI" />
     <meta property="og:site_name" content="${escapeHtmlAttr(storeName)}" />
     <meta property="og:type" content="${escapeHtmlAttr(ogType)}" />
     <meta property="og:title" content="${escapeHtmlAttr(title)}" />
@@ -7138,12 +7765,15 @@ ${itemsXml}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />
     <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
-    <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />${extraJsonLd}
+    <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />${websiteJsonLd}${extraJsonLd}
   </head>
   <body>
-    <h1>${escapeHtmlAttr(title)}</h1>
-    <p>${escapeHtmlAttr(description)}</p>
-    <img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(title)}" />${bodyDetailsHtml}
+    <header><a href="${escapeHtmlAttr(baseUrl)}/">${escapeHtmlAttr(storeName)}</a></header>
+    <main>
+      <h1>${escapeHtmlAttr(title)}</h1>
+      <p>${escapeHtmlAttr(description)}</p>
+      <img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(title)}" />${bodyDetailsHtml}
+    </main>
   </body>
 </html>`,
     };
@@ -7153,6 +7783,10 @@ ${itemsXml}
     const rawTarget = typeof req.query.path === 'string' ? req.query.path : '/';
     const [targetPath, targetSearch = ''] = rawTarget.split('?');
     const rendered = await renderSocialOgHtml(req, targetPath || '/', targetSearch);
+    if (rendered.redirectUrl) {
+      res.redirect(301, rendered.redirectUrl);
+      return;
+    }
     res.status(rendered.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(rendered.html);
   });
 
@@ -7187,6 +7821,10 @@ ${itemsXml}
     if (SOCIAL_CRAWLER_RE.test(ua)) {
       const rawSearch = req.originalUrl.includes('?') ? req.originalUrl.split('?')[1] : '';
       const rendered = await renderSocialOgHtml(req, req.path, rawSearch);
+      if (rendered.redirectUrl) {
+        res.redirect(301, rendered.redirectUrl);
+        return;
+      }
       res.status(rendered.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(rendered.html);
       return;
     }

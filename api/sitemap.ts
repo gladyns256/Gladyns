@@ -6,6 +6,7 @@ import {
   LOCAL_DELIVERY_ZONES,
   SEO_BUYING_GUIDES,
 } from '../src/data/seoCollections.js';
+import { buildProductSeoSlug } from '../src/utils/productSlug.js';
 
 const SITE_URL = (process.env.SITE_BASE_URL || 'https://gladyns.store').replace(/\/+$/, '');
 const STATE_TABLE = 'gladyns_store_state';
@@ -286,8 +287,9 @@ export default async function handler(
       const lastmod =
         validDate(merged.updatedAt || merged.createdAt) || catalogLastmod;
 
+      const seoSlug = buildProductSeoSlug({ id, name, brand });
       productEntries.push({
-        url: `${SITE_URL}/product/${encodeURIComponent(id)}`,
+        url: `${SITE_URL}/product/${encodeURIComponent(seoSlug)}`,
         entry: {
           lastmod,
           changefreq: inStock ? 'daily' : 'weekly',

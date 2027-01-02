@@ -10,6 +10,7 @@ import {
 } from './marketplaceStorage';
 import { VIEW_PAGE_TITLES } from './urlRouting';
 import { resolveCloudinaryAsset } from './cloudinaryAssets';
+import { buildProductSeoPath } from './productSlug';
 
 const JSON_LD_SCRIPT_ID = 'gladyns-seo-jsonld';
 
@@ -114,7 +115,10 @@ export function syncStorefrontSeo({
   const country = siteSettings.country || "Côte d'Ivoire";
   const fcfaRate = siteSettings.fcfaRate || 600;
   const origin = window.location.origin.replace(/^https?:\/\/www\.gladyns\.store$/i, 'https://gladyns.store');
-  const canonicalUrl = `${origin}${window.location.pathname}${window.location.search}`;
+  const canonicalUrl =
+    view === 'product-detail' && selectedProduct
+      ? `${origin}${buildProductSeoPath(selectedProduct)}`
+      : `${origin}${window.location.pathname}${window.location.search}`;
   const defaultImage = toAbsoluteUrl('/src/assets/images/hero_keyboard_mouse_1794782506971.jpg');
 
   let title = `${storeName} — Multi-Category Tech, Home & Lifestyle in ${city}`;

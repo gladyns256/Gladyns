@@ -43,11 +43,15 @@ import {
 } from '../types/marketplace';
 import { uploadImageFileToCloudinary, uploadToCloudinary } from '../utils/cloudinaryMedia';
 import {
+  FbAutopilotState,
+  getFacebookAutopilotStatus,
   getFacebookAutoPostStatus,
   pingIndexNow,
   prepareProductForFacebookMarketplace,
   publishProductToFacebook,
   shareProductWhatsAppStatus,
+  triggerFacebookAutopilotNow,
+  updateFacebookAutopilotSettings,
 } from '../utils/socialPublishing';
 import { ResilientImage } from '../components/ResilientImage';
 import { CustomSelect } from '../components/CustomSelect';
@@ -324,6 +328,61 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
   const [preparingMpId, setPreparingMpId] = useState<string | null>(null);
   const [pingingIndexNow, setPingingIndexNow] = useState(false);
 
+  // Hands-Free Facebook Autopilot (3x/Day) State
+  const [autopilotState, setAutopilotState] = useState<FbAutopilotState | null>(null);
+  const [autopilotTodayCount, setAutopilotTodayCount] = useState(0);
+  const [autopilotSecretReady, setAutopilotSecretReady] = useState(false);
+  const [autopilotExpanded, setAutopilotExpanded] = useState(false);
+  const [autopilotSaving, setAutopilotSaving] = useState(false);
+  const [autopilotRunningNow, setAutopilotRunningNow] = useState(false);
+
+  const handleUpdateAutopilot = async (
+    patch: Partial<Pick<FbAutopilotState, 'enabled' | 'postsPerDay' | 'poolMode' | 'captionStyle'>>
+  ) => {
+    if (!adminToken || autopilotSaving) return;
+    setAutopilotSaving(true);
+    try {
+      const res = await updateFacebookAutopilotSettings(adminToken, patch);
+      if (res.ok && res.state) {
+        setAutopilotState(res.state);
+        if (typeof res.todayCount === 'number') setAutopilotTodayCount(res.todayCount);
+        const msg =
+          typeof patch.enabled === 'boolean'
+            ? patch.enabled
+              ? `Facebook Autopilot ON (${res.state.postsPerDay} random posts/day)`
+              : 'Facebook Autopilot paused'
+            : `Saved Facebook Autopilot settings (${res.state.postsPerDay}/day)`;
+        onShowToast?.(msg);
+      } else {
+        onShowToast?.(res.error || 'Could not save Facebook Autopilot settings');
+      }
+    } finally {
+      setAutopilotSaving(false);
+    }
+  };
+
+  const handleRunAutopilotNow = async () => {
+    if (!adminToken || autopilotRunningNow) return;
+    setAutopilotRunningNow(true);
+    try {
+      const res = await triggerFacebookAutopilotNow(adminToken);
+      if (res.ok && res.posted) {
+        if (res.state) setAutopilotState(res.state);
+        if (typeof res.todayCount === 'number') setAutopilotTodayCount(res.todayCount);
+        markProductPostedToFb(res.posted.productId);
+        const msg = `Autopilot posted "${res.posted.productName}" to ${res.pageName || fbPageName}!`;
+        setStatusBanner(msg);
+        onShowToast?.(msg);
+      } else {
+        const errMsg = `Autopilot post failed: ${res.error || 'Check Facebook token'}`;
+        setStatusBanner(errMsg);
+        onShowToast?.(errMsg);
+      }
+    } finally {
+      setAutopilotRunningNow(false);
+    }
+  };
+
   const handlePingIndexNowAll = async () => {
     if (!adminToken || pingingIndexNow) return;
     setPingingIndexNow(true);
@@ -362,6 +421,14 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
       if (!active) return;
       setFbConfigured(status.configured);
       if (status.pageName) setFbPageName(status.pageName);
+    });
+    void getFacebookAutopilotStatus(adminToken).then((ap) => {
+      if (!active || !ap) return;
+      setAutopilotState(ap.state);
+      setAutopilotTodayCount(ap.todayCount);
+      setAutopilotSecretReady(ap.cronSecretConfigured);
+      if (ap.configured) setFbConfigured(true);
+      if (ap.pageName) setFbPageName(ap.pageName);
     });
     return () => {
       active = false;
@@ -1260,6 +1327,222 @@ export const AdminProductsWorkspace: React.FC<AdminProductsWorkspaceProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+        )}
+
+        {/* Hands-Free Facebook Autopilot Control Strip (3x/Day Random In-Stock Rotation) */}
+        {fbConfigured && autopilotState && (
+          <div className="bg-white rounded-2xl border border-blue-200/80 shadow-[0_6px_22px_-16px_rgba(24,119,242,0.35)] overflow-hidden">
+            <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#F4F8FF] via-white to-[#EFF6FF]">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-[#1877F2] text-white font-display font-black text-lg flex items-center justify-center shrink-0 shadow-xs">
+                  f
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                      Facebook Autopilot · {fbPageName}
+                    </p>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${
+                        autopilotState.enabled
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          autopilotState.enabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+                        }`}
+                      />
+                      {autopilotState.enabled ? 'ON' : 'PAUSED'}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#1D4ED8] bg-blue-50 px-2 py-0.5 rounded-full tabular-nums">
+                      Today: {autopilotTodayCount} / {autopilotState.postsPerDay}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                    Auto-picks random in-stock products (no repeats) at 09:00, 14:00 &amp; 19:00 GMT
+                    {!autopilotSecretReady && ' · Add FB_AUTOPOST_SECRET in Vercel + GitHub to activate cron'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={autopilotSaving}
+                  onClick={() => handleUpdateAutopilot({ enabled: !autopilotState.enabled })}
+                  className={`h-8 px-3 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                    autopilotState.enabled
+                      ? 'bg-emerald-600 border-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-white border-slate-200 hover:border-[#1877F2] text-slate-700'
+                  }`}
+                >
+                  {autopilotState.enabled ? 'Pause Autopilot' : 'Turn Autopilot ON'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={autopilotRunningNow}
+                  onClick={handleRunAutopilotNow}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {autopilotRunningNow ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>{autopilotRunningNow ? 'Posting...' : 'Post Random Now'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAutopilotExpanded((prev) => !prev)}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-600 cursor-pointer"
+                >
+                  <span>{autopilotExpanded ? 'Hide' : 'Settings & Log'}</span>
+                  {autopilotExpanded ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {autopilotExpanded && (
+              <div className="px-4 py-3.5 border-t border-slate-100 space-y-3.5 bg-white">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Posts Per Day
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      {[1, 2, 3, 4].map((count) => (
+                        <button
+                          key={count}
+                          type="button"
+                          disabled={autopilotSaving}
+                          onClick={() => handleUpdateAutopilot({ postsPerDay: count })}
+                          className={`flex-1 h-8 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                            autopilotState.postsPerDay === count
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              : 'bg-[#F4F8FF] border-slate-200 text-slate-700 hover:border-[#1D4ED8]'
+                          }`}
+                        >
+                          {count}/day
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Product Selection Pool
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'all', label: 'All In-Stock' },
+                          { id: 'deals_new', label: 'Deals & New' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={autopilotSaving}
+                          onClick={() => handleUpdateAutopilot({ poolMode: opt.id })}
+                          className={`flex-1 h-8 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                            autopilotState.poolMode === opt.id
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              : 'bg-[#F4F8FF] border-slate-200 text-slate-700 hover:border-[#1D4ED8]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Caption Language
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'fr', label: 'Français (CI)' },
+                          { id: 'bilingual', label: 'FR + EN' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={autopilotSaving}
+                          onClick={() => handleUpdateAutopilot({ captionStyle: opt.id })}
+                          className={`flex-1 h-8 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                            autopilotState.captionStyle === opt.id
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              : 'bg-[#F4F8FF] border-slate-200 text-slate-700 hover:border-[#1D4ED8]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {autopilotState.lastError && (
+                  <p className="text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+                    Last autopilot note: {autopilotState.lastError}
+                  </p>
+                )}
+
+                {autopilotState.logs.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                      Recent Auto-Posted Products ({autopilotState.recentProductIds.length} in current no-repeat cycle)
+                    </p>
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 overflow-hidden">
+                      {autopilotState.logs.slice(0, 5).map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="px-3 py-2 flex items-center justify-between gap-2.5 bg-slate-50/50 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {entry.imageUrl && (
+                              <img
+                                src={entry.imageUrl}
+                                alt={entry.productName}
+                                className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0"
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 truncate">{entry.productName}</p>
+                              <p className="text-[10.5px] text-slate-500">
+                                {entry.priceFormatted} · {entry.dayKey} ·{' '}
+                                {entry.source === 'cron' ? 'Scheduled' : 'Manual Test'}
+                              </p>
+                            </div>
+                          </div>
+                          <a
+                            href={entry.postUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg bg-white border border-slate-200 hover:border-[#1877F2] text-[#1877F2] text-[11px] font-bold shrink-0"
+                          >
+                            <span>View</span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

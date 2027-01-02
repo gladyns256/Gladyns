@@ -1,5 +1,6 @@
 import { BRANDS, CATEGORIES } from '../data/marketplace';
 import { AppView, BrandName, CategorySlug, Product, ProfileTab } from '../types/marketplace';
+import { extractProductIdFromSlug } from './productSlug';
 
 export interface StorefrontRouteState {
   view: AppView;
@@ -7,6 +8,7 @@ export interface StorefrontRouteState {
   subCategory?: string;
   brand?: BrandName;
   productId?: string;
+  productSlug?: string;
   profileTab?: ProfileTab;
   trackOrderId?: string;
   searchQuery?: string;
@@ -134,12 +136,17 @@ function resolveProductId(raw: string | null, products: Product[]): string | nul
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const lower = trimmed.toLowerCase();
-  const found =
-    products.find((p) => p.id === trimmed) ||
-    products.find((p) => p.id.toLowerCase() === lower);
-  // Return found ID or preserve requested ID so async Supabase hydration can match custom products
-  return found ? found.id : trimmed;
+  const extracted = extractProductIdFromSlug(trimmed);
+  const candidates = Array.from(new Set([extracted, trimmed].filter(Boolean)));
+  for (const cand of candidates) {
+    const lower = cand.toLowerCase();
+    const found =
+      products.find((p) => p.id === cand) ||
+      products.find((p) => p.id.toLowerCase() === lower);
+    if (found) return found.id;
+  }
+  // Preserve extracted ID so async Supabase hydration can match custom products
+  return extracted || trimmed;
 }
 
 /**
@@ -338,8 +345,8 @@ export function buildStorefrontPath(route: StorefrontRouteState): string {
       return '/';
     }
     case 'product-detail':
-      if (route.productId) {
-        return `/product/${encodeURIComponent(route.productId)}`;
+      if (route.productSlug || route.productId) {
+        return `/product/${encodeURIComponent(route.productSlug || route.productId || '')}`;
       }
       return '/';
     case 'brand-store':

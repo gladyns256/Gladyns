@@ -109,6 +109,7 @@ import {
   parseStorefrontUrl,
   syncStorefrontHistory,
 } from './utils/urlRouting';
+import { buildProductSeoSlug } from './utils/productSlug';
 import {
   CLOUD_SYNC_UPDATED_EVENT,
   ensureCloudWriteHook,
@@ -887,6 +888,10 @@ export default function App() {
             : undefined,
         brand: selectedBrand,
         productId: pendingDeepLinkProductId || resolvedSelectedProduct.id,
+        productSlug:
+          !pendingDeepLinkProductId && resolvedSelectedProduct
+            ? buildProductSeoSlug(resolvedSelectedProduct)
+            : undefined,
         profileTab,
         trackOrderId: currentView === 'orders' && trackOrderOpen ? trackedOrderId : undefined,
         searchQuery: currentView === 'home' ? searchQuery : undefined,
@@ -1245,7 +1250,14 @@ export default function App() {
     recordProductActivity([product.id]);
     setSelectedProduct(product);
     setCurrentView('product-detail');
-    syncStorefrontHistory({ view: 'product-detail', productId: product.id }, 'push');
+    syncStorefrontHistory(
+      {
+        view: 'product-detail',
+        productId: product.id,
+        productSlug: buildProductSeoSlug(product),
+      },
+      'push'
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

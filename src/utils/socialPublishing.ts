@@ -1,6 +1,7 @@
 import { Product, SiteSettings } from '../types/marketplace';
 import { resolveCloudinaryAsset } from './cloudinaryAssets';
 import { formatFCFA, isUnbrandedBrand } from './marketplaceStorage';
+import { buildProductSeoPath } from './productSlug';
 
 export interface FacebookStatusResult {
   ok: boolean;
@@ -84,7 +85,7 @@ export async function publishProductToFacebook(
         keySpec: product.keySpec,
         shortDesc: product.shortDesc,
         imageUrl: resolveCloudinaryAsset(product.image),
-        productUrl: `https://gladyns.store/product/${encodeURIComponent(product.id)}`,
+        productUrl: `https://gladyns.store${buildProductSeoPath(product)}`,
         whatsappPhone: siteSettings?.whatsappPhone || '+2250500619923',
         storeName: siteSettings?.storeName || 'Gladyns Marketplace',
       }),
@@ -528,6 +529,142 @@ export async function pingIndexNow(
       ok: false,
       submittedCount: 0,
       error: err instanceof Error ? err.message : 'Network error pinging IndexNow.',
+    };
+  }
+}
+
+export interface FbAutopilotLogEntry {
+  id: string;
+  productId: string;
+  productName: string;
+  priceFormatted: string;
+  imageUrl: string;
+  postId: string;
+  postUrl: string;
+  postedAt: number;
+  dayKey: string;
+  source: 'cron' | 'manual';
+}
+
+export interface FbAutopilotState {
+  enabled: boolean;
+  postsPerDay: number;
+  poolMode: 'all' | 'deals_new';
+  captionStyle: 'fr' | 'bilingual';
+  recentProductIds: string[];
+  dailyCounts: Record<string, number>;
+  logs: FbAutopilotLogEntry[];
+  lastRunAt?: number;
+  lastError?: string;
+}
+
+export interface FbAutopilotStatusResponse {
+  ok: boolean;
+  configured: boolean;
+  pageName: string;
+  cronSecretConfigured: boolean;
+  todayKey: string;
+  todayCount: number;
+  state: FbAutopilotState;
+  error?: string;
+}
+
+export async function getFacebookAutopilotStatus(
+  adminToken?: string
+): Promise<FbAutopilotStatusResponse | null> {
+  if (!adminToken) return null;
+  try {
+    const resp = await fetch('/api/admin/social/facebook/autopilot', {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+    });
+    const data = (await resp.json().catch(() => null)) as FbAutopilotStatusResponse | null;
+    if (!resp.ok || !data?.ok) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateFacebookAutopilotSettings(
+  adminToken: string | undefined,
+  patch: Partial<Pick<FbAutopilotState, 'enabled' | 'postsPerDay' | 'poolMode' | 'captionStyle'>>
+): Promise<{ ok: boolean; todayCount?: number; state?: FbAutopilotState; error?: string }> {
+  if (!adminToken) return { ok: false, error: 'Admin session required.' };
+  try {
+    const resp = await fetch('/api/admin/social/facebook/autopilot', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify(patch),
+    });
+    const data = (await resp.json().catch(() => null)) as {
+      ok?: boolean;
+      todayCount?: number;
+      state?: FbAutopilotState;
+      error?: string;
+    } | null;
+    if (!resp.ok || !data?.ok) {
+      return { ok: false, error: data?.error || `Save failed (HTTP ${resp.status}).` };
+    }
+    return { ok: true, todayCount: data.todayCount, state: data.state };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Network error updating autopilot settings.',
+    };
+  }
+}
+
+export async function triggerFacebookAutopilotNow(
+  adminToken?: string
+): Promise<{
+  ok: boolean;
+  pageName?: string;
+  posted?: FbAutopilotLogEntry;
+  todayCount?: number;
+  postsPerDay?: number;
+  state?: FbAutopilotState;
+  error?: string;
+}> {
+  if (!adminToken) return { ok: false, error: 'Admin session required.' };
+  try {
+    const resp = await fetch('/api/admin/social/facebook/autopilot/run-now', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+    });
+    const data = (await resp.json().catch(() => null)) as {
+      ok?: boolean;
+      pageName?: string;
+      posted?: FbAutopilotLogEntry;
+      todayCount?: number;
+      postsPerDay?: number;
+      state?: FbAutopilotState;
+      error?: string;
+    } | null;
+    if (!resp.ok || !data?.ok) {
+      return { ok: false, error: data?.error || `Autopilot post failed (HTTP ${resp.status}).` };
+    }
+    return {
+      ok: true,
+      pageName: data.pageName,
+      posted: data.posted,
+      todayCount: data.todayCount,
+      postsPerDay: data.postsPerDay,
+      state: data.state,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Network error triggering autopilot post.',
     };
   }
 }

@@ -110,6 +110,7 @@ import {
 } from '../utils/activityTracker';
 import { deleteCloudinaryImages, isCloudinaryAssetUrl } from '../utils/cloudinaryMedia';
 import { pingIndexNow } from '../utils/socialPublishing';
+import { buildProductSeoPath } from '../utils/productSlug';
 import { AdminOrderDetail } from './AdminOrderDetail';
 import { AdminProductsWorkspace, ProductFormDraft } from './AdminProductsWorkspace';
 import { detectProductSpecTemplate } from './productSpecTemplates';
@@ -1167,8 +1168,8 @@ export const AdminApp: React.FC = () => {
       image: newProduct.image,
       tag: `product-${newProduct.id}`,
     });
-    const buildProductIndexNowUrls = (prod: Pick<Product, 'id' | 'category' | 'brand'>): string[] => {
-      const urls = [`/product/${encodeURIComponent(prod.id)}`, '/all-products', '/'];
+    const buildProductIndexNowUrls = (prod: Pick<Product, 'id' | 'name' | 'category' | 'brand'>): string[] => {
+      const urls = [buildProductSeoPath(prod), '/all-products', '/'];
       if (prod.category) {
         urls.push(`/category/${encodeURIComponent(String(prod.category))}`);
       }
@@ -1264,7 +1265,7 @@ export const AdminApp: React.FC = () => {
     }
 
     if (adminSession?.token) {
-      const updateUrls = [`/product/${encodeURIComponent(updated.id)}`, '/all-products', '/'];
+      const updateUrls = [buildProductSeoPath(updated), '/all-products', '/'];
       if (updated.category) updateUrls.push(`/category/${encodeURIComponent(String(updated.category))}`);
       const brandSlug = String(updated.brand || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       if (brandSlug && brandSlug !== 'unbranded') updateUrls.push(`/brand/${encodeURIComponent(brandSlug)}`);
@@ -1325,7 +1326,7 @@ export const AdminApp: React.FC = () => {
       showToast(`Removed "${target.name}" from live catalog`);
 
       if (adminSession?.token) {
-        const deletedUrls = [`/product/${encodeURIComponent(target.id)}`, '/all-products', '/'];
+        const deletedUrls = [buildProductSeoPath(target), '/all-products', '/'];
         if (target.category) deletedUrls.push(`/category/${encodeURIComponent(String(target.category))}`);
         void pingIndexNow(adminSession.token, { urls: deletedUrls });
       }
