@@ -24,12 +24,31 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
   onTrackedOrderChange,
   onClose,
 }) => {
+  const findOrderByQuery = (raw: string, pool: OrderRecord[]): OrderRecord | null => {
+    const cleaned = raw.trim().replace(/^#/, '').toLowerCase();
+    if (!cleaned) return null;
+    const byId = pool.find((o) => o.id.toLowerCase() === cleaned);
+    if (byId) return byId;
+
+    // Also allow lookup by phone number (e.g. 0707932592, +225 07 07 93 25 92)
+    const digits = cleaned.replace(/\D/g, '');
+    if (digits.length >= 8) {
+      const tail = digits.slice(-8);
+      return (
+        pool.find((o) => {
+          const orderDigits = (o.phone || '').replace(/\D/g, '');
+          return orderDigits.length >= 8 && (orderDigits === digits || orderDigits.endsWith(tail));
+        }) || null
+      );
+    }
+    return null;
+  };
+
   const lookupPool = allOrders && allOrders.length > 0 ? allOrders : orders;
   const [queryId, setQueryId] = useState(initialOrderId || orders[0]?.id || '');
   const [matched, setMatched] = useState<OrderRecord | null>(() => {
     if (initialOrderId) {
-      const cleaned = initialOrderId.trim().replace(/^#/, '').toLowerCase();
-      return lookupPool.find((o) => o.id.toLowerCase() === cleaned) || null;
+      return findOrderByQuery(initialOrderId, lookupPool);
     }
     return orders[0] || null;
   });
@@ -39,8 +58,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
       const targetId = initialOrderId || orders[0]?.id || '';
       setQueryId(targetId);
       if (targetId) {
-        const cleaned = targetId.trim().replace(/^#/, '').toLowerCase();
-        setMatched(lookupPool.find((o) => o.id.toLowerCase() === cleaned) || null);
+        setMatched(findOrderByQuery(targetId, lookupPool));
       } else {
         setMatched(null);
       }
@@ -51,8 +69,8 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
 
   const handleLookup = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = queryId.trim().replace(/^#/, '').toLowerCase();
-    const found = lookupPool.find((o) => o.id.toLowerCase() === cleaned) || null;
+    const cleaned = queryId.trim().replace(/^#/, '');
+    const found = findOrderByQuery(cleaned, lookupPool);
     setMatched(found);
     onTrackedOrderChange?.(found ? found.id : cleaned || undefined);
   };
@@ -77,9 +95,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
             <h2 className="font-display text-lg font-bold text-slate-900">Track Order</h2>
             <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5 text-[#1D4ED8]" />
-              <span>
-                Private lookup for <strong className="font-mono text-slate-700">{customerId}</strong>
-              </span>
+              <span>Enter your Order ID or phone number for live delivery status</span>
             </p>
           </div>
           <button
@@ -96,8 +112,8 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
             type="text"
             value={queryId}
             onChange={(e) => setQueryId(e.target.value)}
-            placeholder="Enter your Order ID (e.g. ORD-4821)"
-            className="flex-1 h-10 px-3.5 rounded-xl bg-[#F4F8FF] text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+            placeholder="Order ID (e.g. ORD-4821) or Phone (e.g. 0707...)"
+            className="flex-1 h-10 px-3.5 rounded-xl bg-[#F4F8FF] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
           />
           <button
             type="submit"
@@ -148,8 +164,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
           </div>
         ) : orders.length > 0 ? (
           <p className="text-xs text-slate-500 text-center py-4 leading-relaxed">
-            Order not found under <span className="font-mono font-semibold">{customerId}</span>.
-            Only your own orders can be tracked here. Try{' '}
+            No order matched that ID or phone number. Try your latest order{' '}
             <button
               type="button"
               onClick={() => {
@@ -164,8 +179,8 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
           </p>
         ) : (
           <p className="text-xs text-slate-500 text-center py-4 leading-relaxed">
-            Customer ID <span className="font-mono font-semibold">{customerId}</span> has no orders
-            yet. After checkout, enter your Order ID here to follow all 5 fulfillment steps live.
+            Enter your Order ID (e.g. <span className="font-mono font-semibold">ORD-4821</span>) or
+            the phone number you used at checkout to follow all 5 delivery steps live.
           </p>
         )}
       </div>

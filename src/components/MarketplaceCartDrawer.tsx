@@ -9,7 +9,6 @@ import {
   Truck,
   Tag,
   Heart,
-  Lock,
 } from 'lucide-react';
 import { PRODUCTS } from '../data/marketplace';
 import { CartItem, Product, SiteSettings } from '../types/marketplace';
@@ -392,13 +391,12 @@ export const MarketplaceCartDrawer: React.FC<MarketplaceCartDrawerProps> = ({
               }}
               className="mt-2 w-full h-11 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              {!isAuthenticated && <Lock className="w-4 h-4" />}
-              <span>{isAuthenticated ? 'Proceed to Checkout' : 'Sign In to Checkout'}</span>
+              <span>Proceed to Checkout</span>
               <ArrowRight className="w-4 h-4" />
             </button>
             {!isAuthenticated && (
               <p className="text-[11px] text-center text-slate-500 pt-1">
-                Sign in or create an account to order & track delivery. Your cart stays saved.
+                Fast guest checkout — no account required. Pay on Delivery, Wave, Orange Money & MTN MoMo.
               </p>
             )}
           </div>

@@ -107,23 +107,31 @@ function drawImageCover(
   ctx.drawImage(img, dx, dy, drawW, drawH);
 }
 
-function pickSupportedVideoMimeType(): string {
-  if (typeof MediaRecorder === 'undefined') return '';
+function getSupportedVideoMimeTypes(): string[] {
+  if (typeof MediaRecorder === 'undefined') return [];
+  // Note: avc1.42E01E is Level 3.0 (max 720x576) and crashes MediaRecorder at 720x1280 on Chrome/Edge!
+  // Always use Level 4.0 (avc1.42E028 / avc1.640028) or VP8/VP9 WebM, with automatic fallback.
   const candidates = [
-    'video/mp4;codecs=avc1.42E01E',
+    'video/mp4;codecs=avc1.42E028',
+    'video/mp4;codecs=avc1.640028',
     'video/mp4',
-    'video/webm;codecs=vp9',
     'video/webm;codecs=vp8',
+    'video/webm;codecs=vp9',
     'video/webm',
   ];
+  const supported: string[] = [];
   for (const mime of candidates) {
     try {
-      if (MediaRecorder.isTypeSupported(mime)) return mime;
+      if (MediaRecorder.isTypeSupported(mime)) {
+        supported.push(mime);
+      }
     } catch {
       // Ignore unsupported probe
     }
   }
-  return '';
+  // Always append '' (browser default codec) as a final safe fallback
+  supported.push('');
+  return supported;
 }
 
 /**
@@ -135,8 +143,12 @@ export async function generateAnimatedProductVideo(
   siteSettings: SiteSettings | undefined,
   onProgress?: (percent: number) => void
 ): Promise<GeneratedProductVideo> {
-  const mimeType = pickSupportedVideoMimeType();
-  if (!mimeType || typeof HTMLCanvasElement === 'undefined') {
+  const candidateMimeTypes = getSupportedVideoMimeTypes();
+  if (
+    candidateMimeTypes.length === 0 ||
+    typeof MediaRecorder === 'undefined' ||
+    typeof HTMLCanvasElement === 'undefined'
+  ) {
     throw new Error('This browser does not support in-browser video recording. Try Chrome or Edge.');
   }
 
@@ -167,7 +179,7 @@ export async function generateAnimatedProductVideo(
     new Set([product.image, ...(product.gallery || [])].filter(Boolean).map((u) => resolveCloudinaryAsset(u)))
   ).slice(0, 3);
   const loadedImgs = (await Promise.all(rawUrls.map((u) => loadCorsImage(u)))).filter(
-    (img): img is HTMLImageElement => Boolean(img)
+    (img): img is HTMLImageElement => Boolean(img && img.naturalWidth > 0 && img.naturalHeight > 0)
   );
   const primaryImg = loadedImgs[0] || null;
   const secondImg = loadedImgs[1] || primaryImg;
@@ -182,18 +194,21 @@ export async function generateAnimatedProductVideo(
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D context unavailable.');
+  // Mount off-screen during recording so Chromium/Safari compositors always push frames reliably
+  canvas.style.position = 'fixed';
+  canvas.style.left = '-99999px';
+  canvas.style.top = '0';
+  canvas.style.width = '1px';
+  canvas.style.height = '1px';
+  canvas.style.opacity = '0';
+  canvas.style.pointerEvents = 'none';
+  document.body.appendChild(canvas);
 
-  const stream = canvas.captureStream(FPS);
-  const chunks: BlobPart[] = [];
-  const recorder = new MediaRecorder(stream, {
-    mimeType,
-    videoBitsPerSecond: 2_200_000,
-  });
-  recorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-  };
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) {
+    canvas.remove();
+    throw new Error('Canvas 2D context unavailable.');
+  }
 
   const badgeText =
     discountPct > 0
@@ -458,36 +473,133 @@ export async function generateAnimatedProductVideo(
     ctx.fillText('https://gladyns.store', W / 2, H - 30);
   };
 
-  const recordingDone = new Promise<Blob>((resolve, reject) => {
-    recorder.onerror = () => reject(new Error('Video recording error.'));
-    recorder.onstop = () => {
-      resolve(new Blob(chunks, { type: mimeType }));
-    };
-  });
+  const recordWithMime = async (
+    candidateMime: string
+  ): Promise<{ blob: Blob; actualMime: string }> => {
+    // Paint Frame 0 BEFORE capturing stream so encoders never see an empty/uninitialized surface
+    drawFrame(0);
+    const stream = canvas.captureStream(FPS);
+    const chunks: BlobPart[] = [];
 
-  recorder.start(250);
-  const startTime = performance.now();
+    let recorder: MediaRecorder;
+    try {
+      const options: MediaRecorderOptions = candidateMime
+        ? { mimeType: candidateMime, videoBitsPerSecond: 1_800_000 }
+        : { videoBitsPerSecond: 1_800_000 };
+      recorder = new MediaRecorder(stream, options);
+    } catch {
+      // Retry without bitrate constraint if browser rejects options object
+      recorder = candidateMime
+        ? new MediaRecorder(stream, { mimeType: candidateMime })
+        : new MediaRecorder(stream);
+    }
 
-  await new Promise<void>((resolve) => {
-    const step = () => {
-      const elapsed = performance.now() - startTime;
-      drawFrame(Math.min(elapsed, DURATION_MS));
-      onProgress?.(Math.min(96, Math.round(15 + (elapsed / DURATION_MS) * 80)));
-      if (elapsed >= DURATION_MS) {
-        resolve();
-        return;
+    let aborted = false;
+    let rafId = 0;
+
+    try {
+      const recordingDone = new Promise<Blob>((resolve, reject) => {
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onerror = (ev: Event) => {
+          aborted = true;
+          if (rafId) cancelAnimationFrame(rafId);
+          const errDetail = (ev as unknown as { error?: { message?: string; name?: string } })?.error;
+          reject(
+            new Error(
+              errDetail?.message || errDetail?.name || `Encoder rejected ${candidateMime || 'default'}`
+            )
+          );
+        };
+        recorder.onstop = () => {
+          const finalType = recorder.mimeType || candidateMime || 'video/webm';
+          const outBlob = new Blob(chunks, { type: finalType });
+          if (outBlob.size === 0) {
+            reject(new Error('Recorded video was empty.'));
+            return;
+          }
+          resolve(outBlob);
+        };
+      });
+
+      recorder.start(250);
+      const startTime = performance.now();
+
+      await new Promise<void>((resolve) => {
+        const step = () => {
+          if (aborted || recorder.state === 'inactive') {
+            resolve();
+            return;
+          }
+          const elapsed = performance.now() - startTime;
+          drawFrame(Math.min(elapsed, DURATION_MS));
+          onProgress?.(Math.min(96, Math.round(15 + (elapsed / DURATION_MS) * 80)));
+          if (elapsed >= DURATION_MS) {
+            resolve();
+            return;
+          }
+          rafId = requestAnimationFrame(step);
+        };
+        rafId = requestAnimationFrame(step);
+      });
+
+      if (!aborted && recorder.state !== 'inactive') {
+        try {
+          recorder.requestData?.();
+        } catch {
+          // Optional flush
+        }
+        recorder.stop();
       }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
 
-  recorder.stop();
-  stream.getTracks().forEach((tr) => tr.stop());
-  const blob = await recordingDone;
+      const blob = await recordingDone;
+      const actualMime = (recorder.mimeType || blob.type || candidateMime || 'video/webm').split(';')[0];
+      return { blob, actualMime };
+    } finally {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch {
+          // Ignore cleanup stop errors
+        }
+      }
+      stream.getTracks().forEach((tr) => tr.stop());
+    }
+  };
+
+  let blob: Blob | null = null;
+  let actualMime = 'video/webm';
+  let lastError: unknown = null;
+
+  try {
+    for (const candidateMime of candidateMimeTypes) {
+      try {
+        const result = await recordWithMime(candidateMime);
+        blob = result.blob;
+        actualMime = result.actualMime;
+        break;
+      } catch (err) {
+        lastError = err;
+        // Automatically retry with the next supported codec (e.g. MP4 -> VP8 WebM)
+      }
+    }
+  } finally {
+    canvas.remove();
+  }
+
+  if (!blob) {
+    throw new Error(
+      lastError instanceof Error
+        ? `Video recording failed: ${lastError.message}`
+        : 'Video recording error. Please try Chrome or Edge.'
+    );
+  }
+
   onProgress?.(100);
 
-  const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+  const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
   const safeName = fullTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || product.id;
   const caption = [
     discountPct > 0
@@ -510,7 +622,7 @@ export async function generateAnimatedProductVideo(
   return {
     blob,
     objectUrl: URL.createObjectURL(blob),
-    mimeType: mimeType.split(';')[0],
+    mimeType: actualMime,
     filename: `gladyns-${safeName}.${ext}`,
     title: `${fullTitle} — ${priceLabel}`,
     caption,

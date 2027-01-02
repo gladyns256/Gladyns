@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
+import { CheckCircle2, ShoppingBag, X } from 'lucide-react';
 import {
   CATEGORIES,
   INITIAL_ADDRESSES,
@@ -41,22 +41,52 @@ import {
   NewArrivalsPage,
 } from './components/CatalogPages';
 import { ProductDetailPage } from './components/ProductDetailPage';
-import { ProfileHubPage } from './components/ProfileHubPage';
-import { OrdersPage } from './components/OrdersPage';
-import { ForYouPage } from './components/ForYouPage';
-import { CustomerAuthPages } from './components/CustomerAuthPages';
-import { WishlistPage } from './components/WishlistPage';
-import { CheckoutPage } from './components/CheckoutPage';
 import { MarketplaceCartDrawer } from './components/MarketplaceCartDrawer';
 import { QuickViewModal } from './components/QuickViewModal';
 import { AiAssistantWidget } from './components/AiAssistantWidget';
 import { OrderTrackerModal } from './components/OrderTrackerModal';
 import { MarketplaceFooter } from './components/MarketplaceFooter';
-import { AboutUsPage } from './components/AboutUsPage';
-import { LocationPage } from './components/LocationPage';
-import { TermsPage } from './components/TermsPage';
-import { RefundPolicyPage } from './components/RefundPolicyPage';
-import { UnavailablePage } from './components/UnavailablePage';
+import {
+  initMarketingPixels,
+  trackAddToCart,
+  trackPageView,
+  trackPurchase,
+  trackViewProduct,
+} from './utils/marketingPixels';
+
+const ProfileHubPage = lazy(() =>
+  import('./components/ProfileHubPage').then((m) => ({ default: m.ProfileHubPage }))
+);
+const OrdersPage = lazy(() =>
+  import('./components/OrdersPage').then((m) => ({ default: m.OrdersPage }))
+);
+const ForYouPage = lazy(() =>
+  import('./components/ForYouPage').then((m) => ({ default: m.ForYouPage }))
+);
+const CustomerAuthPages = lazy(() =>
+  import('./components/CustomerAuthPages').then((m) => ({ default: m.CustomerAuthPages }))
+);
+const WishlistPage = lazy(() =>
+  import('./components/WishlistPage').then((m) => ({ default: m.WishlistPage }))
+);
+const CheckoutPage = lazy(() =>
+  import('./components/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const AboutUsPage = lazy(() =>
+  import('./components/AboutUsPage').then((m) => ({ default: m.AboutUsPage }))
+);
+const LocationPage = lazy(() =>
+  import('./components/LocationPage').then((m) => ({ default: m.LocationPage }))
+);
+const TermsPage = lazy(() =>
+  import('./components/TermsPage').then((m) => ({ default: m.TermsPage }))
+);
+const RefundPolicyPage = lazy(() =>
+  import('./components/RefundPolicyPage').then((m) => ({ default: m.RefundPolicyPage }))
+);
+const UnavailablePage = lazy(() =>
+  import('./components/UnavailablePage').then((m) => ({ default: m.UnavailablePage }))
+);
 import {
   CatalogGridSkeleton,
   HomePageSkeleton,
@@ -315,11 +345,9 @@ export default function App() {
     return exists ? null : initialRoute.productId;
   });
 
-  const [pendingCheckoutRedirect, setPendingCheckoutRedirect] = useState<boolean>(
-    () => initialRoute.view === 'checkout' && !isAuthenticated
-  );
+  const [pendingCheckoutRedirect, setPendingCheckoutRedirect] = useState<boolean>(false);
   const [currentView, setCurrentView] = useState<AppView>(() =>
-    (initialRoute.view === 'profile' || initialRoute.view === 'checkout') && !isAuthenticated
+    initialRoute.view === 'profile' && !isAuthenticated
       ? 'login'
       : initialRoute.view
   );
@@ -536,12 +564,14 @@ export default function App() {
   const restockAlertIds = isAuthenticated
     ? (restockAlertsByCustomer[resolvedCustomerId] ?? EMPTY_STRING_LIST)
     : EMPTY_STRING_LIST;
-  const customerOrders = isAuthenticated
-    ? orders.filter((o) => o.customerId === resolvedCustomerId)
-    : EMPTY_ORDERS;
-  const customerNotifications = isAuthenticated
-    ? notifications.filter((n) => n.customerId === resolvedCustomerId)
-    : EMPTY_NOTIFICATIONS;
+  const customerOrders = useMemo(
+    () => orders.filter((o) => o.customerId === displayCustomerId),
+    [orders, displayCustomerId]
+  );
+  const customerNotifications = useMemo(
+    () => notifications.filter((n) => n.customerId === displayCustomerId),
+    [notifications, displayCustomerId]
+  );
 
   const setCart = useCallback(
     (updater: CartItem[] | ((prev: CartItem[]) => CartItem[])) => {
@@ -619,6 +649,8 @@ export default function App() {
   const [trackOrderOpen, setTrackOrderOpen] = useState<boolean>(Boolean(initialRoute.trackOrderId));
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<{ label: string; onClick: () => void } | null>(null);
+  const [cartReminderDismissed, setCartReminderDismissed] = useState<boolean>(false);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [calendarNow, setCalendarNow] = useState<Date>(() => new Date());
 
@@ -658,6 +690,7 @@ export default function App() {
 
   useEffect(() => {
     void initAccurateLocation();
+    initMarketingPixels();
   }, []);
 
   useEffect(() => {
@@ -907,12 +940,7 @@ export default function App() {
     const handlePopState = () => {
       const parsed = parseStorefrontUrl(window.location.search, allProducts, window.location.pathname);
       const authed = readStorage<boolean>(STORAGE_KEYS.isAuthenticated, false);
-      if (parsed.view === 'checkout' && !authed) {
-        setPendingCheckoutRedirect(true);
-        setCurrentView('login');
-      } else {
-        setCurrentView(parsed.view === 'profile' && !authed ? 'login' : parsed.view);
-      }
+      setCurrentView(parsed.view === 'profile' && !authed ? 'login' : parsed.view);
       if (parsed.category) setSelectedCategory(parsed.category);
       else if (parsed.view === 'categories') setSelectedCategory('all');
       setSelectedSubCategory(parsed.subCategory ?? 'all');
@@ -948,15 +976,22 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [allProducts]);
 
-  const showToast = useCallback((message: string) => {
-    setToastMsg(message);
-  }, []);
+  const showToast = useCallback(
+    (message: string, action?: { label: string; onClick: () => void }) => {
+      setToastMsg(message);
+      setToastAction(action ?? null);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toastMsg) return;
-    const t = setTimeout(() => setToastMsg(null), 2600);
+    const t = setTimeout(() => {
+      setToastMsg(null);
+      setToastAction(null);
+    }, toastAction ? 3600 : 2600);
     return () => clearTimeout(t);
-  }, [toastMsg]);
+  }, [toastMsg, toastAction]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.customProducts, customProducts);
@@ -1054,12 +1089,19 @@ export default function App() {
 
     if (currentView === 'product-detail') {
       recordProductView(resolvedSelectedProduct.id);
+      trackViewProduct({
+        id: resolvedSelectedProduct.id,
+        name: resolvedSelectedProduct.name,
+        price: resolvedSelectedProduct.price,
+        category: resolvedSelectedProduct.categoryName,
+      });
       logStorefrontEvent(
         'product',
         'Viewed Product',
         `${resolvedSelectedProduct.brand} ${resolvedSelectedProduct.name} (${formatFCFA(resolvedSelectedProduct.price, siteSettings.fcfaRate)})`
       );
     } else if (currentView === 'categories') {
+      trackPageView(window.location.pathname + window.location.search);
       const cat =
         managedCategories.find((c) => c.slug === selectedCategory) ||
         CATEGORIES.find((c) => c.slug === selectedCategory);
@@ -1071,10 +1113,13 @@ export default function App() {
           : `${cat?.name || selectedCategory} category`
       );
     } else if (currentView === 'brand-store') {
+      trackPageView(window.location.pathname + window.location.search);
       logStorefrontEvent('navigation', 'Visited Brand Store', `${selectedBrand} Official Store`);
     } else if (currentView === 'profile') {
+      trackPageView(window.location.pathname + window.location.search);
       logStorefrontEvent('navigation', 'Opened Customer Hub', `Profile tab: ${profileTab}`);
     } else {
+      trackPageView(window.location.pathname + window.location.search);
       const label = VIEW_PAGE_TITLES[currentView] || 'Home Storefront';
       logStorefrontEvent('navigation', 'Visited Page', label);
     }
@@ -1180,14 +1225,8 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (view === 'checkout' && !isAuthenticated && !forceAllow) {
-      setPendingCheckoutRedirect(true);
+    if (view === 'checkout') {
       setCartDrawerOpen(false);
-      setCurrentView('login');
-      syncStorefrontHistory({ view: 'login' }, 'push');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      showToast('Please sign in or create an account to complete checkout');
-      return;
     }
     if (view !== 'login' && view !== 'register' && view !== 'checkout') {
       setPendingCheckoutRedirect(false);
@@ -1758,6 +1797,13 @@ export default function App() {
     });
     setJustAddedId(product.id);
     setTimeout(() => setJustAddedId((curr) => (curr === product.id ? null : curr)), 1200);
+    trackAddToCart({
+      id: product.id,
+      name: product.name,
+      price: product.price,
+      quantity: qty,
+      category: product.categoryName,
+    });
     logStorefrontEvent(
       'cart',
       'Added to Cart',
@@ -1766,7 +1812,15 @@ export default function App() {
     if (activeSeasonalEventId) {
       triggerSeasonalBurst();
     }
-    showToast(`Added "${product.name}" to cart`);
+    setCartReminderDismissed(false);
+    showToast(`Added "${product.name}" to cart`, {
+      label: 'View Cart →',
+      onClick: () => {
+        setToastMsg(null);
+        setToastAction(null);
+        setCartDrawerOpen(true);
+      },
+    });
   };
 
   const handleBuyNow = (product: Product, qty: number) => {
@@ -1876,10 +1930,11 @@ export default function App() {
     const randomId = `ORD-${Math.floor(1000 + Math.random() * 8999)}`;
     const nowMs = Date.now();
     const nowTime = formatStepTimestamp(nowMs);
+    const orderCustomerId = displayCustomerId;
     const created: OrderRecord = {
       ...payload,
       id: randomId,
-      customerId: resolvedCustomerId,
+      customerId: orderCustomerId,
       date: new Date(nowMs).toISOString().slice(0, 10),
       status: 'Order Placed',
       timeline: {
@@ -1895,7 +1950,7 @@ export default function App() {
     setNotifications((prev) => [
       {
         id: `notif-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
-        customerId: resolvedCustomerId,
+        customerId: orderCustomerId,
         orderId: created.id,
         stage: 'Order Placed',
         title: `Thank you for shopping with ${siteSettings.storeName || 'Gladyns Marketplace'}! · #${created.id}`,
@@ -1909,10 +1964,23 @@ export default function App() {
     ]);
     setCart([]);
     setPromoCode('');
+    trackPurchase({
+      orderId: created.id,
+      total: created.total,
+      items: created.items.map((item) => ({
+        id: item.productId,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+      })),
+    });
     logStorefrontEvent(
       'order',
       `Placed Order #${created.id}`,
-      `${itemsSummary} · Total ${formatFCFA(created.total, siteSettings.fcfaRate)} · Delivery to ${created.city}`
+      `${itemsSummary} · Total ${formatFCFA(created.total, siteSettings.fcfaRate)} · Delivery to ${created.city}`,
+      !isAuthenticated && created.customerName
+        ? { name: created.customerName, id: orderCustomerId }
+        : undefined
     );
     void notifyAdminsOfNewOrder({
       orderId: created.id,
@@ -2050,13 +2118,13 @@ export default function App() {
         notifications={customerNotifications}
         onMarkAllRead={() =>
           setNotifications((prev) =>
-            prev.map((n) => (n.customerId === resolvedCustomerId ? { ...n, read: true } : n))
+            prev.map((n) => (n.customerId === displayCustomerId ? { ...n, read: true } : n))
           )
         }
         onMarkNotificationRead={(id) =>
           setNotifications((prev) =>
             prev.map((n) =>
-              n.id === id && n.customerId === resolvedCustomerId ? { ...n, read: true } : n
+              n.id === id && n.customerId === displayCustomerId ? { ...n, read: true } : n
             )
           )
         }
@@ -2083,7 +2151,56 @@ export default function App() {
             <CatalogGridSkeleton />
           )
         ) : (
-          <>
+          <Suspense fallback={<HomePageSkeleton />}>
+        {currentView === 'home' && totalCartCount > 0 && !cartReminderDismissed && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3">
+            <div className="rounded-2xl bg-[#EEF4FF] border border-blue-200/80 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-[#1D4ED8] text-white flex items-center justify-center shrink-0">
+                  <ShoppingBag className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                    {totalCartCount} {totalCartCount === 1 ? 'item' : 'items'} waiting in your cart ·{' '}
+                    <span className="text-[#1D4ED8] tabular-nums">
+                      {formatFCFA(
+                        cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
+                        siteSettings.fcfaRate
+                      )}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-slate-600 hidden sm:block">
+                    Fast Abidjan delivery · Pay on Delivery, Wave, Orange Money or MTN MoMo
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCartDrawerOpen(true)}
+                  className="px-3 py-1.5 rounded-xl bg-white text-slate-800 border border-blue-200 hover:bg-blue-50 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  View Cart
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('checkout')}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Checkout →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCartReminderDismissed(true)}
+                  aria-label="Dismiss cart reminder"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/70 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {currentView === 'home' && (
           <div className="skeleton-reveal">
             <HomeView
@@ -2320,14 +2437,12 @@ export default function App() {
         )}
 
         {((currentView === 'login' || currentView === 'register') && !isAuthenticated) ||
-        ((currentView === 'profile' || currentView === 'checkout') && !isAuthenticated) ? (
+        (currentView === 'profile' && !isAuthenticated) ? (
           <CustomerAuthPages
             mode={currentView === 'register' ? 'register' : 'login'}
             customers={customers}
             siteSettings={siteSettings}
-            checkoutRedirect={
-              pendingCheckoutRedirect || (currentView === 'checkout' && !isAuthenticated)
-            }
+            checkoutRedirect={pendingCheckoutRedirect}
             cartCount={totalCartCount}
             googleBusy={googleAuthBusy}
             googleError={googleAuthError}
@@ -2415,7 +2530,7 @@ export default function App() {
           </div>
         )}
 
-        {currentView === 'checkout' && isAuthenticated && (
+        {currentView === 'checkout' && (
           <CheckoutPage
             products={allProducts}
             items={cart}
@@ -2502,7 +2617,7 @@ export default function App() {
             onShowToast={showToast}
           />
         )}
-          </>
+          </Suspense>
         )}
       </main>
 
@@ -2556,7 +2671,7 @@ export default function App() {
         orders={customerOrders}
         allOrders={orders}
         initialOrderId={trackedOrderId}
-        customerId={resolvedCustomerId}
+        customerId={displayCustomerId}
         onTrackedOrderChange={(orderId) => {
           setTrackedOrderId(orderId);
           if (orderId) {
@@ -2598,12 +2713,21 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed left-1/2 -translate-x-1/2 top-[76px] md:top-[80px] z-[80] max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-xl text-slate-900 pl-3 pr-4 py-2.5 rounded-2xl shadow-[0_18px_40px_-10px_rgba(29,78,216,0.28)] ring-1 ring-blue-200 flex items-center gap-2.5 text-xs font-semibold animate-in fade-in"
+          className="fixed left-1/2 -translate-x-1/2 top-[76px] md:top-[80px] z-[80] max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-xl text-slate-900 pl-3 pr-3 py-2 rounded-2xl shadow-[0_18px_40px_-10px_rgba(29,78,216,0.28)] ring-1 ring-blue-200 flex items-center gap-2.5 text-xs font-semibold animate-in fade-in"
         >
           <span className="w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-3.5 h-3.5" />
           </span>
-          <span className="truncate">{toastMsg}</span>
+          <span className="truncate max-w-[200px] sm:max-w-[320px]">{toastMsg}</span>
+          {toastAction && (
+            <button
+              type="button"
+              onClick={toastAction.onClick}
+              className="ml-1 px-2.5 py-1 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
+            >
+              {toastAction.label}
+            </button>
+          )}
         </div>
       )}
     </div>

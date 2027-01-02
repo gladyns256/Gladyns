@@ -1,11 +1,33 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+/**
+ * Renames `dist/index.html` -> `dist/app.html` after production builds so Vercel's
+ * static filesystem does NOT intercept `/` before `vercel.json` bot rewrites run.
+ * Bots (Googlebot, ChatGPT-User, OAI-SearchBot, GPTBot, ClaudeBot, WhatsApp) hit `/api/index`
+ * at `/`, while human shoppers hit `/app.html` seamlessly.
+ */
+function renameStorefrontEntryPlugin() {
+  return {
+    name: 'rename-storefront-entry-for-vercel',
+    closeBundle() {
+      const distDir = path.resolve(__dirname, 'dist');
+      const indexHtml = path.join(distDir, 'index.html');
+      const appHtml = path.join(distDir, 'app.html');
+      if (fs.existsSync(indexHtml)) {
+        fs.copyFileSync(indexHtml, appHtml);
+        fs.unlinkSync(indexHtml);
+      }
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), renameStorefrontEntryPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

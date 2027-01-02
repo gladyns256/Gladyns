@@ -5259,7 +5259,28 @@ function appendAdminLoginRecord(
       url: string;
       isHotDeal: boolean;
       isNewArrival: boolean;
+      createdAtMs: number;
+      dateAdded?: string;
+      rating: number;
+      reviewCount: number;
     }> = [];
+
+    const resolveProductTimestampMs = (prodId: string, item: Record<string, unknown>): number => {
+      const rawDate = item.createdAt || item.updatedAt;
+      if (typeof rawDate === 'number' && Number.isFinite(rawDate) && rawDate > 1_000_000_000_000) {
+        return rawDate;
+      }
+      if (typeof rawDate === 'string' && rawDate.trim()) {
+        const parsed = Date.parse(rawDate);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      const idMatch = /^(?:adm|custom)-(\d{13})$/.exec(prodId);
+      if (idMatch) {
+        const parsed = Number(idMatch[1]);
+        if (Number.isFinite(parsed) && parsed > 1_500_000_000_000) return parsed;
+      }
+      return 0;
+    };
 
     for (const raw of rawPool) {
       const id = String(raw.id || '').trim();
@@ -5320,8 +5341,18 @@ function appendAdminLoginRecord(
         )}`,
         isHotDeal: Boolean(merged.isHotDeal || merged.allocation === 'hot_deal'),
         isNewArrival: Boolean(merged.isNewArrival || merged.allocation === 'new_arrival'),
+        createdAtMs: resolveProductTimestampMs(id, merged),
+        dateAdded: (() => {
+          const ts = resolveProductTimestampMs(id, merged);
+          return ts > 0 ? new Date(ts).toISOString().slice(0, 10) : undefined;
+        })(),
+        rating: Number(merged.rating) || 0,
+        reviewCount: Number(merged.reviewCount) || 0,
       });
     }
+
+    // Sort newest-added custom products first so crawlers, ChatGPT, and llms.txt see latest drops immediately
+    liveProducts.sort((a, b) => b.createdAtMs - a.createdAtMs);
 
     const liveBrands = (live.brands.length > 0 ? live.brands : BRANDS).map((b) => {
       const name = String(b.name || '').trim();
@@ -5755,12 +5786,12 @@ function appendAdminLoginRecord(
       `## Official Brands (${snap.liveBrands.length})`,
       ...snap.liveBrands.map((b) => `- [${b.name}](${b.url}): ${b.tagline}`),
       '',
-      `## Popular & Latest In-Stock Products (${inStockProducts.length} in stock total — see llms-full.txt for all ${snap.liveProducts.length})`,
+      `## Latest Products Added (${inStockProducts.length} in stock total — newest first, see llms-full.txt for all ${snap.liveProducts.length})`,
       ...featuredSample.map(
         (p) =>
-          `- [${p.brand} ${p.name}](${p.url}) — **${p.priceFormatted}** (${p.categoryName}${
-            p.keySpec ? ` · ${p.keySpec}` : ''
-          })`
+          `- [${formatCleanProductTitle(p.brand, p.name)}](${p.url}) — **${p.priceFormatted}**${
+            p.dateAdded ? ` · Added: ${p.dateAdded}` : ''
+          } (${p.categoryName}${p.keySpec ? ` · ${p.keySpec}` : ''})`
       ),
       '',
     ];
@@ -5777,7 +5808,7 @@ function appendAdminLoginRecord(
     const supportPhone = escapeXml(snap.supportPhone || '+2250500619923');
     const mainHub = escapeXml(snap.locationMainHub || 'Gladyns Marketplace Cocody Riviera Flagship');
     const mainAddr = escapeXml(snap.locationAddress || "Boulevard François Mitterrand, Riviera Palmeraie, Abidjan, Côte d'Ivoire");
-    const baseUrl = escapeXml(snap.baseUrl || 'https://www.gladyns.store');
+    const baseUrl = escapeXml(snap.baseUrl || 'https://gladyns.store');
     const updatedDate = 'December 11, 2026';
 
     const html = `<!doctype html>
@@ -5919,9 +5950,10 @@ function appendAdminLoginRecord(
       '## Complete Product Directory',
       '',
       ...snap.liveProducts.flatMap((p, idx) => [
-        `### ${idx + 1}. ${p.brand} ${p.name}`,
+        `### ${idx + 1}. ${formatCleanProductTitle(p.brand, p.name)}`,
         `- URL: ${p.url}`,
         `- Price: ${p.priceFormatted}${p.originalPriceFormatted ? ` (Was ${p.originalPriceFormatted}${p.discountPercent ? `, Save ${p.discountPercent}%` : ''})` : ''}`,
+        ...(p.dateAdded ? [`- Date Added: ${p.dateAdded}`] : []),
         `- Availability: ${p.inStock ? `In Stock (${p.stockCount} available)` : 'Currently Out of Stock (Restock alerts available)'}`,
         `- Brand: ${p.brand} | Category: ${p.categoryName}`,
         ...(p.keySpec ? [`- Key Specs: ${p.keySpec}`] : []),
@@ -5969,6 +6001,15 @@ function appendAdminLoginRecord(
       refundPolicyUnit: snap.refundPolicyUnit,
       refundPolicyDisplay: snap.refundLabel,
       updatedAt: new Date().toISOString(),
+      latestProduct: snap.liveProducts[0]
+        ? {
+            id: snap.liveProducts[0].id,
+            name: formatCleanProductTitle(snap.liveProducts[0].brand, snap.liveProducts[0].name),
+            priceFormatted: snap.liveProducts[0].priceFormatted,
+            dateAdded: snap.liveProducts[0].dateAdded || null,
+            url: snap.liveProducts[0].url,
+          }
+        : null,
       categories: snap.liveCategories,
       brands: snap.liveBrands,
       productCount: snap.liveProducts.length,
@@ -5984,6 +6025,7 @@ function appendAdminLoginRecord(
         keySpec: p.keySpec,
         image: p.image,
         url: p.url,
+        dateAdded: p.dateAdded || null,
         isHotDeal: p.isHotDeal,
         isNewArrival: p.isNewArrival,
         offers: {
@@ -7375,7 +7417,7 @@ ${itemsXml}
   // Cloudinary image, title & FCFA price directly in HTML for every shared link.
   // ============================================================================
   const SOCIAL_CRAWLER_RE =
-    /Googlebot|Bingbot|OAI-SearchBot|ChatGPT-User|PerplexityBot|DuckDuckBot|YandexBot|WhatsApp|facebookexternalhit|Facebot|meta-externalagent|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot/i;
+    /Googlebot|Google-Extended|Bingbot|OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|ClaudeBot|Claude-SearchBot|Anthropic|DuckDuckBot|YandexBot|Amazonbot|WhatsApp|facebookexternalhit|Facebot|meta-externalagent|meta-externalfetcher|MetaInspector|facebookcatalog|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|Pinterest|iMessageLinkPreviews|Applebot|Applebot-Extended/i;
 
   function escapeHtmlAttr(value: string): string {
     return value
@@ -7722,6 +7764,15 @@ ${itemsXml}
       ogType = 'product';
 
       const priceValidUntil = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const idTsMatch = /^(?:adm|custom)-(\d{13})$/.exec(prodId);
+      const prodDateAddedIso =
+        typeof prod.createdAt === 'string' && !Number.isNaN(Date.parse(prod.createdAt))
+          ? new Date(prod.createdAt).toISOString().slice(0, 10)
+          : idTsMatch
+            ? new Date(Number(idTsMatch[1])).toISOString().slice(0, 10)
+            : '';
+      const prodRating = Number(prod.rating) || 0;
+      const prodReviewCount = Number(prod.reviewCount) || 0;
       const productSchema = {
         '@context': 'https://schema.org',
         '@type': 'Product',
@@ -7731,7 +7782,19 @@ ${itemsXml}
         sku: prodSku,
         mpn: prodSku,
         category: prodCatName,
+        ...(prodDateAddedIso ? { releaseDate: prodDateAddedIso } : {}),
         ...(prodBrand ? { brand: { '@type': 'Brand', name: prodBrand } } : {}),
+        ...(prodReviewCount > 0 && prodRating > 0
+          ? {
+              aggregateRating: {
+                '@type': 'AggregateRating',
+                ratingValue: Number(prodRating.toFixed(1)),
+                reviewCount: prodReviewCount,
+                bestRating: 5,
+                worstRating: 1,
+              },
+            }
+          : {}),
         offers: {
           '@type': 'Offer',
           url: canonicalUrl,
@@ -7851,7 +7914,7 @@ ${itemsXml}
         : '';
       bodyDetailsHtml = `
     <article>
-      <p><strong>Prix :</strong> ${escapeHtmlAttr(fcfaStr)}${origFcfaStr ? ` (Ancien prix : ${escapeHtmlAttr(origFcfaStr)})` : ''} · <strong>Disponibilité :</strong> ${prodInStock ? 'En stock' : 'Rupture de stock'} · <strong>Référence :</strong> ${escapeHtmlAttr(prodSku)}</p>
+      <p><strong>Prix :</strong> ${escapeHtmlAttr(fcfaStr)}${origFcfaStr ? ` (Ancien prix : ${escapeHtmlAttr(origFcfaStr)})` : ''} · <strong>Disponibilité :</strong> ${prodInStock ? 'En stock' : 'Rupture de stock'} · <strong>Référence :</strong> ${escapeHtmlAttr(prodSku)}${prodDateAddedIso ? ` · <strong>Ajouté le :</strong> <time datetime="${escapeHtmlAttr(prodDateAddedIso)}">${escapeHtmlAttr(prodDateAddedIso)}</time>` : ''}</p>
       ${prodKeySpec ? `<p><strong>Points forts :</strong> ${escapeHtmlAttr(prodKeySpec)}</p>` : ''}
       <p>Achetez <strong>${escapeHtmlAttr(cleanProductLabel)}</strong> au meilleur prix à ${escapeHtmlAttr(city)}, Côte d’Ivoire chez ${escapeHtmlAttr(storeName)}. Produit neuf avec garantie officielle, retrait gratuit en boutique ou livraison rapide le jour même (Cocody, Marcory, Plateau, Yopougon, Adjamé, Treichville, Koumassi, Bingerville). Paiement à la livraison, Wave, Orange Money et MTN MoMo.</p>
       ${specRows ? `<h2>Caractéristiques techniques</h2><ul>${specRows}</ul>` : ''}
@@ -8031,7 +8094,15 @@ ${itemsXml}
           (p) => Boolean(p.isNewArrival) || String(p.allocation || '') === 'new_arrival'
         );
       }
-      const itemLinks = matchedItems
+      const getCatalogTs = (p: Record<string, unknown>): number => {
+        const raw = p.createdAt || p.updatedAt;
+        if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+        if (typeof raw === 'string' && !Number.isNaN(Date.parse(raw))) return Date.parse(raw);
+        const m = /^(?:adm|custom)-(\d{13})$/.exec(String(p.id || ''));
+        return m ? Number(m[1]) : 0;
+      };
+      const sortedItems = [...matchedItems].sort((a, b) => getCatalogTs(b) - getCatalogTs(a));
+      const itemLinks = sortedItems
         .slice(0, 300)
         .map((p) => {
           const pid = String(p.id || '');
@@ -8042,7 +8113,9 @@ ${itemsXml}
           const pTitle = formatCleanProductTitle(pbrand, pname);
           const pSlug = buildProductSeoSlug({ id: pid, name: pname, brand: pbrand });
           const pfcfa = formatServerFcfa(Number(p.price) || 0, fcfaRate);
-          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(pSlug)}">${escapeHtmlAttr(pTitle)} — ${escapeHtmlAttr(pfcfa)}</a></li>`;
+          const ts = getCatalogTs(p);
+          const dateBadge = ts > 0 ? ` · Ajouté le ${new Date(ts).toISOString().slice(0, 10)}` : '';
+          return `<li><a href="${escapeHtmlAttr(baseUrl)}/product/${encodeURIComponent(pSlug)}">${escapeHtmlAttr(pTitle)} — ${escapeHtmlAttr(pfcfa)}</a>${escapeHtmlAttr(dateBadge)}</li>`;
         })
         .join('');
       const populatedCatSet = new Set(
@@ -8289,7 +8362,11 @@ async function startServer(): Promise<void> {
         next();
         return;
       }
-      res.sendFile(path.resolve(distDir, 'index.html'));
+      const appHtmlPath = path.resolve(distDir, 'app.html');
+      const fallbackHtml = fs.existsSync(appHtmlPath)
+        ? appHtmlPath
+        : path.resolve(distDir, 'index.html');
+      res.sendFile(fallbackHtml);
     });
   }
 
